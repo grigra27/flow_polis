@@ -165,7 +165,13 @@ def links(alias, pol, op, args, after, day, fixture, branches):
         )
         return reply(
             dict(
-                summaries=[ref("zs:summary", i) for i in ids], approved_payment=approved
+                summaries=[ref("zs:summary", i) for i in ids],
+                approved_payment=approved,
+                dfa_scope_gap=PaymentSchedule.objects.using(alias)
+                .filter(
+                    billing_eligible_q(), cancelled_q(), policy_id=pid, policy__in=pol
+                )
+                .exists(),
             )
         )
     sid = pk(args["summary_ref"], "zs:summary")
@@ -255,6 +261,11 @@ def links(alias, pol, op, args, after, day, fixture, branches):
         )
         for r in rows
     ]
+    warnings = []
+    if any(f"{sid}:{r['policy_id']}" in fixture["reviewed_links"] for r in rows):
+        warnings.append("DFA_DIFFERENCE_REVIEWED")
+    if any(r["revision_match"] == "unknown" for r in records):
+        warnings.append("REVISION_UNVERIFIED")
     return reply(
         dict(
             data,
@@ -270,6 +281,7 @@ def links(alias, pol, op, args, after, day, fixture, branches):
             links=records,
         ),
         key,
+        warnings,
     )
 
 

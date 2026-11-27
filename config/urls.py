@@ -48,3 +48,7 @@ if settings.DEBUG:
 admin.site.site_header = "Система управления полисами"
 admin.site.site_title = "Страховой брокер"
 admin.site.index_title = "Администрирование"
+
+# The private adapter is mounted only in an explicitly configured fixture process.
+if getattr(settings, "AGENT_READ_ENABLED", False):
+    urlpatterns += [path("internal/agent/v1/", include("apps.agent_read.urls"))]

@@ -6,13 +6,19 @@
 <h1>Проверьте совпадения по ДФА {{ dfa }}</h1>
 {% if error %}<p class="alert alert-warning" role="alert">{{ error }}</p>{% endif %}
 <p>{% if candidates %}По указанному ДФА найдены полисы.{% else %}Совпадений по указанному ДФА больше нет.{% endif %} Введённая карточка и график сохранены в форме.</p>
+{% if accepted_label != "—" or lease_label %}<p>{% if accepted_label != "—" %}Дата акцепта свода: {{ accepted_label }}{% endif %}{% if lease_label %}{% if accepted_label != "—" %} · {% endif %}Лизинг: {{ lease_label }} (не срок страхования){% endif %}</p>{% endif %}
 <form method="post">{% csrf_token %}
 {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
 <input type="hidden" name="_flow_confirm" value="{{ mark }}">
+<input type="hidden" name="link_review_token" value="{{ link_review_token }}">
 <ul>{% for p in candidates %}
-<li><a href="{% url 'policies:detail' p.pk %}" target="_blank" rel="noopener">{{ p.policy_number }}</a> · {{ p.client }} · {{ p.insurer }} · {{ p.insurance_type }} · {{ p.property_description }} {{ p.vin_number }} · {{ p.start_date|date:"d.m.Y" }} – {{ p.end_date|date:"d.m.Y" }}
+<li><a href="{% url 'policies:detail' p.pk %}" target="_blank" rel="noopener">{{ p.policy_number }}</a> · {{ p.client }} · {{ p.insurer }} · {{ p.insurance_type }} · {{ p.property_description }} {{ p.vin_number }}
+<div><strong>{{ p.start_date|date:"d.m.Y" }} — {{ p.end_date|date:"d.m.Y" }}</strong> · {{ p.link_assessment.coverage }}</div>
+{% for text in p.link_assessment.warnings %}<div>{{ text }}</div>{% endfor %}
+{% for item in p.link_assessment.others %}<div><a href="{{ item.url }}">Свод № {{ item.summary_id }}</a></div>{% endfor %}
 {% if can_link %}<button name="_flow_link" value="{{ p.pk }}" class="btn btn-outline-secondary">Связать с этим полисом</button>{% endif %}</li>
 {% endfor %}</ul>
+{% if can_link and link_warnings_present %}<label class="form-check"><input class="form-check-input" type="checkbox" name="acknowledge" value="yes"> Я проверил предупреждения по периоду страхования и другим сводам выбранного полиса</label>{% endif %}
 <button type="submit" class="btn btn-primary">Создать отдельный полис с введёнными данными</button>
 </form>
 <a href="{{ review_url }}">К подбору по ДФА</a>

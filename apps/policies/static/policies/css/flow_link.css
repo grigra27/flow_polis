@@ -110,7 +110,20 @@
 .flow-link-save { margin-top: 1.15rem; padding: 1rem 1.2rem; border: 1px solid var(--flow-link-line); border-radius: 12px; background: white; }
 .flow-link-save > p { color: #60758a; font-size: .83rem; }
 .flow-link-save__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-top: .9rem; }
+.flow-link-accepted { display: block; margin-top: .35rem; color: #1d4e4a; font-size: .84rem; font-weight: 700; }
+.flow-unlink-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem 1.2rem; margin: 1rem 0; }
+.flow-unlink-facts div { min-width: 0; }
+.flow-unlink-facts dt { color: #60758a; font-size: .75rem; font-weight: 500; }
+.flow-unlink-facts dd { margin: .2rem 0 0; font-weight: 650; overflow-wrap: anywhere; }
+.flow-unlink-reason { margin: .2rem 0 1rem; }
+.flow-unlink-reason label { display: block; margin-bottom: .35rem; font-weight: 650; }
+.flow-unlink-reason textarea { min-height: 7rem; }
+.flow-unlink-reason small { display: block; margin-top: .3rem; color: #60758a; }
+.flow-link-page .flow-unlink-submit { color: #7a3e36; background: #fff; border: 1px solid #e0b2ab; }
+.flow-link-page .flow-unlink-submit:hover { color: #fff; background: #8d463c; border-color: #8d463c; }
+.flow-link-heading { flex-wrap: wrap; }
 @media (max-width: 900px) {
+    .flow-unlink-facts { grid-template-columns: 1fr; }
     .flow-link-policy { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .flow-link-slot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .flow-link-search { flex-wrap: wrap; align-items: flex-start; }

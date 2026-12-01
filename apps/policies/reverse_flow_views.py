@@ -19,6 +19,12 @@ from django.views.decorators.http import require_GET, require_http_methods
 from .flow_permissions import explain_denial, require_access
 from .models import FlowPolicySource, Policy
 from .services import flow_client, flow_groups, flow_import
+from .services.flow_link_warnings import (
+    assess,
+    combined_guard,
+    coverage_label,
+    lease_label,
+)
 from .services.flow_matching import dfa_match
 
 TOKEN_SALT = "policies.reverse-flow-link.v1"
@@ -114,6 +120,8 @@ def search(request, pk):
         "page": 1,
         "back_url": reverse("policies:detail", args=[pk]),
         "error": "",
+        "policy_coverage": coverage_label(policy),
+        "existing_links": list(policy.flow_links.select_related("source")),
     }
     status = 200
     try:
@@ -160,6 +168,8 @@ def search(request, pk):
                 if source
                 else 0,
                 accepted_label=_accepted_label(row.get("accepted_at")),
+                lease_label=lease_label(row),
+                insurance_period=row.get("insurance_period") or "",
             )
         context.update(candidates=candidates, page=page)
         base = reverse("policies:link-zs-search", args=[pk])
@@ -272,10 +282,62 @@ def _slots(policy, snapshot, source):
     return rows, links
 
 
+def _review_state(policy, snapshot):
+    assessment = assess(policy, snapshot)
+    comparisons, warnings = _comparisons(policy, snapshot)
+    warnings = [*warnings, *assessment.warnings]
+    return (
+        assessment,
+        comparisons,
+        warnings,
+        combined_guard(assessment.mark, warnings),
+    )
+
+
 def _context(request, policy, snapshot, *, error="", selected_slot=None):
     source = FlowPolicySource.objects.filter(pk=snapshot["summary_id"]).first()
     rows, links = _slots(policy, snapshot, source)
-    comparisons, warnings = _comparisons(policy, snapshot)
+    assessment, comparisons, warnings, guard = _review_state(policy, snapshot)
+    comparisons = [
+        *comparisons,
+        dict(
+            label="Начало страхования",
+            policy_value=policy.start_date.strftime("%d.%m.%Y"),
+            source_value="—",
+            different=False,
+        ),
+        dict(
+            label="Окончание страхования",
+            policy_value=policy.end_date.strftime("%d.%m.%Y"),
+            source_value="—",
+            different=False,
+        ),
+        dict(
+            label="Дата акцепта свода",
+            policy_value="—",
+            source_value=_accepted_label(snapshot.get("accepted_at")),
+            different=False,
+        ),
+    ]
+    lease = lease_label(snapshot)
+    if lease:
+        comparisons.append(
+            dict(
+                label="Срок лизинга",
+                policy_value="Не срок страхования",
+                source_value=lease,
+                different=False,
+            )
+        )
+    if snapshot.get("insurance_period"):
+        comparisons.append(
+            dict(
+                label="Срок в заявке",
+                policy_value="—",
+                source_value=snapshot["insurance_period"],
+                different=False,
+            )
+        )
     available = [row["value"] for row in rows if not row["disabled"]]
     already_linked = any(link.policy_id == policy.pk for link in links)
     if selected_slot is None and len(available) == 1:
@@ -288,6 +350,7 @@ def _context(request, policy, snapshot, *, error="", selected_slot=None):
         "revision": snapshot["revision"],
         "plan_version": _plan_version(source),
         "slots": available,
+        "guard": guard,
     }
     return {
         "policy": policy,
@@ -297,6 +360,9 @@ def _context(request, policy, snapshot, *, error="", selected_slot=None):
         "search_url": reverse("policies:link-zs-search", args=[policy.pk]),
         "comparisons": comparisons,
         "warnings": warnings,
+        "other_links": assessment.others,
+        "policy_coverage": assessment.coverage,
+        "lease_label": lease_label(snapshot),
         "slots": rows,
         "available_slots": [row for row in rows if not row["disabled"]],
         "unavailable_slots": [row for row in rows if row["disabled"]],
@@ -335,6 +401,11 @@ def _save(policy, snapshot, user, payload, slot):
     if _policy_version(locked) != payload["policy_version"]:
         raise flow_client.FlowError(
             "Полис изменился после сверки. Проверьте актуальные данные и подтвердите ещё раз."
+        )
+    _, _, _, guard = _review_state(locked, snapshot)
+    if payload.get("guard") != guard:
+        raise flow_client.FlowError(
+            "Сведения о периоде страхования, реквизитах или других связях изменились. Проверьте их ещё раз."
         )
     if not source.groups and not source.links.exists():
         mode = "separate" if slot else "common"
@@ -398,11 +469,15 @@ def confirm(request, pk, summary_id):
                 raise flow_client.FlowError(
                     "Сделка изменилась после сверки. Проверьте обновлённые данные."
                 )
+            _, _, warnings, guard = _review_state(policy, snapshot)
+            if payload.get("guard") != guard:
+                raise flow_client.FlowError(
+                    "Сведения о периоде страхования, реквизитах или других связях изменились. Проверьте их ещё раз."
+                )
             if request.POST.get("confirm") != "yes":
                 raise flow_client.FlowError(
                     "Подтвердите связь выбранного полиса со сделкой."
                 )
-            _, warnings = _comparisons(policy, snapshot)
             if warnings and request.POST.get("acknowledge") != "yes":
                 raise flow_client.FlowError(
                     "Подтвердите, что проверили различия между полисом и сделкой."

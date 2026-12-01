@@ -2,7 +2,7 @@
 {% load static l10n %}
 
 {% block title %}Подтвердить привязку · {{ policy.policy_number }}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'policies/css/flow_link.css' %}?v=2026-11-14.1">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'policies/css/flow_link.css' %}?v=2026-12-01.1">{% endblock %}
 
 {% block content %}
 <section class="flow-link-page flow-link-page--confirm" aria-labelledby="flow-link-title">
@@ -23,7 +23,7 @@
         <table class="flow-link-comparison">
             <thead><tr><th scope="col">Данные</th><th scope="col">
                 <span class="flow-link-label">В «Полисах»</span><strong>Полис {{ policy.policy_number }}</strong>
-                <small class="flow-link-contract-dates">Период страхования: {{ policy.start_date|date:"d.m.Y" }} — {{ policy.end_date|date:"d.m.Y" }}</small>
+                <small class="flow-link-contract-dates">Период страхования: {{ policy.start_date|date:"d.m.Y" }} — {{ policy.end_date|date:"d.m.Y" }} · {{ policy_coverage }}</small>
                 {% if policy.vin_number %}<small class="flow-link-contract-dates">VIN {{ policy.vin_number }}</small>{% endif %}
                 <a href="{{ back_url }}" target="_blank" rel="noopener noreferrer">Открыть полис ↗<span class="visually-hidden">, в новой вкладке</span></a>
             </th><th scope="col">
@@ -79,7 +79,8 @@
         <div class="flow-link-notice flow-link-notice--warning">
             <strong>Обратите внимание на различия</strong>
             <ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
-            {% if can_confirm %}<label class="flow-link-check"><input type="checkbox" name="acknowledge" value="yes" required><span>Я проверил различия. Полис относится к выбранной сделке.</span></label>{% endif %}
+            {% if other_links %}<p>Другие своды этого полиса:</p><ul>{% for item in other_links %}<li><a href="{{ item.url }}">Свод № {{ item.summary_id|unlocalize }}</a>{% if item.slot %} · объект {{ item.slot }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+            {% if can_confirm %}<label class="flow-link-check"><input type="checkbox" name="acknowledge" value="yes" required><span>Я проверил различия, период страхования и другие связи. Полис относится к выбранной сделке.</span></label>{% endif %}
         </div>
         {% endif %}
 

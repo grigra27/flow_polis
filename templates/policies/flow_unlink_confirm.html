@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static l10n %}
+
+{% block title %}Отвязать от свода · {{ policy.policy_number }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'policies/css/flow_link.css' %}?v=2026-12-01.1">{% endblock %}
+
+{% block content %}
+<section class="flow-link-page flow-link-page--confirm" aria-labelledby="flow-unlink-title">
+    <a class="flow-link-back" href="{{ back_url }}"><i class="bi bi-arrow-left" aria-hidden="true"></i> К карточке полиса</a>
+    <header class="flow-link-heading">
+        <div>
+            <span class="flow-link-eyebrow">Связь между модулями</span>
+            <h1 id="flow-unlink-title">Отвязать от свода</h1>
+            <p>Удаляется только связь. Полис и его график останутся в журнале.</p>
+        </div>
+        <span class="flow-link-brand"><b>флоу</b> <span aria-hidden="true">//</span> заявки</span>
+    </header>
+
+    {% if error %}<div class="flow-link-notice flow-link-notice--error" role="alert"><strong>Связь не удалена</strong><p>{{ error }}</p></div>{% endif %}
+
+    <section class="flow-link-policy" aria-label="Удаляемая связь">
+        <div><span class="flow-link-label">Полис</span><strong>{{ policy.policy_number }}</strong></div>
+        <div><span class="flow-link-label">ДФА</span><strong>{{ policy.dfa_number|default:"—" }}</strong></div>
+        <div><span class="flow-link-label">Страховщик</span><strong>{{ policy.insurer }}</strong><small>{{ policy.insurance_type }}</small></div>
+        <div><span class="flow-link-label">Период страхования</span><strong>{{ policy.start_date|date:"d.m.Y" }} — {{ policy.end_date|date:"d.m.Y" }}</strong><small>{{ coverage }}</small></div>
+    </section>
+
+    <dl class="flow-unlink-facts">
+        <div><dt>Свод ЗС</dt><dd>№ {{ link.source_id|unlocalize }}</dd></div>
+        <div><dt>Позиция</dt><dd>{% if link.slot %}Объект {{ link.slot }} из {{ link.source.total }}{% elif link.source.total > 1 %}Общий полис на {{ link.source.total }} объектов{% else %}Полис по сделке{% endif %}</dd></div>
+        <div><dt>Как появилась связь</dt><dd>{{ origin_label }}</dd></div>
+    </dl>
+
+    <form method="post" class="flow-link-confirm-form">
+        {% csrf_token %}
+        <div class="flow-link-notice flow-link-notice--warning">
+            <strong>Что произойдёт</strong>
+            <p>{{ consequence }}</p>
+        </div>
+        <div class="flow-unlink-reason">
+            <label for="unlink-reason">Причина удаления связи</label>
+            <textarea class="form-control" id="unlink-reason" name="reason" maxlength="{{ reason_limit }}" rows="4" required>{{ reason }}</textarea>
+            <small>Обязательное поле, не длиннее {{ reason_limit }} символов.</small>
+        </div>
+        <div class="flow-link-save__actions">
+            <button class="btn flow-unlink-submit" type="submit">Отвязать от свода</button>
+            <a class="btn btn-outline-secondary" href="{{ back_url }}">Отмена</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

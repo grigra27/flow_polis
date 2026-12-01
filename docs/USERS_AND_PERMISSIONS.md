@@ -34,6 +34,12 @@
 - Связывание существующего полиса с InsFlow требует активного staff-пользователя
   с `policies.link_flow_policy` либо права создания плюс
   `policies.change_policy`.
+- Удаление связи полиса со сводом требует активного staff-пользователя или
+  суперпользователя с отдельным правом `policies.unlink_flow_policy`. Право
+  привязки, изменения или удаления полиса само по себе отвязку не даёт.
+  Новое право не назначается существующим сотрудникам автоматически:
+  его выдают пользователю или группе в Django admin. Суперпользователь
+  может отвязать связь сразу после обновления.
 - Загрузка приватных media требует входа. В коде нет универсального
   разграничения доступа к каждому документу по владельцу полиса.
 
@@ -45,7 +51,7 @@
 | Платёж | `policies.view_paymentschedule`, `add_paymentschedule`, `change_paymentschedule`, `delete_paymentschedule` |
 | Клиент | `clients.view_client`, `add_client`, `change_client`, `delete_client` |
 | Страховщик | `insurers.view_insurer`, `add_insurer`, `change_insurer`, `delete_insurer` |
-| Связь InsFlow | `policies.link_flow_policy` |
+| Связь InsFlow | `policies.link_flow_policy`, `policies.unlink_flow_policy` |
 
 В строке таблицы префикс приложения относится ко всем перечисленным кодам.
 Для массового назначения используйте группы Django. Прав на уровне «видеть

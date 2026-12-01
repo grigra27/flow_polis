@@ -20,7 +20,13 @@ from apps.insurers.models import InsuranceType, CommissionRate, get_osago_insura
 
 from . import flow_views
 from .forms import AcceptUploadForm
-from .models import OsagoPolicy, Policy, PaymentSchedule, PolicyInfo
+from .models import (
+    FlowPolicyUnlinkEvent,
+    OsagoPolicy,
+    Policy,
+    PaymentSchedule,
+    PolicyInfo,
+)
 from .navigation import journal_origin, policy_card_url
 from .services.policy_template import (
     can_create_from_policy,
@@ -1229,3 +1235,103 @@ class PaymentScheduleAdmin(admin.ModelAdmin):
         return format_html('<span style="color: orange;">⏳ Ожидается</span>')
 
     payment_status.short_description = "Статус"
+
+
+def _can_read_unlink_journal(user):
+    return (
+        user.is_active
+        and user.is_staff
+        and (
+            user.is_superuser
+            or user.has_perm("policies.view_flowpolicyunlinkevent")
+            or user.has_perm("policies.unlink_flow_policy")
+        )
+    )
+
+
+@admin.register(FlowPolicyUnlinkEvent)
+class FlowPolicyUnlinkEventAdmin(admin.ModelAdmin):
+    """Журнал отвязок только для чтения. Записи не создаются и не правятся из админки."""
+
+    list_display = (
+        "unlinked_at",
+        "policy_number",
+        "summary_id",
+        "dfa_number",
+        "slot",
+        "mode",
+        "unlinked_by_username",
+    )
+    search_fields = (
+        "policy_number",
+        "dfa_number",
+        "=summary_id",
+        "unlinked_by_username",
+        "linked_by_username",
+    )
+    list_filter = (
+        "unlinked_at",
+        "unlinked_by_username",
+        "mode",
+        "created_from_summary",
+    )
+    date_hierarchy = "unlinked_at"
+    ordering = ("-unlinked_at", "-pk")
+    fields = (
+        "unlinked_at",
+        "unlinked_by_id",
+        "unlinked_by_username",
+        "reason",
+        "link_id",
+        "policy_id",
+        "policy_number",
+        "policy_card",
+        "summary_id",
+        "summary_card",
+        "dfa_number",
+        "slot",
+        "mode",
+        "revision",
+        "created_from_summary",
+        "linked_at",
+        "linked_by_id",
+        "linked_by_username",
+        "reset_groups",
+    )
+    readonly_fields = fields
+
+    def has_module_permission(self, request):
+        return _can_read_unlink_journal(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return _can_read_unlink_journal(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_actions(self, request):
+        return {}
+
+    @admin.display(description="Карточка полиса")
+    def policy_card(self, obj):
+        if Policy.objects.filter(pk=obj.policy_id).exists():
+            return format_html(
+                '<a href="{}">Открыть карточку полиса</a>',
+                reverse("policies:detail", args=[obj.policy_id]),
+            )
+        return "Карточка полиса больше не существует"
+
+    @admin.display(description="Свод ЗС")
+    def summary_card(self, obj):
+        return format_html(
+            '<a href="{}/summaries/{}/">Открыть свод № {}</a>',
+            settings.FLOW_ZS_BASE_URL.rstrip("/"),
+            obj.summary_id,
+            obj.summary_id,
+        )

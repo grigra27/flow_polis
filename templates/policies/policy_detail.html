@@ -5,7 +5,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'policies/css/policy_detail.css' %}?v=2026-11-14-inter">
-<link rel="stylesheet" href="{% static 'policies/css/source_card.css' %}?v=2026-11-14.1">
+<link rel="stylesheet" href="{% static 'policies/css/source_card.css' %}?v=2026-12-01.1">
 {% endblock %}
 
 {% block content %}
@@ -105,7 +105,12 @@
                     <li>
                         <h3>Свод № {{ link.source_id|unlocalize }}</h3>
                         <p>{% if link.slot and link.source.total > 1 %}Объект {{ link.slot }} из {{ link.source.total }}{% elif link.source.total > 1 %}Общий полис · Объектов в своде: {{ link.source.total }}{% elif link.created_from_summary %}Полис оформлен из этого свода{% else %}Полис связан с этим сводом{% endif %}</p>
+                        <div class="flow-source-card__actions">
                         <a class="flow-source-card__open" href="{{ link.source_url }}" aria-label="Открыть свод: {{ link.source_label }}">Открыть свод <span aria-hidden="true">↗</span></a>
+                        {% if can_unlink_flow_policy %}
+                        <a class="flow-source-card__unlink" href="{% url 'policies:unlink-flow' policy.pk link.pk %}">Отвязать от свода</a>
+                        {% endif %}
+                        </div>
                         {% if link.group_policy_count > 1 %}
                         <div class="flow-source-card__group">
                             <a class="flow-source-card__group-link" href="{% url 'policies:by-summary' link.source_id %}">

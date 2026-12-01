@@ -20,6 +20,13 @@ from django.views.decorators.http import require_GET, require_http_methods
 from .flow_permissions import can_create, can_link, explain_denial, require_access
 from .models import FlowPolicySource, Policy
 from .services import flow_client, flow_groups, flow_import
+from .services.flow_link_warnings import (
+    acceptance_label,
+    assess,
+    lease_label,
+    load_review_token,
+    review_token,
+)
 
 DRAFTS = "flow_policy_drafts"
 PENDING = "flow_pending_tickets"
@@ -233,6 +240,10 @@ def review_context(request, key, draft, error=None):
             search_dfa, exclude_summary_id=source["summary_id"]
         ).prefetch_related("flow_links")
     )
+    marks = {}
+    for policy in candidates:
+        policy.link_assessment = assess(policy, source)
+        marks[str(policy.pk)] = policy.link_assessment.mark
     return {
         "changes": source_changes(draft.get("previous"), source),
         "source": source,
@@ -254,7 +265,46 @@ def review_context(request, key, draft, error=None):
         "total": total,
         "variant_url": f"{settings.FLOW_ZS_BASE_URL.rstrip('/')}/summaries/{source['summary_id']}/policy/variant/",
         "candidate_mark": candidate_mark(candidates),
+        "link_review_token": review_token(
+            request.user.pk, source["summary_id"], source["revision"], marks
+        ),
+        "link_warnings_present": any(
+            policy.link_assessment.significant for policy in candidates
+        ),
+        "accepted_label": acceptance_label(source.get("accepted_at")),
+        "lease_label": lease_label(source),
     }
+
+
+def require_link_warning(request, source, policy):
+    """Подтверждение относится к актуальным предупреждениям выбранного полиса."""
+    fresh = (
+        Policy.objects.select_related("client", "insurer", "insurance_type")
+        .prefetch_related("flow_links")
+        .filter(pk=policy.pk)
+        .first()
+    )
+    if fresh is None:
+        raise flow_client.FlowError("Выберите полис из списка по ДФА.")
+    assessment = assess(fresh, source)
+    if not assessment.significant:
+        return fresh
+    payload = load_review_token(request.POST.get("link_review_token", ""))
+    marks = payload.get("marks", {}) if payload else {}
+    if (
+        payload is None
+        or (payload.get("user"), payload.get("summary"), payload.get("revision"))
+        != (request.user.pk, source["summary_id"], source["revision"])
+        or marks.get(str(fresh.pk)) != assessment.mark
+    ):
+        raise flow_client.FlowError(
+            "Сведения о периоде страхования или других связях изменились. Проверьте полис ещё раз."
+        )
+    if request.POST.get("acknowledge") != "yes":
+        raise flow_client.FlowError(
+            "Подтвердите, что проверили предупреждения по периоду страхования и другим сводам."
+        )
+    return fresh
 
 
 def candidate_mark(candidates):
@@ -360,6 +410,7 @@ def review(request, key):
                 )
                 if not candidate:
                     raise flow_client.FlowError("Выберите полис из списка по ДФА.")
+                candidate = require_link_warning(request, source, candidate)
                 policy, _ = flow_import.save_linked_policy(
                     source,
                     slot,
@@ -617,13 +668,24 @@ def source_changes(previous, current):
     return changes
 
 
-def confirm_candidates(request, key, dfa, candidates, mark, error=""):
+def confirm_candidates(request, key, dfa, candidates, mark, source, error=""):
     hidden = [
         (name, value)
         for name, values in request.POST.lists()
-        if name not in {"csrfmiddlewaretoken", "_flow_confirm", "_flow_link"}
+        if name
+        not in {
+            "csrfmiddlewaretoken",
+            "_flow_confirm",
+            "_flow_link",
+            "link_review_token",
+            "acknowledge",
+        }
         for value in values
     ]
+    marks = {}
+    for policy in candidates:
+        policy.link_assessment = assess(policy, source)
+        marks[str(policy.pk)] = policy.link_assessment.mark
     return render(
         request,
         "policies/flow_confirm.html",
@@ -635,6 +697,14 @@ def confirm_candidates(request, key, dfa, candidates, mark, error=""):
             "can_link": can_link(request.user),
             "review_url": review_url(key),
             "error": error,
+            "link_review_token": review_token(
+                request.user.pk, source["summary_id"], source["revision"], marks
+            ),
+            "link_warnings_present": any(
+                policy.link_assessment.significant for policy in candidates
+            ),
+            "accepted_label": acceptance_label(source.get("accepted_at")),
+            "lease_label": lease_label(source),
         },
         status=409 if error else 200,
     )
@@ -752,7 +822,9 @@ def flow_admin_add(request, key, show_form):
             return redirect(review_url(key))
         dfa = request.POST.get("dfa_number", "")
         candidates = list(
-            flow_import.candidate_policies(dfa, exclude_summary_id=source["summary_id"])
+            flow_import.candidate_policies(
+                dfa, exclude_summary_id=source["summary_id"]
+            ).prefetch_related("flow_links")
         )
         mark = candidate_mark(candidates)
         reviewed = mark == draft.get("reviewed_ids") and flow_import.normalize_dfa(
@@ -769,7 +841,14 @@ def flow_admin_add(request, key, show_form):
                     dfa,
                     candidates,
                     mark,
+                    source,
                     "Выбранный полис больше не соответствует ДФА. Проверьте обновлённый список.",
+                )
+            try:
+                candidate = require_link_warning(request, source, candidate)
+            except flow_client.FlowError as exc:
+                return confirm_candidates(
+                    request, key, dfa, candidates, mark, source, str(exc)
                 )
             policy, created = flow_import.save_linked_policy(
                 source,
@@ -782,7 +861,7 @@ def flow_admin_add(request, key, show_form):
             return redirect_after_save(request, key, draft, policy, created)
         if mark and not reviewed:
             if request.POST.get("_flow_confirm") != mark:
-                return confirm_candidates(request, key, dfa, candidates, mark)
+                return confirm_candidates(request, key, dfa, candidates, mark, source)
             # Запоминаем выбор, когда форма должна ещё раз показать ошибки по графику.
             draft.update(dfa=dfa, reviewed_ids=mark)
             put_draft(request, key, draft)

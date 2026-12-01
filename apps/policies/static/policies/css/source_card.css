@@ -46,6 +46,16 @@
 
 .flow-source-card a.flow-source-card__open:hover { background: #075c58; }
 .flow-source-card a.flow-source-card__open:focus-visible { outline: 3px solid #075c58; outline-offset: 2px; }
+.flow-source-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem .9rem; }
+.flow-source-card__unlink {
+    color: var(--app-color-text-muted);
+    font-size: .8125rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: .16em;
+}
+.flow-source-card__unlink:hover { color: #7a3e36; }
+.flow-source-card__unlink:focus-visible { outline: 3px solid #075c58; outline-offset: 2px; }
 
 .flow-source-card__group {
     margin-top: .75rem;

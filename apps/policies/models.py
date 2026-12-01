@@ -907,7 +907,11 @@ class FlowPolicyLink(models.Model):
 
     class Meta:
         permissions = [
-            ("link_flow_policy", "Привязывать существующий полис к акцепту ЗС")
+            ("link_flow_policy", "Привязывать существующий полис к акцепту ЗС"),
+            (
+                "unlink_flow_policy",
+                "Удалять связи страховых полисов со сводами ЗС",
+            ),
         ]
         constraints = [
             models.UniqueConstraint(
@@ -917,3 +921,56 @@ class FlowPolicyLink(models.Model):
                 fields=["source", "policy"], name="flow_unique_source_policy"
             ),
         ]
+
+
+class FlowPolicyUnlinkEvent(models.Model):
+    """Неизменяемый журнал одной отвязки полиса от свода ЗС.
+
+    Хранит снимки реквизитов, а не внешние ключи: запись остаётся после
+    удаления связи, пользователя, источника или самого полиса.
+    """
+
+    link_id = models.PositiveBigIntegerField("ID удалённой связи")
+    policy_id = models.PositiveBigIntegerField("ID полиса")
+    policy_number = models.CharField("Номер полиса", max_length=100)
+    summary_id = models.PositiveBigIntegerField("ID свода ЗС")
+    dfa_number = models.CharField("ДФА", max_length=100, blank=True)
+    slot = models.PositiveIntegerField("Позиция объекта")
+    mode = models.CharField(
+        "Способ оформления",
+        max_length=8,
+        choices=[("common", "Один полис"), ("separate", "По единицам")],
+    )
+    revision = models.CharField("Версия условий акцепта", max_length=128)
+    created_from_summary = models.BooleanField("Полис был создан из свода")
+    linked_at = models.DateTimeField("Дата первоначальной привязки")
+    linked_by_id = models.PositiveBigIntegerField(
+        "ID пользователя, создавшего связь", null=True, blank=True
+    )
+    linked_by_username = models.CharField(
+        "Логин создателя связи", max_length=150, blank=True
+    )
+    unlinked_at = models.DateTimeField("Дата удаления связи", auto_now_add=True)
+    unlinked_by_id = models.PositiveBigIntegerField("ID пользователя, удалившего связь")
+    unlinked_by_username = models.CharField("Логин удалившего связь", max_length=150)
+    reason = models.TextField("Причина удаления связи", max_length=1000)
+    reset_groups = models.JSONField(
+        "Сброшенные образцы групп", default=list, blank=True
+    )
+
+    class Meta:
+        verbose_name = "Удаление связи полиса со сводом ЗС"
+        verbose_name_plural = "Удаления связей полисов со сводами ЗС"
+        ordering = ["-unlinked_at", "-pk"]
+        indexes = [
+            models.Index(fields=["policy_number"], name="flow_unlink_policy_number"),
+            models.Index(fields=["dfa_number"], name="flow_unlink_dfa_number"),
+            models.Index(fields=["summary_id"], name="flow_unlink_summary"),
+            models.Index(fields=["-unlinked_at"], name="flow_unlink_unlinked_at"),
+        ]
+
+    def __str__(self):
+        return (
+            f"Полис {self.policy_number} отвязан от свода {self.summary_id} "
+            f"({self.unlinked_at:%d.%m.%Y %H:%M})"
+        )

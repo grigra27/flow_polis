@@ -1241,11 +1241,7 @@ def _can_read_unlink_journal(user):
     return (
         user.is_active
         and user.is_staff
-        and (
-            user.is_superuser
-            or user.has_perm("policies.view_flowpolicyunlinkevent")
-            or user.has_perm("policies.unlink_flow_policy")
-        )
+        and (user.is_superuser or user.has_perm("policies.view_flowpolicyunlinkevent"))
     )
 
 

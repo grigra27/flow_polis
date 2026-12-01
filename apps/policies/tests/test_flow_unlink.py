@@ -22,6 +22,7 @@ from apps.policies.services.flow_link_warnings import (
     EARLY_START,
     ENDED_BEFORE_ACCEPTANCE,
     OTHER_SUMMARY,
+    TERMINATED_BEFORE_ACCEPTANCE,
     assess,
 )
 from apps.policies.tests.test_flow_ui import open_review
@@ -130,14 +131,14 @@ def test_staff_with_permission_unlinks(client, django_user_model, polis):
 @pytest.mark.parametrize(
     "staff,codes",
     [
-        (True, ["link_flow_policy"]),
         (True, ["view_policy"]),
         (True, ["change_policy", "delete_policy"]),
         (False, ["unlink_flow_policy"]),
+        (False, ["link_flow_policy"]),
         (False, []),
     ],
 )
-def test_unlink_forbidden_without_special_permission(
+def test_unlink_forbidden_without_link_or_unlink_right(
     client, django_user_model, polis, staff, codes
 ):
     user = _staff(
@@ -149,6 +150,73 @@ def test_unlink_forbidden_without_special_permission(
     assert response.status_code == 403
     assert FlowPolicyLink.objects.filter(pk=link.pk).exists()
     assert not FlowPolicyUnlinkEvent.objects.exists()
+
+
+def test_link_right_allows_unlink_of_someone_elses_link(
+    client, django_user_model, admin_user, polis
+):
+    linker = _staff(django_user_model, "linker", "link_flow_policy")
+    client.force_login(linker)
+    link = _link(_source(), polis, user=admin_user)
+    assert (
+        _post(client, polis, link, reason="исправляю чужую привязку").status_code == 302
+    )
+    event = FlowPolicyUnlinkEvent.objects.get()
+    assert event.unlinked_by_id == linker.pk
+    assert event.linked_by_id == admin_user.pk
+    assert not FlowPolicyLink.objects.exists()
+
+
+def test_create_and_change_combination_allows_unlink(client, django_user_model, polis):
+    editor = _staff(
+        django_user_model,
+        "combo",
+        "add_policy",
+        "add_paymentschedule",
+        "change_policy",
+    )
+    from apps.policies.flow_permissions import can_link, can_unlink
+
+    editor = type(editor).objects.get(pk=editor.pk)
+    assert can_link(editor) and can_unlink(editor)
+    assert not editor.has_perm("policies.link_flow_policy")
+    client.force_login(editor)
+    link = _link(_source(summary_id=81), polis)
+    assert _post(client, polis, link).status_code == 302
+
+
+def test_group_membership_allows_unlink(client, django_user_model, polis):
+    from django.contrib.auth.models import Group
+
+    user = _staff(django_user_model, "grouped")
+    group = Group.objects.create(name="Привязка ЗС")
+    group.permissions.add(Permission.objects.get(codename="link_flow_policy"))
+    user.groups.add(group)
+    client.force_login(type(user).objects.get(pk=user.pk))
+    link = _link(_source(summary_id=82), polis)
+    assert _post(client, polis, link).status_code == 302
+    assert FlowPolicyUnlinkEvent.objects.get().unlinked_by_username == "grouped"
+
+
+def test_grant_and_revoke_change_unlink_access(client, django_user_model, polis):
+    from apps.policies.flow_permissions import can_unlink
+
+    user = _staff(django_user_model, "switch")
+    client.force_login(user)
+    first = _link(_source(summary_id=83), polis)
+    assert _post(client, polis, first).status_code == 403
+    user.user_permissions.add(Permission.objects.get(codename="link_flow_policy"))
+    user = type(user).objects.get(pk=user.pk)
+    assert can_unlink(user)
+    client.force_login(user)
+    assert _post(client, polis, first).status_code == 302
+    user.user_permissions.clear()
+    user = type(user).objects.get(pk=user.pk)
+    assert not can_unlink(user)
+    client.force_login(user)
+    second = _link(_source(summary_id=84), polis)
+    assert _post(client, polis, second).status_code == 403
+    assert FlowPolicyLink.objects.filter(pk=second.pk).exists()
 
 
 def test_anonymous_and_inactive_cannot_unlink(client, django_user_model, polis):
@@ -487,8 +555,11 @@ def test_admin_journal_is_read_only(
     reader = _staff(django_user_model, "reader", "link_flow_policy")
     client.force_login(reader)
     assert client.get(changelist).status_code == 403
-    allowed = _staff(django_user_model, "auditor", "unlink_flow_policy")
-    client.force_login(allowed)
+    operator = _staff(django_user_model, "unlink-only", "unlink_flow_policy")
+    client.force_login(operator)
+    assert client.get(changelist).status_code == 403
+    viewer = _staff(django_user_model, "auditor", "view_flowpolicyunlinkevent")
+    client.force_login(viewer)
     assert client.get(changelist).status_code == 200
     assert client.get(add).status_code == 403
 
@@ -510,6 +581,106 @@ def test_early_start_warning_is_conservative(policy_factory):
     assert ENDED_BEFORE_ACCEPTANCE in warnings and EARLY_START not in warnings
     snapshot["accepted_at"] = None
     assert assess(policy, snapshot).warnings == []
+    policy.termination_date = today - timedelta(days=2)
+    policy.end_date = today + timedelta(days=60)
+    policy.start_date = today - timedelta(days=10)
+    policy.save(update_fields=["termination_date", "end_date", "start_date"])
+    snapshot["accepted_at"] = timezone.now().isoformat()
+    warnings = assess(policy, snapshot).warnings
+    assert TERMINATED_BEFORE_ACCEPTANCE in warnings
+    assert ENDED_BEFORE_ACCEPTANCE not in warnings
+
+
+def test_terminated_before_acceptance_needs_confirmation_both_ways(
+    admin_client, policy_factory, settings
+):
+    settings.FLOW_HANDOFF_ENABLED = True
+    settings.FLOW_ZS_BASE_URL = "https://zs.example"
+    today = timezone.localdate()
+    policy = policy_factory(
+        policy_number="CLOSED",
+        dfa_number="001-Ф",
+        start_date=today - timedelta(days=15),
+        end_date=today + timedelta(days=200),
+        termination_date=today - timedelta(days=1),
+    )
+    source = {
+        "schema_version": 1,
+        "source": "zs",
+        "revision": "original",
+        "summary_id": 15,
+        "request_id": 5,
+        "dfa_number": "001-Ф",
+        "client_name": policy.client.client_name,
+        "client_inn": policy.client.client_inn,
+        "insured_party": "lessee",
+        "branch": policy.branch.branch_name,
+        "selected_company": policy.insurer.insurer_name,
+        "insurance_type": policy.insurance_type.name,
+        "manager_name": "",
+        "property_description": policy.property_description,
+        "source_object_count": 1,
+        "variant": None,
+        "offers": [],
+        "accepted_at": timezone.now().isoformat(),
+    }
+    review = open_review(admin_client, source)
+    with patch(
+        "apps.policies.flow_views.flow_client.fetch_snapshot", return_value=source
+    ):
+        page = admin_client.get(review)
+        assert TERMINATED_BEFORE_ACCEPTANCE in page.content.decode()
+        token = page.context["link_review_token"]
+        assert (
+            admin_client.post(
+                review,
+                {
+                    "slot": 0,
+                    "action": "link",
+                    "policy_id": policy.pk,
+                    "candidates": str(policy.pk),
+                    "link_review_token": token,
+                },
+            ).status_code
+            == 409
+        )
+        policy.termination_date = None
+        policy.save(update_fields=["termination_date"])
+        assert (
+            admin_client.post(
+                review,
+                {
+                    "slot": 0,
+                    "action": "link",
+                    "policy_id": policy.pk,
+                    "candidates": str(policy.pk),
+                    "acknowledge": "yes",
+                    "link_review_token": token,
+                },
+            ).status_code
+            == 409
+        )
+    snapshot = dict(source, summary_id=16, revision="r-term")
+    url = reverse("policies:link-zs-confirm", args=[policy.pk, 16])
+    policy.termination_date = today - timedelta(days=1)
+    policy.save(update_fields=["termination_date"])
+    with patch(
+        "apps.policies.reverse_flow_views.flow_client.fetch_snapshot",
+        return_value=snapshot,
+    ):
+        page = admin_client.get(url)
+        assert TERMINATED_BEFORE_ACCEPTANCE in page.content.decode()
+        assert (
+            admin_client.post(
+                url,
+                {
+                    "confirmation_token": page.context["confirmation_token"],
+                    "slot": "0",
+                    "confirm": "yes",
+                },
+            ).status_code
+            == 409
+        )
 
 
 def test_new_staff_does_not_receive_unlink_permission(django_user_model):
@@ -622,6 +793,18 @@ def test_forward_without_acceptance_date_has_no_false_period_warning(
     ):
         page = admin_client.get(review)
         assert ENDED_BEFORE_ACCEPTANCE not in page.content.decode()
+        assert (
+            admin_client.post(
+                review,
+                {
+                    "slot": 0,
+                    "action": "link",
+                    "policy_id": policy.pk,
+                    "candidates": str(policy.pk),
+                },
+            ).status_code
+            == 409
+        )
         response = admin_client.post(
             review,
             {
@@ -629,6 +812,7 @@ def test_forward_without_acceptance_date_has_no_false_period_warning(
                 "action": "link",
                 "policy_id": policy.pk,
                 "candidates": str(policy.pk),
+                "link_review_token": page.context["link_review_token"],
             },
         )
     assert response.status_code == 302

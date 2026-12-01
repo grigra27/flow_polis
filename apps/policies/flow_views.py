@@ -277,7 +277,11 @@ def review_context(request, key, draft, error=None):
 
 
 def require_link_warning(request, source, policy):
-    """Подтверждение относится к актуальным предупреждениям выбранного полиса."""
+    """Подписанная сверка обязательна и при отсутствии предупреждений.
+
+    Повторная проверка того же отпечатка выполняется внутри транзакции
+    сохранения, уже после блокировки полиса.
+    """
     fresh = (
         Policy.objects.select_related("client", "insurer", "insurance_type")
         .prefetch_related("flow_links")
@@ -287,10 +291,10 @@ def require_link_warning(request, source, policy):
     if fresh is None:
         raise flow_client.FlowError("Выберите полис из списка по ДФА.")
     assessment = assess(fresh, source)
-    if not assessment.significant:
-        return fresh
     payload = load_review_token(request.POST.get("link_review_token", ""))
-    marks = payload.get("marks", {}) if payload else {}
+    marks = payload.get("marks") if isinstance(payload, dict) else None
+    if not isinstance(marks, dict):
+        marks = {}
     if (
         payload is None
         or (payload.get("user"), payload.get("summary"), payload.get("revision"))
@@ -298,12 +302,13 @@ def require_link_warning(request, source, policy):
         or marks.get(str(fresh.pk)) != assessment.mark
     ):
         raise flow_client.FlowError(
-            "Сведения о периоде страхования или других связях изменились. Проверьте полис ещё раз."
+            "Сведения о полисе, периоде страхования или других связях изменились. Проверьте полис ещё раз."
         )
-    if request.POST.get("acknowledge") != "yes":
+    if assessment.significant and request.POST.get("acknowledge") != "yes":
         raise flow_client.FlowError(
             "Подтвердите, что проверили предупреждения по периоду страхования и другим сводам."
         )
+    fresh._flow_review_mark = assessment.mark
     return fresh
 
 
@@ -418,6 +423,7 @@ def review(request, key):
                     existing_policy=candidate,
                     dfa_number=effective_dfa,
                     group_version=selected_group["version"] if selected_group else None,
+                    review_mark=candidate._flow_review_mark,
                 )
                 return redirect("policies:detail", pk=policy.pk)
             if not source.get("variant") or not source["offers"]:
@@ -857,6 +863,7 @@ def flow_admin_add(request, key, show_form):
                 dfa_number=dfa,
                 existing_policy=candidate,
                 group_version=group["version"] if group else None,
+                review_mark=candidate._flow_review_mark,
             )
             return redirect_after_save(request, key, draft, policy, created)
         if mark and not reviewed:

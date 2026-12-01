@@ -138,6 +138,7 @@ def test_link_existing_and_preserve_record(admin_client, source, policy_factory)
     with patch(
         "apps.policies.flow_views.flow_client.fetch_snapshot", return_value=source
     ):
+        token = admin_client.get(review).context["link_review_token"]
         res = admin_client.post(
             review,
             {
@@ -145,6 +146,7 @@ def test_link_existing_and_preserve_record(admin_client, source, policy_factory)
                 "action": "link",
                 "policy_id": existing.pk,
                 "candidates": str(existing.pk),
+                "link_review_token": token,
             },
         )
     assert res.url == reverse("policies:detail", args=[existing.pk])
@@ -232,13 +234,18 @@ def test_link_only_user_and_candidate_choices(
         insurance_type=obj1.insurance_type,
     )
     url = open_review(client, source)
-    content = client.get(url).content.decode()
+    page = client.get(url)
+    content = page.content.decode()
     assert (
         "POL-A" in content
         and "POL-B" in content
         and "Создать отдельный полис" not in content
     )
-    values = {"slot": 0, "candidates": f"{obj1.pk},{obj2.pk}"}
+    values = {
+        "slot": 0,
+        "candidates": f"{obj1.pk},{obj2.pk}",
+        "link_review_token": page.context["link_review_token"],
+    }
     assert client.post(url, {**values, "action": "new"}).status_code == 403
     with patch(
         "apps.policies.flow_views.flow_client.fetch_snapshot", return_value=source
@@ -397,6 +404,7 @@ def test_save_and_next_can_confirm_an_existing_policy(
             confirm.context["hidden"],
             _flow_link=existing.pk,
             _flow_confirm=confirm.context["mark"],
+            link_review_token=confirm.context["link_review_token"],
         )
         second = admin_client.post(first, values).url
     assert admin_client.get(second).context["flow_slot"] == 2
@@ -650,7 +658,8 @@ def test_existing_native_editor_can_link_without_new_grant(
     existing = policy_factory(dfa_number=source["dfa_number"])
     client.force_login(editor)
     review = open_review(client, source)
-    assert client.get(review).context["can_link"]
+    page = client.get(review)
+    assert page.context["can_link"]
     with patch(
         "apps.policies.flow_views.flow_client.fetch_snapshot", return_value=source
     ):
@@ -661,6 +670,7 @@ def test_existing_native_editor_can_link_without_new_grant(
                 "slot": 0,
                 "policy_id": existing.pk,
                 "candidates": str(existing.pk),
+                "link_review_token": page.context["link_review_token"],
             },
         )
     assert res.url == reverse("policies:detail", args=[existing.pk])

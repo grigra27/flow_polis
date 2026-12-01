@@ -5,9 +5,11 @@
 перечисленных ниже случаев.
 
 - Дата акцепта неизвестна — предупреждения о периоде не формируются.
+- Досрочное расторжение раньше даты акцепта — даже если плановое окончание
+  ещё не наступило.
 - Окончание полиса раньше даты акцепта — возможный полис предыдущего периода.
 - Начало страхования раньше даты акцепта более чем на 90 дней, при этом
-  полис ещё не завершился до акцепта — внимание к дате начала. Порог в 90 дней
+  полис ещё не завершился и не был расторгнут до акцепта. Порог в 90 дней
   не отмечает обычную задержку внесения акцепта.
 - Полис уже связан с другим сводом — дополнительная привязка возможна,
   но её нужно подтвердить. Текущий свод в это предупреждение не входит.
@@ -25,6 +27,10 @@ REVIEW_SALT = "policies.flow-link-warnings.v1"
 EARLY_START_DAYS = 90
 REASON_LIMIT = 1000
 
+TERMINATED_BEFORE_ACCEPTANCE = (
+    "Полис был досрочно расторгнут до даты акцепта свода. "
+    "Возможно, выбран договор другого периода. Проверьте соответствие документов."
+)
 ENDED_BEFORE_ACCEPTANCE = (
     "Период действия выбранного полиса завершился до даты акцепта свода. "
     "Возможно, выбран полис предыдущего страхового периода. "
@@ -123,7 +129,14 @@ def assess(policy, snapshot):
     others = other_links(policy, summary_id)
     warnings = []
     codes = []
-    if accepted is not None and policy.end_date < accepted:
+    if (
+        accepted is not None
+        and policy.termination_date is not None
+        and policy.termination_date < accepted
+    ):
+        warnings.append(TERMINATED_BEFORE_ACCEPTANCE)
+        codes.append("terminated_before_acceptance")
+    elif accepted is not None and policy.end_date < accepted:
         warnings.append(ENDED_BEFORE_ACCEPTANCE)
         codes.append("ended_before_acceptance")
     elif accepted is not None and policy.start_date <= accepted - timedelta(
@@ -176,9 +189,17 @@ def load_review_token(token):
 
 
 def _mark(policy, accepted, codes, others):
+    """Версия сверки. Любое изменение этих реквизитов требует нового подтверждения."""
     payload = {
+        "dfa": policy.dfa_number,
+        "client": policy.client_id,
+        "insurer": policy.insurer_id,
+        "insurance_type": policy.insurance_type_id,
         "start": policy.start_date.isoformat(),
         "end": policy.end_date.isoformat(),
+        "terminated": (
+            policy.termination_date.isoformat() if policy.termination_date else ""
+        ),
         "accepted": accepted.isoformat() if accepted else "",
         "codes": list(codes),
         "others": [[row["summary_id"], row["slot"]] for row in others],

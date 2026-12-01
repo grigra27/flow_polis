@@ -2,10 +2,15 @@
 import logging
 from uuid import uuid4
 
-from django.db import transaction
+from django.db import connection, transaction
 
 from apps.policies.flow_permissions import can_unlink
-from apps.policies.models import FlowPolicyLink, FlowPolicySource, FlowPolicyUnlinkEvent
+from apps.policies.models import (
+    FlowPolicyLink,
+    FlowPolicySource,
+    FlowPolicyUnlinkEvent,
+    Policy,
+)
 from apps.policies.services.flow_client import FlowError
 from apps.policies.services.flow_link_warnings import REASON_LIMIT
 
@@ -51,12 +56,13 @@ def unlink_policy_from_summary(*, policy_id, link_id, user, reason):
         source = FlowPolicySource.objects.select_for_update().get(pk=preview)
     except FlowPolicySource.DoesNotExist:
         raise UnlinkConflict(ALREADY_GONE) from None
-    link = (
-        FlowPolicyLink.objects.select_for_update()
-        .select_related("policy", "created_by")
-        .filter(pk=link_id, policy_id=policy_id, source_id=source.pk)
-        .first()
-    )
+    # Тот же порядок, что у привязки: сначала источник, затем полис.
+    # Строка связи блокируется отдельно, без nullable JOIN на created_by.
+    try:
+        Policy.objects.select_for_update().get(pk=policy_id)
+    except Policy.DoesNotExist:
+        raise UnlinkConflict(ALREADY_GONE) from None
+    link = _locked_link(link_id, policy_id, source.pk)
     if link is None:
         raise UnlinkConflict(ALREADY_GONE)
     policy = link.policy
@@ -90,6 +96,28 @@ def unlink_policy_from_summary(*, policy_id, link_id, user, reason):
         user.pk,
     )
     return event
+
+
+def _locked_link(link_id, policy_id, source_id):
+    """Заблокировать только строку связи.
+
+    PostgreSQL запрещает FOR UPDATE по nullable-стороне OUTER JOIN.
+    `created_by` необязателен, поэтому связанный пользователь читается
+    отдельно, а блокировка ограничивается самой связью.
+    """
+    queryset = FlowPolicyLink.objects.filter(
+        pk=link_id, policy_id=policy_id, source_id=source_id
+    )
+    if connection.features.has_select_for_update_of:
+        queryset = queryset.select_for_update(of=("self",))
+    else:
+        queryset = queryset.select_for_update()
+    link = queryset.first()
+    if link is None:
+        return None
+    link.policy
+    link.created_by
+    return link
 
 
 def _reason(value):

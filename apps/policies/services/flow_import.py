@@ -201,6 +201,7 @@ def save_linked_policy(
     group_version=None,
     confirm_template=False,
     reviewed_dfa_format=False,
+    review_mark=None,
 ):
     """Callback writes the policy AND its schedule inside the same transaction.
 
@@ -265,6 +266,15 @@ def save_linked_policy(
             raise FlowError("ДФА выбранного полиса изменился. Повторите поиск.")
         if source.links.filter(policy=policy).exists():
             raise FlowError("Этот полис уже связан с другой позицией свода.")
+        if review_mark is not None:
+            from .flow_link_warnings import assess
+
+            # Полис уже заблокирован. Новая связь с другим сводом ждёт эту
+            # же строку, поэтому набор связей здесь совпадает с сохранением.
+            if assess(policy, snapshot).mark != review_mark:
+                raise FlowError(
+                    "Сведения о полисе или его связях изменились. Проверьте полис ещё раз."
+                )
     FlowPolicyLink.objects.create(
         source=source,
         slot=slot,

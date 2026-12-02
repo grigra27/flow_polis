@@ -1,5 +1,6 @@
 from django.views.decorators.cache import never_cache
 from django.shortcuts import render, redirect
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import TemplateView, FormView, View
@@ -19,6 +20,14 @@ from apps.policies.models import (
 from apps.insurers.models import Insurer
 from .models import CustomExportTemplate
 from .forms import CustomExportForm
+from .ingosstrakh import (
+    last_completed_month,
+    month_bounds,
+    reconciliation_payments,
+    reconciliation_year_choices,
+    resolve_ingosstrakh,
+)
+from .permissions import can_export_ingosstrakh_reconciliation
 from .filters import (
     PolicyExportFilter,
     PaymentExportFilter,
@@ -764,6 +773,101 @@ def export_commission_report(request):
         return redirect("reports:index")
 
 
+def _ingosstrakh_period_redirect(month=None, year=None):
+    url = reverse("reports:index")
+    if month and year:
+        return redirect(f"{url}?ingos_month={month}&ingos_year={year}")
+    return redirect(url)
+
+
+def _parse_period_param(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+@never_cache
+@login_required
+def export_ingosstrakh_reconciliation(request):
+    """Сверка комиссионного вознаграждения с Ингосстрахом за календарный месяц оплаты."""
+    if not can_export_ingosstrakh_reconciliation(request.user):
+        return redirect("accounts:access_denied")
+
+    month = _parse_period_param(request.GET.get("ingos_month"))
+    year = _parse_period_param(request.GET.get("ingos_year"))
+    if month is None or year is None:
+        messages.error(request, "Необходимо выбрать месяц и год")
+        return redirect("reports:index")
+    if month < 1 or month > 12:
+        messages.error(request, "Месяц должен быть в диапазоне от 1 до 12")
+        return redirect("reports:index")
+
+    try:
+        allowed_years = reconciliation_year_choices(timezone.localdate())
+        if year not in allowed_years:
+            messages.error(request, "Некорректное значение года")
+            return _ingosstrakh_period_redirect(month, None)
+
+        insurer, reason, match_ids = resolve_ingosstrakh()
+        if insurer is None:
+            logger.error(
+                "Ingosstrakh reconciliation is unavailable for user %s: "
+                "resolution=%s match_ids=%s",
+                request.user.username,
+                reason,
+                match_ids,
+            )
+            if reason == "ambiguous":
+                messages.error(
+                    request,
+                    "В справочнике несколько записей «Ингосстрах». "
+                    "Отчёт не сформирован. Обратитесь к администратору.",
+                )
+            else:
+                messages.error(
+                    request,
+                    "В справочнике страховых компаний нет записи «Ингосстрах». "
+                    "Отчёт не сформирован.",
+                )
+            return _ingosstrakh_period_redirect(month, year)
+
+        month_start, next_month_start = month_bounds(year, month)
+        payments = list(reconciliation_payments(insurer, month_start, next_month_start))
+        if not payments:
+            messages.warning(
+                request,
+                f"Нет данных для сверки с Ингосстрахом за {month:02d}.{year}.",
+            )
+            return _ingosstrakh_period_redirect(month, year)
+
+        from .exporters import IngosstrakhReconciliationExporter
+
+        exporter = IngosstrakhReconciliationExporter(
+            payments, [], month=month, year=year
+        )
+        logger.info(
+            "User %s exported ingosstrakh reconciliation "
+            "(period: %02d.%s, insurer_id: %s, count: %s)",
+            request.user.username,
+            month,
+            year,
+            insurer.id,
+            len(payments),
+        )
+        return exporter.export()
+
+    except Exception:
+        logger.exception(
+            "Error exporting Ingosstrakh reconciliation for user %s (period: %s.%s)",
+            request.user.username,
+            month,
+            year,
+        )
+        messages.error(request, "Ошибка при создании отчёта «Сверка с Ингосстрахом»")
+        return _ingosstrakh_period_redirect(month, year)
+
+
 @login_required
 def export_monthly_kv_report(request):
     """Export monthly KV report by insurer approval date month/year (admin only)."""
@@ -1220,6 +1324,26 @@ class ExportsIndexView(LoginRequiredMixin, TemplateView):
 
         context["selected_three_percent_quarter"] = selected_three_percent_quarter
         context["selected_three_percent_year"] = selected_three_percent_year
+
+        can_ingosstrakh = can_export_ingosstrakh_reconciliation(self.request.user)
+        context["can_export_ingosstrakh_reconciliation"] = can_ingosstrakh
+        if can_ingosstrakh:
+            today = timezone.localdate()
+            ingos_years = reconciliation_year_choices(today)
+            default_month, default_year = last_completed_month(today)
+            selected_month = _parse_period_param(
+                self.request.GET.get("ingos_month", default_month)
+            )
+            selected_year = _parse_period_param(
+                self.request.GET.get("ingos_year", default_year)
+            )
+            if selected_month is None or selected_month < 1 or selected_month > 12:
+                selected_month = default_month
+            if selected_year not in ingos_years:
+                selected_year = default_year
+            context["ingos_year_choices"] = ingos_years
+            context["selected_ingos_month"] = selected_month
+            context["selected_ingos_year"] = selected_year
 
         if _is_admin_user(self.request.user):
             context["database_backup_info"] = _get_backup_file_info("database")

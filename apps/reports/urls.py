@@ -30,6 +30,11 @@ urlpatterns = [
         name="export_commission_report",
     ),
     path(
+        "export/ingosstrakh-reconciliation/",
+        views.export_ingosstrakh_reconciliation,
+        name="export_ingosstrakh_reconciliation",
+    ),
+    path(
         "export/monthly-kv-report/",
         views.export_monthly_kv_report,
         name="export_monthly_kv_report",

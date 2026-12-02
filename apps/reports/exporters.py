@@ -2021,6 +2021,10 @@ class PolicyExpirationExporter(BaseExporter):
 class CommissionReportExporter(BaseExporter):
     """Экспортер для отчета по КВ - платежи оплаченные но не согласованные СК"""
 
+    # Сколько дополнительных столбцов стоит перед стандартными 12.
+    # Нулевое значение сохраняет прежнюю раскладку отчёта по КВ.
+    leading_column_count = 0
+
     def __init__(self, queryset, fields, insurer_name=None):
         """
         Инициализация экспортера
@@ -2036,6 +2040,16 @@ class CommissionReportExporter(BaseExporter):
     def get_filename(self):
         """Возвращает базовое имя файла"""
         return "commission_report_kv"
+
+    def get_report_title(self):
+        """Заголовок листа. Дата формирования — как в исходном отчёте по КВ."""
+        current_date = date.today().strftime("%d.%m.%Y")
+        if self.insurer_name:
+            return f"ОТЧЕТ ПО КВ - {self.insurer_name.upper()} - НА {current_date}"
+        return f"ОТЧЕТ ПО КВ - НА {current_date}"
+
+    def write_data_row(self, ws, values):
+        ws.append(values)
 
     def get_headers(self):
         """Возвращает список заголовков"""
@@ -2056,20 +2070,13 @@ class CommissionReportExporter(BaseExporter):
 
     def export(self):
         """Генерирует Excel файл с форматированием"""
-        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-        from datetime import date
+        from openpyxl.styles import Alignment, Font, PatternFill
 
         wb = Workbook()
         ws = wb.active
 
         # Добавляем заголовок отчета с названием страховой компании и датой
-        current_date = date.today().strftime("%d.%m.%Y")
-        if self.insurer_name:
-            report_title = (
-                f"ОТЧЕТ ПО КВ - {self.insurer_name.upper()} - НА {current_date}"
-            )
-        else:
-            report_title = f"ОТЧЕТ ПО КВ - НА {current_date}"
+        report_title = self.get_report_title()
 
         ws.append([report_title])
 
@@ -2113,8 +2120,7 @@ class CommissionReportExporter(BaseExporter):
 
         # Данные платежей
         for payment in self.queryset:
-            row = self.get_row_data(payment)
-            ws.append(row)
+            self.write_data_row(ws, self.get_row_data(payment))
 
         # Форматирование
         self.apply_formatting(ws)
@@ -2146,103 +2152,159 @@ class CommissionReportExporter(BaseExporter):
         ]
 
     def apply_formatting(self, ws):
-        """Применяет расширенное форматирование к листу"""
+        """Применяет расширенное форматирование к листу.
+
+        Индексы считаются от стандартных 12 столбцов отчёта по КВ и
+        сдвигаются на leading_column_count. При нулевом сдвиге раскладка
+        совпадает с прежним отчётом: деньги в F/G/I, даты в C/D/J/K,
+        КВ % в H, объект страхования в E.
+        """
         from openpyxl.styles import Alignment
-
-        # 1. Настройка ширины столбцов
-        # Фиксированная ширина для столбцов с предсказуемым форматом
-        column_widths = {
-            "A": 15,  # Номер полиса
-            "B": None,  # Страхователь - автоподгонка
-            "C": 13,  # Дата начала страхования
-            "D": 13,  # Дата окончания страхования
-            "E": None,  # Объект страхования - автоподгонка с большим лимитом
-            "F": 16,  # Страховая сумма
-            "G": 16,  # Очередной взнос
-            "H": 10,  # КВ %
-            "I": 16,  # КВ руб
-            "J": 13,  # Дата платежа по договору
-            "K": 13,  # Дата факт. оплаты
-            "L": None,  # Филиал - автоподгонка
-        }
-
         from openpyxl.utils import get_column_letter
+
+        shift = self.leading_column_count
+        # Позиции внутри исходных 12 столбцов.
+        fixed_widths = {
+            1: 15,  # Номер полиса
+            3: 13,  # Дата начала страхования
+            4: 13,  # Дата окончания страхования
+            6: 16,  # Страховая сумма
+            7: 16,  # Очередной взнос
+            8: 10,  # КВ %
+            9: 16,  # КВ руб
+            10: 13,  # Дата платежа по договору
+            11: 13,  # Дата факт. оплаты
+        }
+        money_columns = {6 + shift, 7 + shift, 9 + shift}
+        percent_column = 8 + shift
+        date_columns = {3 + shift, 4 + shift, 10 + shift, 11 + shift}
+        object_column = 5 + shift
 
         for col_idx, column_cells in enumerate(ws.columns, start=1):
             column_letter = get_column_letter(col_idx)
+            original = col_idx - shift
 
-            # Если задана фиксированная ширина, используем её
-            if (
-                column_letter in column_widths
-                and column_widths[column_letter] is not None
-            ):
-                ws.column_dimensions[column_letter].width = column_widths[column_letter]
+            if shift and col_idx <= shift:
+                # Добавленный номер ДФА — та же фиксированная ширина, что у номера полиса.
+                ws.column_dimensions[column_letter].width = 15
+                continue
+
+            if original in fixed_widths:
+                ws.column_dimensions[column_letter].width = fixed_widths[original]
+                continue
+
+            max_length = 0
+            for cell in column_cells:
+                if hasattr(cell, "value") and cell.value:
+                    if isinstance(cell.value, str) and "ОТЧЕТ ПО КВ" in cell.value:
+                        continue
+                    max_length = max(max_length, len(str(cell.value)))
+
+            adjusted_width = max_length + 2
+            if original == 5:
+                adjusted_width = min(max(adjusted_width, 12), 60)
             else:
-                # Иначе автоподгонка
-                max_length = 0
-                for cell in column_cells:
-                    # Пропускаем объединенные ячейки
-                    if hasattr(cell, "value") and cell.value:
-                        # Пропускаем заголовок отчета
-                        if isinstance(cell.value, str) and "ОТЧЕТ ПО КВ" in cell.value:
-                            continue
-                        max_length = max(max_length, len(str(cell.value)))
+                adjusted_width = min(max(adjusted_width, 10), 50)
+            ws.column_dimensions[column_letter].width = adjusted_width
 
-                adjusted_width = max_length + 2
-
-                if column_letter == "E":  # Объект страхования (теперь столбец E)
-                    adjusted_width = min(max(adjusted_width, 12), 60)
-                else:
-                    adjusted_width = min(max(adjusted_width, 10), 50)
-
-                ws.column_dimensions[column_letter].width = adjusted_width
-
-        # 2. Перенос текста для столбца "Объект страхования" (E)
-        for cell in ws["E"]:
-            if (
-                cell.row > 3
-            ):  # Пропускаем заголовок отчета, пустую строку и заголовки столбцов
+        object_letter = get_column_letter(object_column)
+        for cell in ws[object_letter]:
+            if cell.row > 3:
                 cell.alignment = Alignment(wrap_text=True, vertical="top")
 
-        # 3. Выравнивание и форматирование для разных типов данных
-        for row in ws.iter_rows(
-            min_row=5
-        ):  # Начинаем с 5 строки (первая строка данных)
+        for row in ws.iter_rows(min_row=5):
             for idx, cell in enumerate(row, start=1):
-                # Столбцы с финансовыми данными (F - Страховая сумма, G - Очередной взнос, I - КВ руб)
-                if idx in [6, 7, 9]:
+                if idx in money_columns:
                     cell.alignment = Alignment(horizontal="right", vertical="center")
-                    # Применяем числовой формат с разделителями тысяч и двумя десятичными знаками
-                    # Без символа валюты для совместимости с Excel на Mac
                     cell.number_format = "#,##0.00"
-                # Столбец КВ % (H) - по центру
-                elif idx == 8:
+                elif idx == percent_column:
                     cell.alignment = Alignment(horizontal="center", vertical="center")
-                # Столбцы с датами (C, D, J, K) - по центру + форматирование дат
-                elif idx in [3, 4, 10, 11]:
+                elif idx in date_columns:
                     cell.alignment = Alignment(horizontal="center", vertical="center")
-                    # Применяем форматирование дат для Excel
-                    from datetime import date
-
                     if isinstance(cell.value, date):
                         cell.number_format = "DD.MM.YYYY"
-                # Остальные - слева
                 else:
                     cell.alignment = Alignment(horizontal="left", vertical="center")
 
-        # 4. Закрепление заголовков (заголовок отчета + пустая строка + заголовки столбцов + пустая строка)
-        ws.freeze_panes = "A5"  # Закрепляем первые 4 строки
-
-        # 5. Автофильтры на заголовки столбцов (строка 3) с данными
-        # Устанавливаем автофильтр на весь диапазон данных, включая заголовки
-        if ws.max_row > 3:  # Проверяем, что есть данные
+        ws.freeze_panes = "A5"
+        if ws.max_row > 3:
             ws.auto_filter.ref = (
                 f"A3:{ws.cell(row=ws.max_row, column=ws.max_column).coordinate}"
             )
 
-        # 6. Высота строк данных (пропускаем заголовки)
         for row in range(5, ws.max_row + 1):
             ws.row_dimensions[row].height = 20
+
+
+class IngosstrakhReconciliationExporter(CommissionReportExporter):
+    """Сверка с Ингосстрахом: те же 12 столбцов отчёта по КВ и номер ДФА первым."""
+
+    leading_column_count = 1
+    # Номер ДФА, номер полиса, страхователь, объект страхования, филиал.
+    TEXT_COLUMN_INDEXES = (1, 2, 3, 6, 13)
+    IDENTIFIER_COLUMN_INDEXES = (1, 2)
+
+    def __init__(self, queryset, fields, month, year):
+        super().__init__(queryset, fields, insurer_name=None)
+        self.month = month
+        self.year = year
+
+    def get_headers(self):
+        return ["Номер ДФА", *super().get_headers()]
+
+    def get_row_data(self, payment):
+        policy = payment.policy
+        return [policy.dfa_number or "", *super().get_row_data(payment)]
+
+    def get_report_title(self):
+        from .ingosstrakh import MONTH_NAMES_TITLE
+
+        formed_on = timezone.localdate().strftime("%d.%m.%Y")
+        return (
+            f"СВЕРКА С ИНГОССТРАХОМ — {MONTH_NAMES_TITLE[self.month]} {self.year}"
+            f" — НА {formed_on}"
+        )
+
+    def get_download_filename(self):
+        return f"ingosstrakh_reconciliation_{self.year}_{self.month:02d}.xlsx"
+
+    def write_data_row(self, ws, values):
+        """Пишет строку и не даёт текстовым значениям стать формулами Excel."""
+        super().write_data_row(ws, values)
+        row_idx = ws.max_row
+        for col in self.TEXT_COLUMN_INDEXES:
+            cell = ws.cell(row=row_idx, column=col)
+            if (
+                isinstance(cell.value, str)
+                and len(cell.value) > 1
+                and cell.value.startswith("=")
+            ):
+                cell.data_type = "s"
+        for col in self.IDENTIFIER_COLUMN_INDEXES:
+            ws.cell(row=row_idx, column=col).number_format = "@"
+
+    def apply_formatting(self, ws):
+        super().apply_formatting(ws)
+        # Выравнивание родителя не снимает текстовый формат идентификаторов.
+        for col in self.IDENTIFIER_COLUMN_INDEXES:
+            for cell in ws.iter_cols(
+                min_col=col, max_col=col, min_row=5, max_row=ws.max_row
+            ):
+                for item in cell:
+                    item.number_format = "@"
+
+    def create_response(self, wb):
+        response = HttpResponse(
+            content_type=(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+        )
+        filename = self.get_download_filename()
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response["Cache-Control"] = "private, no-store"
+        response["Pragma"] = "no-cache"
+        wb.save(response)
+        return response
 
 
 class MonthlyKVReportExporter(BaseExporter):

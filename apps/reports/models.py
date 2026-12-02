@@ -34,6 +34,12 @@ class CustomExportTemplate(TimeStampedModel):
         verbose_name_plural = "Шаблоны экспортов"
         ordering = ["-created_at"]
         unique_together = ["user", "name"]
+        permissions = [
+            (
+                "export_ingosstrakh_reconciliation",
+                "Может формировать отчёт „Сверка с Ингосстрахом“",
+            ),
+        ]
         indexes = [
             models.Index(fields=["user", "-created_at"]),
         ]

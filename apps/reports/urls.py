@@ -45,11 +45,6 @@ urlpatterns = [
         name="export_three_percent_report",
     ),
     path(
-        "export/policies-csv/",
-        views.export_policies_csv,
-        name="export_policies_csv",
-    ),
-    path(
         "property-snapshot/",
         views.property_snapshot_report,
         name="property_snapshot_report",

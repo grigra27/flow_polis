@@ -158,6 +158,51 @@ def export(client, params=None, **extra):
     return client.get(EXPORT_URL, query)
 
 
+class TestExportPageLayout:
+    def test_csv_export_is_gone_and_reconciliation_takes_its_place(
+        self, client, django_user_model
+    ):
+        user = make_user(django_user_model, "layout-super", is_superuser=True)
+        client.force_login(user)
+        body = client.get(INDEX_URL).content.decode()
+        assert "Экспорт CSV" not in body
+        assert "csvExportFaqModal" not in body
+        assert "export/policies-csv" not in body
+        assert body.count('class="exp-card-title">Сверка с Ингосстрахом') == 1
+        order = [
+            body.index("Отчет по КВ по конкретной компании"),
+            body.index("Отчет по 3%"),
+            body.index("КВ за месяц по всему портфелю"),
+            body.index('class="exp-card-title">Сверка с Ингосстрахом'),
+        ]
+        assert order == sorted(order)
+
+        removed = client.get(
+            "/reports/export/policies-csv/",
+            {"start_date": "2026-10-01", "end_date": "2026-11-01"},
+        )
+        assert removed.status_code == 404
+        assert "text/csv" not in removed.get("Content-Type", "")
+        client.logout()
+        anonymous = client.get("/reports/export/policies-csv/")
+        assert anonymous.status_code == 404
+
+    def test_csv_and_reconciliation_cards_stay_hidden_without_permission(
+        self, client, django_user_model
+    ):
+        for username, flags in (
+            ("layout-staff", {"is_staff": True}),
+            ("layout-user", {}),
+        ):
+            user = make_user(django_user_model, username, **flags)
+            client.force_login(user)
+            body = client.get(INDEX_URL).content.decode()
+            assert "Экспорт CSV" not in body
+            assert "csvExportFaqModal" not in body
+            assert 'class="exp-card-title">Сверка с Ингосстрахом' not in body
+            assert "ingos_month" not in body
+
+
 class TestMonthBounds:
     def test_last_completed_month_crosses_year(self):
         assert last_completed_month(date(2026, 12, 2)) == (11, 2026)

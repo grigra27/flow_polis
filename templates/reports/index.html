@@ -406,66 +406,6 @@
                 </div>
             </div>
 
-            {% if can_export_ingosstrakh_reconciliation %}
-            <!-- Сверка с Ингосстрахом -->
-            <div class="col-md-6">
-                <div class="exp-card exp-card--brown">
-                    <div class="exp-card-head">
-                        <div>
-                            <div class="exp-card-kicker"><i class="bi bi-shield-lock"></i> Ограниченный доступ</div>
-                            <div class="exp-card-title">Сверка с Ингосстрахом</div>
-                            <p class="exp-card-desc mb-1"><strong style="color:var(--v2-title)">Комиссионное вознаграждение</strong></p>
-                            <p class="exp-card-desc">Все оплаченные за выбранный месяц платежи по полисам Ингосстраха с датой начала страхования с 01.10.2026, независимо от согласования со страховой компанией</p>
-                        </div>
-                        <button type="button" class="exp-faq-icon"
-                                data-bs-toggle="modal" data-bs-target="#ingosstrakhReconciliationFaqModal"
-                                title="FAQ">
-                            <i class="bi bi-question-lg"></i>
-                        </button>
-                    </div>
-
-                    <div class="exp-features">
-                        <span class="exp-feat exp-feat--brown"><i class="bi bi-check2"></i> Номер ДФА</span>
-                        <span class="exp-feat exp-feat--brown"><i class="bi bi-check2"></i> КВ % и КВ руб</span>
-                        <span class="exp-feat exp-feat--brown"><i class="bi bi-check2"></i> Дата оплаты</span>
-                        <span class="exp-feat exp-feat--brown"><i class="bi bi-check2"></i> 13 столбцов</span>
-                    </div>
-
-                    <form method="get" action="{% url 'reports:export_ingosstrakh_reconciliation' %}" class="needs-validation" novalidate>
-                        <div class="row g-3 mb-3">
-                            <div class="col-6">
-                                <label for="ingos_month" class="form-label fw-semibold">
-                                    <i class="bi bi-calendar-month"></i> Месяц
-                                </label>
-                                <select class="form-select form-select-sm" id="ingos_month" name="ingos_month" required>
-                                    {% for month_value, month_label in kv_month_choices %}
-                                    <option value="{{ month_value }}" {% if selected_ingos_month == month_value %}selected{% endif %}>
-                                        {{ month_label }}
-                                    </option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="col-6">
-                                <label for="ingos_year" class="form-label fw-semibold">
-                                    <i class="bi bi-calendar2-week"></i> Год
-                                </label>
-                                <select class="form-select form-select-sm" id="ingos_year" name="ingos_year" required>
-                                    {% for year in ingos_year_choices %}
-                                    <option value="{{ year }}" {% if selected_ingos_year == year %}selected{% endif %}>
-                                        {{ year }}
-                                    </option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                        </div>
-                        <button type="submit" class="btn-exp-primary">
-                            <i class="bi bi-download"></i> Скачать отчёт
-                        </button>
-                    </form>
-                </div>
-            </div>
-            {% endif %}
-
             <!-- Отчет по 3% -->
             <div class="col-md-6">
                 <div class="exp-card exp-card--teal">
@@ -582,57 +522,65 @@
                 </div>
             </div>
 
-            <!-- Экспорт CSV -->
+            {% if can_export_ingosstrakh_reconciliation %}
+            <!-- Сверка с Ингосстрахом -->
             <div class="col-md-6">
-                <div class="exp-card exp-card--slate">
+                <div class="exp-card exp-card--brown">
                     <div class="exp-card-head">
                         <div>
-                            <div class="exp-card-kicker"><i class="bi bi-filetype-csv"></i> Экспорт CSV</div>
-                            <div class="exp-card-title">Экспорт CSV</div>
-                            <p class="exp-card-desc mb-1"><strong style="color:var(--v2-title)">Выгрузка платежей по периоду</strong></p>
-                            <p class="exp-card-desc">Экспорт всех платежей за указанный период в формате CSV для анализа данных</p>
+                            <div class="exp-card-kicker"><i class="bi bi-shield-lock"></i> Ограниченный доступ</div>
+                            <div class="exp-card-title">Сверка с Ингосстрахом</div>
+                            <p class="exp-card-desc mb-1"><strong style="color:var(--v2-title)">Комиссионное вознаграждение</strong></p>
+                            <p class="exp-card-desc">Все оплаченные за выбранный месяц платежи по полисам Ингосстраха с датой начала страхования с 01.10.2026, независимо от согласования со страховой компанией</p>
                         </div>
                         <button type="button" class="exp-faq-icon"
-                                data-bs-toggle="modal" data-bs-target="#csvExportFaqModal"
+                                data-bs-toggle="modal" data-bs-target="#ingosstrakhReconciliationFaqModal"
                                 title="FAQ">
                             <i class="bi bi-question-lg"></i>
                         </button>
                     </div>
 
                     <div class="exp-features">
-                        <span class="exp-feat exp-feat--slate"><i class="bi bi-check2"></i> Формат CSV</span>
-                        <span class="exp-feat exp-feat--slate"><i class="bi bi-check2"></i> Фильтр по периоду</span>
-                        <span class="exp-feat exp-feat--slate"><i class="bi bi-check2"></i> Данные по платежам</span>
-                        <span class="exp-feat exp-feat--slate"><i class="bi bi-check2"></i> UTF-8 кодировка</span>
+                        <span class="exp-feat exp-feat--brown"><i class="bi bi-check2"></i> Номер ДФА</span>
+                        <span class="exp-feat exp-feat--brown"><i class="bi bi-check2"></i> КВ % и КВ руб</span>
+                        <span class="exp-feat exp-feat--brown"><i class="bi bi-check2"></i> Дата оплаты</span>
+                        <span class="exp-feat exp-feat--brown"><i class="bi bi-check2"></i> 13 столбцов</span>
                     </div>
 
-                    <form method="get" action="{% url 'reports:export_policies_csv' %}" class="needs-validation" novalidate>
+                    <form method="get" action="{% url 'reports:export_ingosstrakh_reconciliation' %}" class="needs-validation" novalidate>
                         <div class="row g-3 mb-3">
-                            <div class="col-md-6">
-                                <label for="start_date" class="form-label fw-semibold">
-                                    <i class="bi bi-calendar3"></i> Дата начала
+                            <div class="col-6">
+                                <label for="ingos_month" class="form-label fw-semibold">
+                                    <i class="bi bi-calendar-month"></i> Месяц
                                 </label>
-                                <input type="date" class="form-control form-control-sm"
-                                       id="start_date" name="start_date"
-                                       value="{{ request.GET.start_date }}" required>
-                                <div class="form-text">Начало периода для выгрузки</div>
+                                <select class="form-select form-select-sm" id="ingos_month" name="ingos_month" required>
+                                    {% for month_value, month_label in kv_month_choices %}
+                                    <option value="{{ month_value }}" {% if selected_ingos_month == month_value %}selected{% endif %}>
+                                        {{ month_label }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
                             </div>
-                            <div class="col-md-6">
-                                <label for="end_date" class="form-label fw-semibold">
-                                    <i class="bi bi-calendar3"></i> Дата окончания
+                            <div class="col-6">
+                                <label for="ingos_year" class="form-label fw-semibold">
+                                    <i class="bi bi-calendar2-week"></i> Год
                                 </label>
-                                <input type="date" class="form-control form-control-sm"
-                                       id="end_date" name="end_date"
-                                       value="{{ request.GET.end_date }}" required>
-                                <div class="form-text">Окончание периода для выгрузки</div>
+                                <select class="form-select form-select-sm" id="ingos_year" name="ingos_year" required>
+                                    {% for year in ingos_year_choices %}
+                                    <option value="{{ year }}" {% if selected_ingos_year == year %}selected{% endif %}>
+                                        {{ year }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
                             </div>
                         </div>
                         <button type="submit" class="btn-exp-primary">
-                            <i class="bi bi-filetype-csv"></i> Экспортировать платежи в CSV
+                            <i class="bi bi-download"></i> Скачать отчёт
                         </button>
                     </form>
                 </div>
             </div>
+            {% endif %}
 
         </div>
     </div><!-- /section-body -->
@@ -741,41 +689,6 @@
                         <li>дата согласования акта с СК не заполнена;</li>
                         <li>КВ в рублях равно нулю;</li>
                         <li>по выбранному периоду нет оплаченных платежей.</li>
-                    </ul>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- FAQ: Экспорт CSV -->
-    <div class="modal fade" id="csvExportFaqModal" tabindex="-1" aria-labelledby="csvExportFaqModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header exp-modal-header">
-                    <h5 class="modal-title" id="csvExportFaqModalLabel">
-                        <i class="bi bi-question-circle"></i> FAQ: Экспорт CSV
-                    </h5>
-                    <button type="button" class="btn-close exp-modal-header" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p><strong>Что попадает в экспорт:</strong> только <em>первые</em> платежи каждого года страхования (<code>installment_number = 1</code>), у которых договорная дата платежа (<code>due_date</code>) попадает в выбранный период (между датой начала и датой окончания включительно), <em>кроме</em> платежей со статусом «Отменён» (расторгнутые полисы без фактической оплаты). Платежи №2, №3, №4 из рассрочки внутри года в выгрузку не попадают. Полисы ОСАГО в выгрузку не попадают.</p>
-                    <p><strong>Что генерируется:</strong> CSV-файл в кодировке UTF-8 (с BOM) с разделителем <code>;</code>. Одна строка = один первый платёж года. 13 столбцов: Номер ДФА, Лизингополучатель, Страховщик, Страхователь, Описание застрахованного имущества, Страховая сумма, Страховая премия, КВ в процентах, Вид страхования, Филиал, Месяц, Статус, Участие брокера.</p>
-                    <p><strong>Как считается КВ в процентах:</strong> фактический процент рассчитывается из соотношения <code>КВ (в руб) / Страховая премия * 100</code> по конкретному платежу.</p>
-                    <p><strong>Как определяется Статус:</strong> «Новая» — если у платежа год страхования равен 1 <em>и</em> у полиса флаг «Перезаключение (к старому ДФА)» снят. Во всех остальных случаях (год страхования больше 1, либо «Перезаключение (к старому ДФА)» поднят) — «Пролонгация».</p>
-                    <p><strong>Что считается «Отменённым» (и отсекается):</strong> платёж без фактической даты оплаты у расторгнутого полиса (<code>policy_active = Нет</code>), причём либо у полиса не указана дата расторжения, либо дата платежа позже даты расторжения. Уже оплаченные платежи расторгнутых полисов и просроченные платежи активных полисов в выгрузку попадают.</p>
-                    <p><strong>Как заполняется Месяц:</strong> название месяца по-русски берётся из договорной даты платежа.</p>
-                    <p class="mb-2"><strong>Почему запись может не попасть:</strong></p>
-                    <ul>
-                        <li>платёж не является первым внутри года страхования (у полиса рассрочка, и в период попала дата платежа №2/№3/№4);</li>
-                        <li>платёж в статусе «Отменён» — полис расторгнут и оплаты по нему не было;</li>
-                        <li>это полис ОСАГО;</li>
-                        <li>договорная дата первого платежа года вне указанного диапазона;</li>
-                        <li>ошибка в периоде (дата начала позже даты окончания);</li>
-                        <li>не заполнены обязательные даты периода;</li>
-                        <li>по выбранному диапазону нет первых платежей.</li>
                     </ul>
                 </div>
                 <div class="modal-footer">

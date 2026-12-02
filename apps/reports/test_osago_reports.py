@@ -2,11 +2,10 @@
 ОСАГО в отчётах (этап 4), по карте влияния владельца.
 
 С ОСАГО: отчёт по КВ, ежемесячный КВ, 3%, окончание срока, пролонгация,
-конструктор (с фильтром). Без ОСАГО: четверговый, CSV, снимок по СС.
+конструктор (с фильтром). Без ОСАГО: четверговый, снимок по СС.
 Экспорт полисов — ОСАГО только по галочке include_osago.
 """
 
-import csv
 import io
 from datetime import date, timedelta
 from decimal import Decimal
@@ -162,19 +161,6 @@ class TestWithOsago:
 class TestWithoutOsago:
     def test_thursday_report(self, staff_client, portfolio):
         text = xlsx_text(staff_client.get(reverse("reports:export_thursday_report")))
-        assert "KASKO-REP" in text
-        assert "OSAGO-REP" not in text
-
-    def test_policies_csv(self, staff_client, portfolio):
-        start = TODAY - timedelta(days=30)
-        response = staff_client.get(
-            reverse("reports:export_policies_csv"),
-            {"start_date": start.isoformat(), "end_date": TODAY.isoformat()},
-        )
-        assert response.status_code == 200
-        content = response.content.decode("utf-8-sig")
-        rows = list(csv.reader(io.StringIO(content), delimiter=";"))
-        text = " ".join(" ".join(r) for r in rows)
         assert "KASKO-REP" in text
         assert "OSAGO-REP" not in text
 

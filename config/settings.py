@@ -558,3 +558,8 @@ if not DEBUG:
 FLOW_HANDOFF_ENABLED = config("FLOW_HANDOFF_ENABLED", default=False, cast=bool)
 FLOW_SERVICE_TOKEN = get_runtime_config("FLOW_SERVICE_TOKEN")
 FLOW_ZS_BASE_URL = config("FLOW_ZS_BASE_URL", default="https://zs.insflow.ru")
+
+# Enabled only by the isolated synthetic adapter settings.
+AGENT_READ_ENABLED = False
+AGENT_READ_MODE = "fixture"
+AGENT_READ_DB_ALIAS = "agent_read"

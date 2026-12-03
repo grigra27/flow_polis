@@ -7,7 +7,11 @@ from django.db.models.functions import ExtractMonth, ExtractYear
 from django.utils import timezone
 
 from apps.insurers.models import Branch, Insurer
-from apps.policies.models import PaymentSchedule, dfa_deactivated_payments_q
+from apps.policies.models import (
+    PaymentSchedule,
+    billing_eligible_q,
+    dfa_deactivated_payments_q,
+)
 
 from .models import (
     BillingPeriod,
@@ -178,15 +182,10 @@ def sync_period(year, month):
 
     payments = list(
         PaymentSchedule.objects.filter(
+            billing_eligible_q(),
             due_date__gte=period.starts_on,
             due_date__lte=period.ends_on,
-            paid_date__isnull=True,
-            policy__policy_active=True,
-            policy__broker_participation=True,
-        )
-        .exclude(FIRST_YEAR_FIRST_INSTALLMENT_FILTER)
-        .exclude(dfa_deactivated_payments_q())
-        .values("id", "due_date")
+        ).values("id", "due_date")
     )
     payment_ids = [payment["id"] for payment in payments]
 

@@ -5,7 +5,7 @@
 без лимитов ответственности). Слайд 3 считается по фактическим оплатам
 взносов за квартал, слайд 4 раскладывает «Без брокера» слайда 3 по
 филиалам и лизингополучателям на тех же парах. PDF — ровно четыре
-страницы 16:9.
+альбомные страницы A4.
 """
 
 from datetime import date
@@ -22,6 +22,7 @@ from django.utils import timezone
 from django.utils.html import escape
 from PIL import Image as PILImage
 from pypdf import PdfReader
+from reportlab.lib.units import mm
 
 from apps.clients.models import Client
 from apps.insurers.models import Branch, InsuranceType, Insurer, LeasingManager
@@ -419,6 +420,15 @@ def read_pdf(data):
     return PdfReader(BytesIO(data))
 
 
+def _assert_four_landscape_a4_pages(reader):
+    assert len(reader.pages) == 4
+    for page in reader.pages:
+        assert float(page.mediabox.width) == pytest.approx(297 * mm, abs=0.01)
+        assert float(page.mediabox.height) == pytest.approx(210 * mm, abs=0.01)
+        assert page.cropbox == page.mediabox
+        assert page.rotation == 0
+
+
 def _page_images(page):
     """XObject-изображения страницы: логотип бренда и логотипы страховщиков."""
     return page["/Resources"].get("/XObject", {})
@@ -486,7 +496,7 @@ def test_view_invalid_params_fall_back_to_default(client):
 
 @pytest.mark.integration
 @pytest.mark.django_db
-def test_pdf_is_four_landscape_16x9_pages(client, make):
+def test_pdf_is_four_landscape_a4_pages(client, make):
     make([10 * M, 9 * M, 8 * M])
     make([4 * M], insurer="b")
     client.force_login(User.objects.create_user("qp", "qp@u.ru", "x"))
@@ -501,11 +511,7 @@ def test_pdf_is_four_landscape_16x9_pages(client, make):
     )
     assert response["X-Content-Type-Options"] == "nosniff"
     reader = read_pdf(response.content)
-    assert len(reader.pages) == 4
-    for page in reader.pages:
-        box = page.mediabox
-        assert float(box.width) > float(box.height)
-        assert float(box.width) / float(box.height) == pytest.approx(16 / 9)
+    _assert_four_landscape_a4_pages(reader)
     first = reader.pages[0].extract_text()
     assert "Распределение имущества по страховщикам" in first
     assert "По состоянию на 30.09.2026" in first
@@ -619,14 +625,8 @@ def _pdf_pages(client, **params):
     )
     assert response.status_code == 200
     reader = read_pdf(response.content)
-    assert len(reader.pages) == 4
-    texts = []
-    for page in reader.pages:
-        box = page.mediabox
-        assert float(box.width) > float(box.height)
-        assert float(box.width) / float(box.height) == pytest.approx(16 / 9)
-        texts.append(page.extract_text())
-    return texts
+    _assert_four_landscape_a4_pages(reader)
+    return [page.extract_text() for page in reader.pages]
 
 
 @pytest.mark.integration
@@ -1162,7 +1162,8 @@ def test_preview_shows_both_slides_with_same_numbers(client, matrix_data):
     ).content.decode()
     assert "Распределение имущества по страховщикам" in html
     assert "Распределение имущества по филиалам и страховщикам" in html
-    assert "четыре альбомные страницы 16:9" in html
+    assert "Скачать PDF (A4)" in html
+    assert "четыре альбомные страницы A4" in html
     slide = build_branch_matrix_slide(AS_OF)
     for col in slide["columns"]:
         assert col["name"] in html
@@ -1923,7 +1924,7 @@ def test_broker_html_and_pdf_use_same_numbers(client, broker_data):
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_broker_restored_sum_reaches_html_and_pdf(client, refs, make):
-    # Сумма восстановлена по №2 оплаченного года; PDF остаётся 4 страницами 16:9.
+    # Сумма восстановлена по №2 оплаченного года; PDF остаётся 4 страницами A4.
     make(
         [10 * M],
         broker=False,

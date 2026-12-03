@@ -1,4 +1,4 @@
-"""PDF квартальной презентации: один альбомный слайд 16:9 на каждый блок.
+"""PDF квартальной презентации: один слайд на альбомный лист A4.
 
 Верстка получает готовый словарь презентации и не обращается к БД.
 Методические примечания остаются в HTML-предпросмотре; в PDF — только
@@ -12,7 +12,9 @@ from pathlib import Path
 from django.conf import settings
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.platypus import (
@@ -30,10 +32,8 @@ from reportlab.platypus import (
 from .property_pdf import NAVY, _fonts, label, p
 from .quarterly_presentation import HEAT_COLORS
 
-PAGE_SIZE = (960, 540)
-MARGIN_X = 40
-MARGIN_TOP = 36
-MARGIN_BOTTOM = 32
+PAGE_SIZE = landscape(A4)
+PRINT_MARGIN = 12 * mm
 BLACK = colors.HexColor("#111111")
 ROW_GRAY = colors.HexColor("#f2f2f2")
 TOTAL_GRAY = colors.HexColor("#e4e4e4")
@@ -52,8 +52,8 @@ BRAND_HEAD_RESERVE = BRAND_WIDTH + 12
 
 # Внутренние отступы Frame обнулены, поэтому доступная область совпадает
 # с полями страницы и расчёт высоты сходится с фактической вёрсткой.
-SLIDE_WIDTH = PAGE_SIZE[0] - 2 * MARGIN_X
-SLIDE_HEIGHT = PAGE_SIZE[1] - MARGIN_TOP - MARGIN_BOTTOM
+SLIDE_WIDTH = PAGE_SIZE[0] - 2 * PRINT_MARGIN
+SLIDE_HEIGHT = PAGE_SIZE[1] - 2 * PRINT_MARGIN
 NAME_COL_RATIO = 0.42
 BAR_COL_RATIO = 0.16
 SUM_COL_RATIO = 0.25
@@ -78,8 +78,9 @@ FIT_LEVELS = (
 # филиалов. До 10 строк филиалов + шапка + «Итого» помещаются на слайд.
 # Узкие колонки филиала и итогов отдают ширину страховщикам: «Росгосстрах»
 # и «страховщики» должны помещаться в столбец целиком на обычном уровне.
-MATRIX_NAME_RATIO = 0.17
-MATRIX_TOTAL_RATIO = 0.10
+MATRIX_NAME_RATIO = 0.16
+MATRIX_TOTAL_RATIO = 0.08
+MATRIX_CELL_PADDING = 3
 MATRIX_FIT_LEVELS = (
     (10, 4, 3, 2),
     (9.5, 3.5, 3, 2),
@@ -114,8 +115,8 @@ def _wordmark(canvas, doc):
     width, height = _brand_size()
     canvas.drawImage(
         str(BRAND_PATH),
-        PAGE_SIZE[0] - MARGIN_X - width,
-        PAGE_SIZE[1] - MARGIN_TOP - height + 10,
+        PAGE_SIZE[0] - PRINT_MARGIN - width,
+        PAGE_SIZE[1] - PRINT_MARGIN - height,
         width=width,
         height=height,
         mask="auto",
@@ -318,12 +319,14 @@ def _matrix_table(slide, width, size, padding, header_lines, name_lines):
     name_width = width * MATRIX_NAME_RATIO
     total_width = width * MATRIX_TOTAL_RATIO
     column_width = (width - name_width - total_width) / column_count
+    inner_column_width = column_width - 2 * MATRIX_CELL_PADDING
+    inner_name_width = name_width - 2 * MATRIX_CELL_PADDING
     header = (
         [p("Филиал", size, True, colors.white)]
         + [
             p(
                 _fit_name(
-                    col["name"], column_width - 12, size, header_lines, bold=True
+                    col["name"], inner_column_width, size, header_lines, bold=True
                 ),
                 size,
                 True,
@@ -339,7 +342,7 @@ def _matrix_table(slide, width, size, padding, header_lines, name_lines):
         body.append(
             [
                 p(
-                    _fit_name(row["name"], name_width - 12, size, name_lines),
+                    _fit_name(row["name"], inner_name_width, size, name_lines),
                     size,
                     color=INK,
                 )
@@ -366,8 +369,8 @@ def _matrix_table(slide, width, size, padding, header_lines, name_lines):
         ("BACKGROUND", (0, last), (-1, last), TOTAL_GRAY),
         ("LINEABOVE", (0, last), (-1, last), 1, BLACK),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), MATRIX_CELL_PADDING),
+        ("RIGHTPADDING", (0, 0), (-1, -1), MATRIX_CELL_PADDING),
         ("TOPPADDING", (0, 0), (-1, -1), padding),
         ("BOTTOMPADDING", (0, 0), (-1, -1), padding),
     ]
@@ -456,7 +459,7 @@ def _branch_matrix_slide(slide):
             slide["columns"][-1].get("is_other")
             and header_lines == 1
             and pdfmetrics.stringWidth("Иные страховщики", "PropertyInterBold", size)
-            > column_width - 12
+            > column_width - 2 * MATRIX_CELL_PADDING
         ):
             continue
         table = _matrix_table(
@@ -967,16 +970,16 @@ def build_quarterly_pdf(presentation):
     doc = BaseDocTemplate(
         output,
         pagesize=PAGE_SIZE,
-        leftMargin=MARGIN_X,
-        rightMargin=MARGIN_X,
-        topMargin=MARGIN_TOP,
-        bottomMargin=MARGIN_BOTTOM,
+        leftMargin=PRINT_MARGIN,
+        rightMargin=PRINT_MARGIN,
+        topMargin=PRINT_MARGIN,
+        bottomMargin=PRINT_MARGIN,
         title=f'Квартальная презентация — {presentation["quarter_label"]}',
         author="InsFlow",
     )
     frame = Frame(
-        MARGIN_X,
-        MARGIN_BOTTOM,
+        PRINT_MARGIN,
+        PRINT_MARGIN,
         SLIDE_WIDTH,
         SLIDE_HEIGHT,
         id="slide",

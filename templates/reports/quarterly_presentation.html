@@ -138,7 +138,7 @@
         </form>
         <span class="qp-asof">Дата среза: <strong>{{ as_of|date:"d.m.Y" }}</strong> (последний день квартала)</span>
         <span class="qp-spacer"></span>
-        <a href="?year={{ year }}&quarter={{ quarter }}&format=pdf" class="qp-btn"><i class="bi bi-file-earmark-pdf"></i> Скачать PDF</a>
+        <a href="?year={{ year }}&quarter={{ quarter }}&format=pdf" class="qp-btn"><i class="bi bi-file-earmark-pdf"></i> Скачать PDF (A4)</a>
     </div>
 
     {% for slide in slides %}
@@ -337,7 +337,7 @@
     <p class="qp-note">
         {{ quarter_label }}. Предпросмотр и PDF используют одни и те же рассчитанные данные.
         Слайды 1–2 совпадают с подробным имущественным отчётом на ту же дату при всех филиалах и режиме «Все сделки»; слайд 3 считается по фактическим оплатам взносов за квартал, слайд 4 раскладывает сумму без брокера по обслуживающим филиалам и лизингополучателям.
-        PDF — четыре альбомные страницы 16:9, по одному слайду на страницу.
+        PDF — четыре альбомные страницы A4, по одному слайду на страницу.
     </p>
 </div>
 {% endblock %}

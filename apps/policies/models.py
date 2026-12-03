@@ -442,6 +442,19 @@ class Policy(TimeStampedModel):
         return rates_by_year
 
 
+def billing_eligible_q():
+    """Неоплаченный очередной взнос для операционного списка биллинга."""
+    return (
+        Q(
+            paid_date__isnull=True,
+            policy__policy_active=True,
+            policy__broker_participation=True,
+        )
+        & ~Q(year_number=1, installment_number=1)
+        & ~dfa_deactivated_payments_q()
+    )
+
+
 class PaymentScheduleQuerySet(models.QuerySet):
     def osago(self):
         """Только платежи полисов ОСАГО."""

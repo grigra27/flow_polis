@@ -541,6 +541,26 @@ def test_pdf_is_four_landscape_a4_pages(client, make):
 
 @pytest.mark.integration
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("total", "display"),
+    [(5_380_000_000, "5,38 млрд ₽"), (12_345_670_000_000, "12 345,67 млрд ₽")],
+)
+def test_pdf_keeps_portfolio_sum_and_currency_on_one_line(client, make, total, display):
+    insured_sum = total // 5
+    for index in range(4):
+        insurer = Insurer.objects.create(insurer_name=f"СК {index}")
+        make([insured_sum], insurer=insurer)
+    make([insured_sum])
+
+    first = _pdf_pages(client)[0]
+    assert display in first.splitlines()
+    assert "Страховая сумма портфеля" in first
+    assert "100,0%" in first.splitlines()
+    assert "Доля пяти крупнейших страховщиков" in first
+
+
+@pytest.mark.integration
+@pytest.mark.django_db
 def test_preview_and_pdf_use_same_numbers(client, make):
     make([10 * M, 9 * M, 8 * M])
     make([4 * M], insurer="b")

@@ -182,20 +182,34 @@ class _Bar(Flowable):
 
 
 def _insurer_stats(slide):
+    portfolio = slide["portfolio_display"]
+    share = slide["top_share_display"]
+    value_size = 20
+    column_padding = 12
+    portfolio_width = max(
+        SLIDE_WIDTH * 0.16,
+        pdfmetrics.stringWidth(portfolio, "PropertyInterBold", value_size)
+        + column_padding,
+    )
+    portfolio_label_width = SLIDE_WIDTH * 0.20
+    share_width = max(
+        SLIDE_WIDTH * 0.10,
+        pdfmetrics.stringWidth(share, "PropertyInterBold", value_size) + column_padding,
+    )
     headline = Table(
         [
             [
-                p(slide["portfolio_display"], 20, True, INK),
+                p(portfolio, value_size, True, INK),
                 p("Страховая сумма портфеля", 10, color=MUTED),
-                p(slide["top_share_display"], 20, True, INK),
+                p(share, value_size, True, INK),
                 p(slide["top_label"], 10, color=MUTED),
             ]
         ],
         colWidths=[
-            SLIDE_WIDTH * 0.16,
-            SLIDE_WIDTH * 0.20,
-            SLIDE_WIDTH * 0.10,
-            SLIDE_WIDTH * 0.54,
+            portfolio_width,
+            portfolio_label_width,
+            share_width,
+            SLIDE_WIDTH - portfolio_width - portfolio_label_width - share_width,
         ],
         hAlign="LEFT",
     )
@@ -204,7 +218,7 @@ def _insurer_stats(slide):
             [
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), column_padding),
                 ("TOPPADDING", (0, 0), (-1, -1), 0),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
             ]

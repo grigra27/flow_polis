@@ -426,3 +426,34 @@ def test_postgres_settlement_waits_for_link_transaction(
     assert not writer.is_alive() and not reader.is_alive()
     assert box["link"]["value"] == (policy, True)
     assert box["result"]["value"] == {"state": "committed"}
+
+
+def test_property_kind_migration_preserves_history(
+    policy_factory, payment_schedule_factory, admin_user
+):
+    from django.db.migrations.executor import MigrationExecutor
+
+    policy = policy_factory(dfa_number="QA-5 Изъятое", info3="Архив")
+    payment_schedule_factory(policy=policy, amount="1500.00", kv_rub="150.00")
+    link = _link(_source(804), policy, admin_user)
+    policy_fields = (
+        "dfa_number",
+        "client_id",
+        "policyholder_id",
+        "insurance_type_id",
+        "franchise",
+    )
+    payment = policy.payment_schedule.values().get()
+    terms = Policy.objects.filter(pk=policy.pk).values(*policy_fields).get()
+    executor = MigrationExecutor(connection)
+    latest = executor.loader.graph.leaf_nodes()
+    try:
+        executor.migrate([("policies", "0027_flow_policy_unlink")])
+    finally:
+        MigrationExecutor(connection).migrate(latest)
+    current = Policy.objects.filter(pk=policy.pk)
+    assert current.values(*policy_fields).get() == terms
+    assert current.get().property_kind == "unknown"
+    assert policy.payment_schedule.values().get() == payment
+    assert FlowPolicyLink.objects.get(pk=link.pk).property_kind == ""
+    assert policy_factory().property_kind == "ordinary"

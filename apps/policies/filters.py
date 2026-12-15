@@ -1,10 +1,16 @@
 import django_filters
 from django import forms
 from .models import Policy
+from .property_kinds import PropertyKind
 from apps.insurers.models import InfoTag
 
 
 class PolicyFilter(django_filters.FilterSet):
+    property_kind = django_filters.ChoiceFilter(
+        choices=PropertyKind.choices,
+        label="Вид имущества",
+        empty_label="Все",
+    )
     policy_number = django_filters.CharFilter(
         lookup_expr="icontains", label="Номер полиса"
     )
@@ -98,6 +104,7 @@ class PolicyFilter(django_filters.FilterSet):
             "insurer",
             "branch",
             "insurance_type",
+            "property_kind",
             "start_date_from",
             "start_date_to",
             "end_date_from",

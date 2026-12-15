@@ -137,6 +137,10 @@
                         {{ filter.form.insurance_type }}
                     </div>
                     <div class="pl-filter-item">
+                        <label class="pl-filter-label" for="{{ filter.form.property_kind.id_for_label }}">Вид имущества</label>
+                        {{ filter.form.property_kind }}
+                    </div>
+                    <div class="pl-filter-item">
                         <label class="pl-filter-label" for="{{ filter.form.osago.id_for_label }}">ОСАГО</label>
                         {{ filter.form.osago }}
                     </div>
@@ -182,6 +186,11 @@
                     </div>
                 </div>
             </form>
+        <details class="small">
+            <summary>Как работать с изъятым имуществом</summary>
+            <p>Откройте «Создать полис» в принятом своде ЗС. Создайте новый полис с подставленными реквизитами Альянс-Лизинга или выберите подтверждённый изъятый полис с выбранным страховщиком.</p>
+            <p>В ручной форме выберите «Изъятое» и примените предзаполнение. Для исторического полиса проверьте документы и сохраните вид имущества. Если связь ошибочна, откройте её в карточке полиса, выберите «Отвязать» и укажите причину.</p>
+        </details>
         </div>
     </div>
 
@@ -214,7 +223,7 @@
                             <th title="Полис подгружен" class="record-col-upload" scope="col"></th>
                             <th class="record-col-policy" scope="col">Номер полиса</th>
                             <th class="record-col-dfa" scope="col">Номер ДФА</th>
-                            <th class="record-col-client" scope="col">Лизингополучатель</th>
+                            <th class="record-col-client" scope="col">Клиент</th>
                             <th class="record-col-insurer" scope="col">Страховщик</th>
                             <th class="record-col-object" scope="col">Объект страхования</th>
                             <th class="record-col-type insurance-type-icon-cell" title="Вид страхования" scope="col">Вид</th>
@@ -245,8 +254,8 @@
                                     <span class="tbl-badge tbl-badge--nobroker" title="Без участия брокера">Без брокера</span>
                                 {% endif %}
                             </td>
-                            <td class="record-col-dfa">{{ policy.dfa_number|default:"—" }}</td>
-                            <td class="record-col-client">{% include "policies/includes/table_text.html" with value=policy.client.client_name label="лизингополучатель" only %}</td>
+                            <td class="record-col-dfa">{{ policy.dfa_number|default:"—" }}{% if policy.property_kind == "seized" %}{% include "policies/includes/seized_badge.html" %}{% endif %}</td>
+                            <td class="record-col-client">{% include "policies/includes/table_text.html" with value=policy.client.client_name label=policy.client_label only %}</td>
                             <td class="record-col-insurer">{% insurer_logo policy.insurer size='small' %}</td>
                             <td class="record-col-object">
                                 {% include "policies/includes/table_text.html" with value=policy.property_description label="объект страхования" only %}

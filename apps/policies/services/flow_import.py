@@ -15,7 +15,15 @@ from apps.insurers.commissions import resolve_commission_rate
 from apps.policies.flow_permissions import require_access
 from apps.policies.models import FlowPolicyLink, FlowPolicySource, Policy
 from .flow_client import FlowError
-from . import flow_groups
+from . import flow_groups, flow_operations
+from ..property_kinds import (
+    PropertyKind,
+    compatible,
+    incompatible_message,
+    original_dfa,
+    seized_defaults,
+    summary_kind,
+)
 
 
 TYPE_NAMES = {
@@ -34,10 +42,23 @@ def normalize_dfa(value):
     return re.sub(rf"\s*[{re.escape(DASHES)}]\s*", "-", text)
 
 
-def candidate_policies(dfa_number, *, exclude_summary_id=None):
+def candidate_policies(dfa_number, *, exclude_summary_id=None, snapshot=None):
     qs = Policy.objects.select_related(
         "client", "insurer", "branch", "insurance_type"
     ).order_by("-start_date", "-pk")
+    kind = summary_kind(snapshot) if snapshot is not None else None
+    suffix = ""
+    if kind == PropertyKind.ORDINARY:
+        qs = qs.filter(property_kind__in=(PropertyKind.ORDINARY, PropertyKind.UNKNOWN))
+    elif kind == PropertyKind.SEIZED:
+        qs = qs.filter(
+            property_kind=PropertyKind.SEIZED,
+            insurer__insurer_name__iexact=snapshot["selected_company"].strip(),
+        )
+        dfa_number = original_dfa(dfa_number)
+        suffix = r"(?:\s+изъятое)?"
+    elif snapshot is not None:
+        return qs.none()
     normalized = normalize_dfa(dfa_number)
     if not normalized:
         return qs.none()
@@ -52,7 +73,7 @@ def candidate_policies(dfa_number, *, exclude_summary_id=None):
         else re.escape(char)
         for char in normalized
     )
-    return qs.filter(dfa_number__iregex=rf"^\s*{pattern}\s*$")
+    return qs.filter(dfa_number__iregex=rf"^\s*{pattern}{suffix}\s*$")
 
 
 def links_for(summary_id):
@@ -118,9 +139,16 @@ def prepare_initial(
     year = snapshot.get("property_year")
     if isinstance(year, int) and 1900 <= year <= 2100:
         p["property_year"] = year
+    kind = summary_kind(snapshot)
+    if kind == PropertyKind.SEIZED:
+        p.update(property_kind=kind, **seized_defaults())
+        if not p.get("client"):
+            warns.append(
+                "Проверьте запись Альянс-Лизинга и вид страхования «Имущество» в справочниках."
+            )
     client = None
     inn = snapshot["client_inn"].strip()
-    if re.fullmatch(r"(?:\d{10}|\d{12})", inn):
+    if kind != PropertyKind.SEIZED and re.fullmatch(r"(?:\d{10}|\d{12})", inn):
         client = _one(
             Client.objects.annotate(normal_inn=Trim("client_inn")).filter(
                 normal_inn=inn
@@ -130,9 +158,9 @@ def prepare_initial(
         p["client"] = client.pk
         if snapshot["insured_party"] == "lessee":
             p["policyholder"] = client.pk
-    else:
+    elif kind != PropertyKind.SEIZED:
         warns.append("Выберите или добавьте лизингополучателя.")
-    if snapshot["insured_party"] != "lessee":
+    if kind != PropertyKind.SEIZED and snapshot["insured_party"] != "lessee":
         warns.append("Уточните страхователя по полису.")
     branch = _one(Branch.objects.filter(branch_name__iexact=snapshot["branch"].strip()))
     mgr = _manager(snapshot["manager_name"], branch)
@@ -213,6 +241,11 @@ def save_linked_policy(
     require_access(
         user, create=create_policy is not None, link=existing_policy is not None
     )
+    kind = summary_kind(snapshot)
+    if kind not in (PropertyKind.ORDINARY, PropertyKind.SEIZED) or (
+        kind == PropertyKind.SEIZED and snapshot.get("schema_version") != 2
+    ):
+        raise FlowError(incompatible_message(kind))
     total = snapshot["source_object_count"]
     if type(slot) is not int or not 0 <= slot <= total or (total == 1 and slot != 0):
         raise FlowError("Некорректная позиция объекта.")
@@ -249,6 +282,21 @@ def save_linked_policy(
         if snapshot["variant"] not in (1, 2) or not snapshot["offers"]:
             raise FlowError("Сначала выберите и сохраните вариант предложения в ЗС.")
         policy = create_policy()
+        if kind == PropertyKind.SEIZED:
+            expected = original_dfa(group["dfa"] if group else snapshot["dfa_number"])
+            if not normalize_dfa(expected) or normalize_dfa(expected) != normalize_dfa(
+                policy.dfa_number
+            ):
+                raise FlowError(
+                    "Сохраните исходный номер ДФА из свода или выбранной группы."
+                )
+            defaults = seized_defaults()
+            if not defaults or any(
+                getattr(policy, f"{field}_id") != pk for field, pk in defaults.items()
+            ):
+                raise FlowError(
+                    "Проверьте стандартные реквизиты нового изъятого полиса."
+                )
     else:
         number = snapshot["dfa_number"] if dfa_number is None else dfa_number
         policy = (
@@ -257,10 +305,14 @@ def save_linked_policy(
         # Only the reviewed reverse-link flow may accept equivalent formatting.
         from .flow_matching import dfa_match
 
+        if kind == PropertyKind.SEIZED and policy:
+            number, policy_dfa = original_dfa(number), original_dfa(policy.dfa_number)
+        else:
+            policy_dfa = policy.dfa_number if policy else ""
         number_matches = policy and (
-            normalize_dfa(number) == normalize_dfa(policy.dfa_number)
+            normalize_dfa(number) == normalize_dfa(policy_dfa)
             or reviewed_dfa_format
-            and dfa_match(number, policy.dfa_number) == "structure"
+            and dfa_match(number, policy_dfa) == "structure"
         )
         if not policy or not normalize_dfa(number) or not number_matches:
             raise FlowError("ДФА выбранного полиса изменился. Повторите поиск.")
@@ -275,15 +327,28 @@ def save_linked_policy(
                 raise FlowError(
                     "Сведения о полисе или его связях изменились. Проверьте полис ещё раз."
                 )
+    if not compatible(policy.property_kind, kind):
+        raise FlowError(incompatible_message(kind))
+    if (
+        kind == PropertyKind.SEIZED
+        and policy.insurer.insurer_name.strip().casefold()
+        != snapshot["selected_company"].strip().casefold()
+    ):
+        raise FlowError(
+            "Страховщик полиса должен совпадать с выбранным страховщиком свода."
+        )
+    operation = flow_operations.reserve(snapshot)
     FlowPolicyLink.objects.create(
         source=source,
         slot=slot,
         policy=policy,
         revision=snapshot["revision"],
+        property_kind=kind,
         created_by=user,
         created_from_summary=existing_policy is None,
     )
     if confirm_template:
         flow_groups.set_template(group, policy, snapshot)
         source.save(update_fields=["groups"])
+    flow_operations.commit(operation)
     return policy, True

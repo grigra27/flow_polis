@@ -279,3 +279,144 @@ def test_concurrent_creations_share_one_policy_and_link(
     assert a[0] == b[0]
     assert sorted((a[1], b[1])) == [False, True]
     assert Policy.objects.filter(policy_number="FLOW-RACE").count() == 1
+
+
+@pytest.fixture
+def seized_snapshot(snapshot, insurer_factory, insurance_type_factory):
+    from apps.clients.models import Client
+
+    alliance = Client.objects.create(
+        client_name="ЗАО «Альянс-Лизинг»", client_inn="7825496985"
+    )
+    insurer = insurer_factory(insurer_name=snapshot["selected_company"])
+    insurance = insurance_type_factory(name="Имущество")
+    snapshot.update(
+        schema_version=2,
+        property_kind="seized",
+        property_kind_version=4,
+        insurance_type="страхование имущества",
+        client_inn=alliance.client_inn,
+        policyholder_inn=alliance.client_inn,
+        policyholder_name=alliance.client_name,
+        client_name=alliance.client_name,
+        insured_party="lessor",
+    )
+    return snapshot, {
+        "client": alliance,
+        "policyholder": alliance,
+        "insurance_type": insurance,
+        "insurer": insurer,
+    }
+
+
+def test_seized_create_uses_directory_and_keeps_schedule(
+    seized_snapshot,
+    policy_factory,
+    admin_user,
+    monkeypatch,
+    django_capture_on_commit_callbacks,
+):
+    from apps.clients.models import Client
+
+    snapshot, records = seized_snapshot
+    initial = prepare_initial(snapshot)
+    assert (
+        initial["policy"]["client"]
+        == initial["policy"]["policyholder"]
+        == records["client"].pk
+    )
+    assert sum(row["amount"] for row in initial["payments"]) == Decimal("179.90")
+    reserve, finish = Mock(), Mock()
+    monkeypatch.setattr(flow_client, "reserve_link", reserve)
+    monkeypatch.setattr(flow_client, "finish_link", finish)
+
+    def create():
+        return policy_factory(
+            dfa_number=snapshot["dfa_number"] + " Изъятое",
+            property_kind="seized",
+            **records,
+        )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        policy, created = save_linked_policy(
+            snapshot, 0, admin_user, create_policy=create
+        )
+    assert created and policy.dfa_number == snapshot["dfa_number"]
+    assert policy.flow_links.get().property_kind == "seized"
+    assert Client.objects.filter(client_inn="7825496985").count() == 1
+    reserve.assert_called_once()
+    finish.assert_called_once_with(reserve.call_args.args[1])
+    assert save_linked_policy(
+        snapshot, 0, admin_user, create_policy=Mock(side_effect=AssertionError)
+    ) == (policy, False)
+
+
+def test_kind_matrix_and_locked_recheck(
+    seized_snapshot, policy_factory, admin_user, monkeypatch
+):
+    from django.core.exceptions import ValidationError
+
+    snapshot, records = seized_snapshot
+    dfa = snapshot["dfa_number"]
+    seized = policy_factory(dfa_number=dfa, property_kind="seized", **records)
+    policies = {
+        kind: policy_factory(dfa_number=dfa, property_kind=kind, **records)
+        for kind in ("ordinary", "unknown", "pledged")
+    }
+    assert list(candidate_policies(dfa, snapshot=snapshot)) == [seized]
+    assert set(candidate_policies(dfa, snapshot={"schema_version": 1})) == {
+        policies["unknown"],
+        policies["ordinary"],
+    }
+    reserve = Mock()
+    monkeypatch.setattr(flow_client, "reserve_link", reserve)
+    for candidate in policies.values():
+        with pytest.raises(flow_client.FlowError, match="подтверждённым"):
+            save_linked_policy(snapshot, 0, admin_user, existing_policy=candidate)
+    with pytest.raises(flow_client.FlowError, match="не совместим"):
+        save_linked_policy(
+            {"summary_id": 2, "source_object_count": 1, "dfa_number": dfa},
+            0,
+            admin_user,
+            existing_policy=seized,
+        )
+    reserve.assert_not_called()
+    Policy.objects.filter(pk=seized.pk).update(property_kind="unknown")
+    with pytest.raises(flow_client.FlowError, match="подтверждённым"):
+        save_linked_policy(snapshot, 0, admin_user, existing_policy=seized)
+    seized.property_kind = "seized"
+    seized.save(update_fields=["property_kind"])
+    save_linked_policy(snapshot, 0, admin_user, existing_policy=seized)
+    seized.property_kind = "ordinary"
+    with pytest.raises(ValidationError, match="связан"):
+        seized.save(update_fields=["property_kind"])
+    assert Policy.objects.get(pk=seized.pk).property_kind == "seized"
+
+
+def test_lost_reserve_reply_rolls_back_policy_and_settlement_is_replayable(
+    seized_snapshot, policy_factory, admin_user, monkeypatch, settings, client
+):
+    from apps.policies.models import FlowLinkOperation
+
+    snapshot, records = seized_snapshot
+    settings.FLOW_SERVICE_TOKEN = "test-service"
+    reserve = Mock(side_effect=flow_client.FlowError("нет ответа"))
+    monkeypatch.setattr(flow_client, "reserve_link", reserve)
+
+    def create():
+        return policy_factory(
+            dfa_number=snapshot["dfa_number"], property_kind="seized", **records
+        )
+
+    with pytest.raises(flow_client.FlowError, match="нет ответа"):
+        save_linked_policy(snapshot, 0, admin_user, create_policy=create)
+    assert not Policy.objects.exists()
+    assert not FlowPolicySource.objects.exists()
+    operation = reserve.call_args.args[1]
+    assert not FlowLinkOperation.objects.filter(pk=operation).exists()
+    url = f"/internal/flow/v1/link-operations/{operation}/settle/"
+    assert client.post(url).status_code == 401
+    for _ in range(2):
+        assert client.post(
+            url, headers={"authorization": "Bearer test-service"}
+        ).json() == {"state": "aborted"}

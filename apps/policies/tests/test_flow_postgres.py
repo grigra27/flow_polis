@@ -367,3 +367,99 @@ def test_two_unlinks_of_one_link_remove_it_once(admin_user, policy_factory):
     assert sorted(outcome) == ["conflict", "ok"]
     assert not FlowPolicyLink.objects.exists()
     assert FlowPolicyUnlinkEvent.objects.count() == 1
+
+
+def test_postgres_settlement_waits_for_link_transaction(
+    policy_factory, admin_user, monkeypatch, settings
+):
+    from django.test import Client
+    from apps.policies.services import flow_client
+
+    assert connection.vendor == "postgresql"
+    settings.FLOW_SERVICE_TOKEN = "pg-test-service"
+    policy = policy_factory()
+    summary = dict(
+        _snapshot(policy, 802),
+        schema_version=2,
+        property_kind="ordinary",
+        property_kind_version=0,
+    )
+    started, resume, received = threading.Event(), threading.Event(), threading.Event()
+    box = {}
+
+    def reserve(snapshot, operation):
+        box["operation"] = operation
+        started.set()
+        assert resume.wait(10)
+
+    def write():
+        box["link"] = _run(
+            lambda: save_linked_policy(summary, 0, admin_user, existing_policy=policy)
+        )
+
+    def settle():
+        box["result"] = _run(
+            lambda: Client()
+            .post(
+                f"/internal/flow/v1/link-operations/{box['operation']}/settle/",
+                headers={"authorization": "Bearer pg-test-service"},
+            )
+            .json()
+        )
+        received.set()
+
+    monkeypatch.setattr(flow_client, "reserve_link", reserve)
+    monkeypatch.setattr(flow_client, "finish_link", lambda _: None)
+    writer = threading.Thread(target=write, daemon=True)
+    writer.start()
+    assert started.wait(10)
+    reader = threading.Thread(target=settle, daemon=True)
+    reader.start()
+    try:
+        assert not received.wait(
+            0.25
+        ), "Сверка не должна принять незавершённую запись за отказ"
+    finally:
+        resume.set()
+        writer.join(15)
+        reader.join(15)
+    assert not writer.is_alive() and not reader.is_alive()
+    assert box["link"]["value"] == (policy, True)
+    assert box["result"]["value"] == {"state": "committed"}
+
+
+def test_property_kind_migration_preserves_history(
+    policy_factory, payment_schedule_factory, admin_user
+):
+    from django.db.migrations.executor import MigrationExecutor
+
+    policy = policy_factory(dfa_number="QA-5 Изъятое", info3="Архив")
+    payment_schedule_factory(policy=policy, amount="1500.00", kv_rub="150.00")
+    link = _link(_source(804), policy, admin_user)
+    policy_fields = (
+        "dfa_number",
+        "client_id",
+        "policyholder_id",
+        "insurance_type_id",
+        "franchise",
+    )
+    payment = policy.payment_schedule.values().get()
+    terms = Policy.objects.filter(pk=policy.pk).values(*policy_fields).get()
+    executor = MigrationExecutor(connection)
+    latest = executor.loader.graph.leaf_nodes()
+    try:
+        executor.migrate([("policies", "0027_flow_policy_unlink")])
+    finally:
+        MigrationExecutor(connection).migrate(latest)
+    current = Policy.objects.filter(pk=policy.pk)
+    assert current.values(*policy_fields).get() == terms
+    assert current.get().property_kind == "unknown"
+    assert policy.payment_schedule.values().get() == payment
+    assert FlowPolicyLink.objects.get(pk=link.pk).property_kind == ""
+    new_policy = policy_factory(
+        client=policy.client,
+        branch=policy.branch,
+        insurer=policy.insurer,
+        insurance_type=policy.insurance_type,
+    )
+    assert new_policy.property_kind == "ordinary"

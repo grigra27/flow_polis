@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from .flow_permissions import explain_denial, require_access
 from .models import FlowPolicySource, Policy
+from .property_kinds import PropertyKind, compatible, incompatible_message, summary_kind
 from .services import flow_client, flow_groups, flow_import
 from .services.flow_link_warnings import (
     assess,
@@ -130,14 +131,33 @@ def search(request, pk):
             raise flow_client.FlowError("Проверьте номер страницы поиска.")
         page = int(page_text)
         group_matches = _local_group_candidates(policy, q)
+        if policy.property_kind == PropertyKind.PLEDGED:
+            raise flow_client.FlowError(
+                "Подбор свода для залогового полиса недоступен."
+            )
+        wanted = (
+            PropertyKind.SEIZED
+            if policy.property_kind == PropertyKind.SEIZED
+            else PropertyKind.ORDINARY
+        )
         data = flow_client.search_summaries(
             dfa=policy.dfa_number or "",
             inn=(policy.client.client_inn or "").strip(),
             q=q,
             page=page,
             summary_ids=list(group_matches),
+            **({"property_kind": wanted} if wanted == PropertyKind.SEIZED else {}),
         )
-        candidates = list(data["results"])
+        candidates = [
+            row
+            for row in data["results"]
+            if row.get("property_kind", PropertyKind.ORDINARY) == wanted
+            and (
+                wanted != PropertyKind.SEIZED
+                or row["selected_company"].strip().casefold()
+                == policy.insurer.insurer_name.strip().casefold()
+            )
+        ]
         sources = {
             source.pk: source
             for source in FlowPolicySource.objects.filter(
@@ -189,7 +209,7 @@ def _comparisons(policy, snapshot):
     for label, left, right, warn in (
         ("ДФА", policy.dfa_number, snapshot["dfa_number"], True),
         (
-            "Лизингополучатель",
+            policy.client_label,
             policy.client.client_name,
             snapshot["client_name"],
             False,
@@ -338,7 +358,21 @@ def _context(request, policy, snapshot, *, error="", selected_slot=None):
                 different=False,
             )
         )
-    available = [row["value"] for row in rows if not row["disabled"]]
+    kind = summary_kind(snapshot)
+    compatible_kind = compatible(policy.property_kind, kind)
+    matching_insurer = kind != PropertyKind.SEIZED or (
+        policy.insurer.insurer_name.strip().casefold()
+        == snapshot["selected_company"].strip().casefold()
+    )
+    available = (
+        [row["value"] for row in rows if not row["disabled"]]
+        if compatible_kind and matching_insurer
+        else []
+    )
+    if not error and not compatible_kind:
+        error = incompatible_message(kind)
+    elif not error and not matching_insurer:
+        error = "Страховщик полиса должен совпадать с выбранным страховщиком свода."
     already_linked = any(link.policy_id == policy.pk for link in links)
     if selected_slot is None and len(available) == 1:
         selected_slot = available[0]
@@ -446,6 +480,10 @@ def confirm(request, pk, summary_id):
     try:
         snapshot = flow_client.fetch_snapshot(summary_id)
         if request.method == "POST":
+            if not compatible(policy.property_kind, summary_kind(snapshot)):
+                raise flow_client.FlowError(
+                    incompatible_message(summary_kind(snapshot))
+                )
             try:
                 payload = signing.loads(
                     request.POST.get("confirmation_token", ""),

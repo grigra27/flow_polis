@@ -62,7 +62,7 @@ def set_template(group, policy, snapshot):
 
     mapped = prepare_initial(snapshot)["policy"]
     for field, label in (
-        ("client", "лизингополучатель"),
+        ("client", policy.client_label.lower()),
         ("insurer", "страховщик"),
         ("insurance_type", "вид страхования"),
         ("branch", "филиал"),
@@ -79,7 +79,7 @@ def set_template(group, policy, snapshot):
         and len(inn) in (10, 12)
         and inn != (policy.client.client_inn or "").strip()
     ):
-        raise FlowError("ИНН лизингополучателя полиса-образца отличается от акцепта.")
+        raise FlowError("ИНН клиента полиса-образца отличается от акцепта.")
     template = unit_template(policy)
     if {p["year_number"] for p in template["payments"]} != {
         o["year"] for o in snapshot["offers"]

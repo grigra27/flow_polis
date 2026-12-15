@@ -15,7 +15,7 @@
                         {% if item.is_open_card %}<strong>{{ item.policy.policy_number }}</strong><small>Эта карточка</small>{% else %}<a href="{% url 'policies:detail' item.policy.pk %}">{{ item.policy.policy_number }}</a>{% endif %}
                     </div>
                     <span class="related-policy-meta">{{ item.policy.start_date|date:"d.m.Y" }} — {{ item.policy.end_date|date:"d.m.Y" }}{% if item.policy.termination_date %} · расторжение {{ item.policy.termination_date|date:"d.m.Y" }}{% endif %}</span>
-                    {% if item.different_client %}<span class="vin-history-client">Лизингополучатель · <a href="{% url 'clients:detail' item.policy.client_id %}?role=lessee">{{ item.policy.client.client_name }}</a></span>{% endif %}
+                    {% if item.different_client %}<span class="vin-history-client">{{ item.policy.client_label }} · <a href="{% url 'clients:detail' item.policy.client_id %}?role=lessee">{{ item.policy.client.client_name }}</a></span>{% endif %}
                     {% if item.is_next %}<span class="vin-history-next">Следующий договор в базе</span>{% endif %}
                 </div>
                 <span class="coverage-badge coverage-{{ item.status }}">{{ item.status_label }}</span>

@@ -182,7 +182,7 @@ def landing(request):
         and snapshot["variant"]
         and can_create(request.user)
         and not links.exists()
-        and not flow_import.candidate_policies(draft["dfa"]).exists()
+        and not flow_import.candidate_policies(draft["dfa"], snapshot=snapshot).exists()
     ):
         draft.update(slot=0, reviewed_ids="")
         put_draft(request, key, draft)
@@ -193,7 +193,9 @@ def landing(request):
 
 def check_revision(request, key, draft):
     fresh = flow_client.fetch_snapshot(draft["snapshot"]["summary_id"])
-    if fresh["revision"] == draft["snapshot"]["revision"]:
+    if fresh["revision"] == draft["snapshot"]["revision"] and fresh.get(
+        "schema_version"
+    ) == draft["snapshot"].get("schema_version"):
         return True
     draft["previous"] = draft["snapshot"]
     if draft["dfa"] == draft["snapshot"]["dfa_number"]:
@@ -237,7 +239,7 @@ def review_context(request, key, draft, error=None):
     search_dfa = group["dfa"] if group else draft.get("search_dfa", draft["dfa"])
     candidates = list(
         flow_import.candidate_policies(
-            search_dfa, exclude_summary_id=source["summary_id"]
+            search_dfa, exclude_summary_id=source["summary_id"], snapshot=source
         ).prefetch_related("flow_links")
     )
     marks = {}
@@ -829,7 +831,7 @@ def flow_admin_add(request, key, show_form):
         dfa = request.POST.get("dfa_number", "")
         candidates = list(
             flow_import.candidate_policies(
-                dfa, exclude_summary_id=source["summary_id"]
+                dfa, exclude_summary_id=source["summary_id"], snapshot=source
             ).prefetch_related("flow_links")
         )
         mark = candidate_mark(candidates)

@@ -715,3 +715,10 @@ def test_add_only_without_view_right_creates_under_own_polis_identity(
         and "нет права связывать" in response.content.decode()
     )
     assert FlowPolicyLink.objects.count() == 1
+
+
+def test_property_kind_script_uses_static_asset_path(admin_client):
+    response = admin_client.get(reverse("admin:policies_policy_add"))
+    assert response.status_code == 200
+    assert b'/static/policies/js/property_kind.js"' in response.content
+    assert b"property_kind.js%3F" not in response.content

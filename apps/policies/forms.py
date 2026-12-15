@@ -30,7 +30,7 @@ class PolicyForm(forms.ModelForm):
         fields = "__all__"
 
     class Media:
-        js = ("policies/js/property_kind.js?v=1",)
+        js = ("policies/js/property_kind.js",)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

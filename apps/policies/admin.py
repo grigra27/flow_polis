@@ -4,6 +4,7 @@ from django.contrib import admin
 from django.contrib.admin.options import IS_POPUP_VAR
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import connection
 from django.db.models import Sum
 from django.forms.models import BaseInlineFormSet
 from django.template.response import TemplateResponse
@@ -19,7 +20,8 @@ from uuid import uuid4
 from apps.insurers.models import InsuranceType, CommissionRate, get_osago_insurance_type
 
 from . import flow_views
-from .forms import AcceptUploadForm
+from .forms import AcceptUploadForm, PolicyForm
+from .property_kinds import summary_kind
 from .models import (
     FlowPolicyUnlinkEvent,
     OsagoPolicy,
@@ -404,7 +406,12 @@ def policy_fieldsets(*, osago=False):
             "Объект страхования",
             {
                 "classes": ("policy-fields",),
-                "fields": ("property_description", "property_year", "vin_number"),
+                "fields": (
+                    *(() if osago else ("property_kind",)),
+                    "property_description",
+                    "property_year",
+                    "vin_number",
+                ),
             },
         ),
         (
@@ -444,6 +451,7 @@ class PolicyAdmin(admin.ModelAdmin):
     # Раздел «Полисы» — портфель без ОСАГО; ОСАГО заводится и правится
     # в разделе «Полисы ОСАГО» (OsagoPolicyAdmin, та же таблица).
     osago_section = False
+    form = PolicyForm
     change_form_template = "admin/policies/policy/change_form.html"
     change_list_template = "admin/policies/policy/change_list.html"
     save_and_open_front_button_name = "_save_and_open_front"
@@ -519,8 +527,21 @@ class PolicyAdmin(admin.ModelAdmin):
     def get_readonly_fields(self, request, obj=None):
         return [*self.readonly_fields, "commission_rate_origin"]
 
+    def get_object(self, request, object_id, from_field=None):
+        obj = super().get_object(request, object_id, from_field)
+        if obj and request.method == "POST" and connection.in_atomic_block:
+            locked = Policy.objects.select_for_update().filter(pk=obj.pk).first()
+            if locked is None:
+                return None
+            obj.refresh_from_db()
+        return obj
+
     def get_form(self, request, obj=None, **kwargs):
         form = super().get_form(request, obj, **kwargs)
+        if hasattr(request, "flow_source") and "property_kind" in form.base_fields:
+            field = form.base_fields["property_kind"]
+            field.initial = summary_kind(request.flow_source)
+            field.disabled = True
         if obj and "commission_rate" in form.base_fields:
             insurer_id = request.POST.get("insurer", str(obj.insurer_id))
             kind_id = request.POST.get("insurance_type", str(obj.insurance_type_id))

@@ -6,12 +6,14 @@ from urllib.parse import urlsplit
 import requests
 from django.conf import settings
 
+from ..property_kinds import ALLIANCE_INN, PropertyKind
+
 
 class FlowError(ValueError):
     pass
 
 
-def _request(method, path, *, search=False, **kwargs):
+def _request(method, path, *, search=False, operation=None, **kwargs):
     base = settings.FLOW_ZS_BASE_URL.rstrip("/")
     parsed = urlsplit(base)
     local_http = (
@@ -34,7 +36,10 @@ def _request(method, path, *, search=False, **kwargs):
         response = requests.request(
             method,
             base + path,
-            headers={"Authorization": "Bearer " + settings.FLOW_SERVICE_TOKEN},
+            headers={
+                "Authorization": "Bearer " + settings.FLOW_SERVICE_TOKEN,
+                "X-Flow-Property-Contract": "2",
+            },
             timeout=(3, 6),
             allow_redirects=False,
             **kwargs,
@@ -49,6 +54,13 @@ def _request(method, path, *, search=False, **kwargs):
         raise FlowError("Сервер ЗС не подтвердил запрос. Повторите попытку позже.")
     try:
         data = response.json()
+        if operation is not None:
+            if data["operation"] != str(operation) or data["state"] not in (
+                "pending",
+                "committed",
+            ):
+                raise ValueError
+            return data
         if search:
             _validate_search(data)
             return data
@@ -86,8 +98,26 @@ def _validate_snapshot(data):
     if (
         not isinstance(data, dict)
         or data["source"] != "zs"
-        or not _integer(data["schema_version"], 1)
+        or not _integer(data["schema_version"], 2)
     ):
+        raise ValueError
+    if data["schema_version"] == 2:
+        kind, version = data["property_kind"], data["property_kind_version"]
+        if (
+            kind not in (PropertyKind.ORDINARY, PropertyKind.SEIZED)
+            or type(version) is not int
+            or version < 0
+        ):
+            raise ValueError
+        if kind == PropertyKind.SEIZED and (
+            data["client_inn"] != ALLIANCE_INN
+            or data["policyholder_inn"] != ALLIANCE_INN
+            or not isinstance(data["policyholder_name"], str)
+            or not data["policyholder_name"]
+            or data["insurance_type"] != "страхование имущества"
+        ):
+            raise ValueError
+    elif "property_kind" in data:
         raise ValueError
     if not all(_integer(data[k], 2**63 - 1) for k in ("summary_id", "request_id")):
         raise ValueError
@@ -195,7 +225,15 @@ def _validate_search(data):
             raise ValueError
 
 
-def search_summaries(*, dfa="", inn="", q="", page=1, summary_ids=None):
+def search_summaries(
+    *,
+    dfa="",
+    inn="",
+    q="",
+    page=1,
+    summary_ids=None,
+    property_kind=PropertyKind.ORDINARY,
+):
     summary_ids = [] if summary_ids is None else summary_ids
     if (
         not isinstance(dfa, str)
@@ -215,6 +253,11 @@ def search_summaries(*, dfa="", inn="", q="", page=1, summary_ids=None):
         "/internal/flow/v1/summaries/search/",
         search=True,
         params={
+            **(
+                {"property_kind": "seized"}
+                if property_kind == PropertyKind.SEIZED
+                else {}
+            ),
             "dfa": dfa,
             "inn": inn,
             "q": q,
@@ -225,3 +268,25 @@ def search_summaries(*, dfa="", inn="", q="", page=1, summary_ids=None):
     if result["page"] != page:
         raise FlowError("ЗС вернул другую страницу поиска.")
     return result
+
+
+def reserve_link(snapshot, operation):
+    result = _request(
+        "POST",
+        f"/internal/flow/v1/summaries/{snapshot['summary_id']}/link-operations/{operation}/reserve/",
+        operation=operation,
+        json={
+            key: snapshot[key]
+            for key in ("revision", "property_kind", "property_kind_version")
+        },
+    )
+    if result["state"] != "pending":
+        raise FlowError("Не удалось зарезервировать версию вида имущества.")
+
+
+def finish_link(operation):
+    _request(
+        "POST",
+        f"/internal/flow/v1/link-operations/{operation}/finish/",
+        operation=operation,
+    )

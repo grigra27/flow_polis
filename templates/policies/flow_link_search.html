@@ -16,9 +16,9 @@
     </header>
 
     <section class="flow-link-policy" aria-label="Полис для привязки">
-        <div><span class="flow-link-label">Полис</span><strong>{{ policy.policy_number }}</strong><small>{{ policy.start_date|date:"d.m.Y" }} — {{ policy.end_date|date:"d.m.Y" }} · {{ policy_coverage }}</small><small>{{ policy.insurer }} · {{ policy.insurance_type }}</small></div>
+        <div><span class="flow-link-label">Полис</span><strong>{{ policy.policy_number }}</strong><small>{{ policy.start_date|date:"d.m.Y" }} — {{ policy.end_date|date:"d.m.Y" }} · {{ policy_coverage }}</small><small>{{ policy.insurer }} · {{ policy.insurance_type }} · {{ policy.get_property_kind_display }}</small></div>
         <div><span class="flow-link-label">ДФА</span><strong>{{ policy.dfa_number|default:"—" }}</strong></div>
-        <div><span class="flow-link-label">Лизингополучатель</span><strong>{{ policy.client.client_name }}</strong><small>ИНН {{ policy.client.client_inn|default:"—" }}</small></div>
+        <div><span class="flow-link-label">{{ policy.client_label }}</span><strong>{{ policy.client.client_name }}</strong><small>ИНН {{ policy.client.client_inn|default:"—" }}</small></div>
         <div><span class="flow-link-label">Объект</span><span>{{ policy.property_description|default:"—" }}</span>{% if policy.vin_number %}<small>VIN {{ policy.vin_number }}</small>{% endif %}</div>
     </section>
 
@@ -64,7 +64,7 @@
                         {% if candidate.group_match %}<small>ДФА группы: {{ candidate.group_dfa }}</small>{% endif %}
                     </td>
                     <td><strong>{{ candidate.client_name }}</strong><small>ИНН {{ candidate.client_inn|default:"—" }}</small><p class="flow-link-object">{{ candidate.property_description|default:"Объект не указан" }}</p>{% if candidate.item_count > 1 %}<small>Заявка {{ candidate.item_no }} из {{ candidate.item_count }} в партии</small>{% endif %}</td>
-                    <td><strong>{{ candidate.selected_company }}</strong><small>{{ candidate.insurance_type }}</small><strong class="flow-link-accepted">Дата акцепта: {{ candidate.accepted_label|default:"—" }}</strong>{% if candidate.lease_label %}<small>Лизинг: {{ candidate.lease_label }}. Не срок страхования.</small>{% endif %}{% if candidate.insurance_period %}<small>Срок в заявке: {{ candidate.insurance_period }}</small>{% endif %}</td>
+                    <td><strong>{{ candidate.selected_company }}</strong><small>{{ candidate.insurance_type }} · {% if candidate.property_kind == "seized" %}Изъятое{% else %}Обычное{% endif %}</small><strong class="flow-link-accepted">Дата акцепта: {{ candidate.accepted_label|default:"—" }}</strong>{% if candidate.lease_label %}<small>Лизинг: {{ candidate.lease_label }}. Не срок страхования.</small>{% endif %}{% if candidate.insurance_period %}<small>Срок в заявке: {{ candidate.insurance_period }}</small>{% endif %}</td>
                     <td><span class="flow-link-coverage">{% if candidate.total == 1 %}{% if candidate.covered_count %}Объект оформлен{% else %}Полис не привязан{% endif %}{% else %}{{ candidate.covered_count }} из {{ candidate.total }} объектов{% endif %}</span>{% if candidate.total > 1 %}<small>{% if candidate.mode == "common" and candidate.linked_count %}Один общий полис{% else %}Связано полисов: {{ candidate.linked_count }}{% endif %}</small>{% endif %}</td>
                     <td><a class="btn flow-link-select" href="{{ candidate.review_url }}">{% if candidate.covered_count >= candidate.total %}Проверить связь{% else %}Выбрать сделку{% endif %} <i class="bi bi-arrow-right" aria-hidden="true"></i></a></td>
                 </tr>

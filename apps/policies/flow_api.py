@@ -8,7 +8,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from .models import FlowPolicySource, in_force_q
+from .models import FlowLinkOperation, FlowPolicySource, in_force_q
 
 
 def service_authorized(request):
@@ -54,7 +54,10 @@ def statuses(summary_ids):
 def link_status(request, summary_id):
     if not service_authorized(request):
         return JsonResponse({"error": "unauthorized"}, status=401)
-    return JsonResponse(statuses([summary_id])[summary_id])
+    result = statuses([summary_id])[summary_id]
+    if request.headers.get("X-Flow-Property-Contract") == "2":
+        result["property_kind_contract"] = 2
+    return JsonResponse(result)
 
 
 @csrf_exempt
@@ -75,3 +78,13 @@ def batch_link_status(request):
     except (ValueError, TypeError, KeyError, UnicodeDecodeError):
         return JsonResponse({"error": "invalid_summary_ids"}, status=400)
     return JsonResponse({"summaries": statuses(ids)})
+
+
+@csrf_exempt
+@require_POST
+@never_cache
+def settle_link(request, operation):
+    if not service_authorized(request):
+        return JsonResponse({"error": "unauthorized"}, status=401)
+    result, _ = FlowLinkOperation.objects.get_or_create(pk=operation)
+    return JsonResponse({"state": "committed" if result.committed else "aborted"})

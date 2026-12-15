@@ -1,3 +1,4 @@
+from .property_kinds import PropertyKind, compatible, original_dfa, seized_defaults
 from django.conf import settings
 from django.db import models
 from django.db.models import F, OuterRef, Q, Subquery, Sum
@@ -139,6 +140,14 @@ class Policy(TimeStampedModel):
     policy_number = models.CharField("Номер полиса", max_length=100)
     dfa_number = models.CharField("Номер ДФА", max_length=100, blank=True)
 
+    property_kind = models.CharField(
+        "Вид имущества",
+        max_length=8,
+        choices=PropertyKind.choices,
+        default=PropertyKind.ORDINARY,
+        db_default=PropertyKind.ORDINARY,
+    )
+
     client = models.ForeignKey(
         Client,
         on_delete=models.PROTECT,
@@ -264,6 +273,12 @@ class Policy(TimeStampedModel):
         verbose_name = "Полис"
         verbose_name_plural = "Полисы"
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(property_kind__in=PropertyKind.values),
+                name="policies_valid_property_kind",
+            ),
+        ]
         indexes = [
             models.Index(fields=["policy_number"]),
             models.Index(fields=["dfa_number"]),
@@ -275,13 +290,64 @@ class Policy(TimeStampedModel):
     def __str__(self):
         return f"{self.policy_number} - {self.client}"
 
+    @property
+    def client_label(self):
+        return (
+            "Клиент для учёта"
+            if self.property_kind == PropertyKind.SEIZED
+            else "Лизингополучатель"
+        )
+
+    def property_kind_errors(self, previous_kind):
+        if previous_kind is not None and previous_kind != self.property_kind:
+            if any(
+                not compatible(self.property_kind, kind)
+                for kind in self.flow_links.values_list("property_kind", flat=True)
+            ):
+                return {
+                    "property_kind": "Полис связан со сводом ЗС. Для изменения вида имущества сначала проверьте и удалите связь."
+                }
+        if previous_kind is None and self.property_kind == PropertyKind.SEIZED:
+            defaults = seized_defaults()
+            if not defaults:
+                return {
+                    "property_kind": "В справочниках не найдено однозначное предзаполнение для изъятого имущества."
+                }
+            return {
+                field: "Выберите значение из стандартного предзаполнения изъятого имущества."
+                for field, expected in defaults.items()
+                if getattr(self, f"{field}_id") != expected
+            }
+        return {}
+
     def save(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+        from django.db import transaction
+
+        if self._state.adding and self.property_kind == PropertyKind.SEIZED:
+            errors = self.property_kind_errors(None)
+            if errors:
+                raise ValidationError(errors)
+            self.dfa_number = original_dfa(self.dfa_number)
         if self._state.adding and self.commission_rate_id is None:
             from apps.insurers.commissions import resolve_commission_rate
 
             self.commission_rate = resolve_commission_rate(
                 self.insurer_id, self.insurance_type_id, self.start_date
             )
+        fields = kwargs.get("update_fields")
+        if not self._state.adding and (fields is None or "property_kind" in fields):
+            with transaction.atomic():
+                previous = (
+                    Policy.objects.select_for_update()
+                    .values_list("property_kind", flat=True)
+                    .filter(pk=self.pk)
+                    .first()
+                )
+                errors = self.property_kind_errors(previous)
+                if errors:
+                    raise ValidationError(errors)
+                return super().save(*args, **kwargs)
         return super().save(*args, **kwargs)
 
     @property
@@ -308,6 +374,16 @@ class Policy(TimeStampedModel):
         from django.core.exceptions import ValidationError
 
         super().clean()
+        previous = None
+        if not self._state.adding:
+            previous = (
+                Policy.objects.filter(pk=self.pk)
+                .values_list("property_kind", flat=True)
+                .first()
+            )
+        kind_errors = self.property_kind_errors(previous)
+        if kind_errors:
+            raise ValidationError(kind_errors)
         if not self.is_osago:
             return
 
@@ -888,6 +964,9 @@ class FlowPolicyLink(models.Model):
         Policy, on_delete=models.PROTECT, related_name="flow_links"
     )
     revision = models.CharField("Версия условий акцепта", max_length=128)
+    property_kind = models.CharField(
+        max_length=8, blank=True, default="", db_default=""
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True
@@ -974,3 +1053,11 @@ class FlowPolicyUnlinkEvent(models.Model):
             f"Полис {self.policy_number} отвязан от свода {self.summary_id} "
             f"({self.unlinked_at:%d.%m.%Y %H:%M})"
         )
+
+
+class FlowLinkOperation(models.Model):
+    """Окончательный результат попытки записи, включая отказ при сверке."""
+
+    id = models.UUIDField(primary_key=True)
+    committed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)

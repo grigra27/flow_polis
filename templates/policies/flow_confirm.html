@@ -12,7 +12,7 @@
 <input type="hidden" name="_flow_confirm" value="{{ mark }}">
 <input type="hidden" name="link_review_token" value="{{ link_review_token }}">
 <ul>{% for p in candidates %}
-<li><a href="{% url 'policies:detail' p.pk %}" target="_blank" rel="noopener">{{ p.policy_number }}</a> · {{ p.client }} · {{ p.insurer }} · {{ p.insurance_type }} · {{ p.property_description }} {{ p.vin_number }}
+<li><a href="{% url 'policies:detail' p.pk %}" target="_blank" rel="noopener">{{ p.policy_number }}</a> · {{ p.client }} · {{ p.insurer }} · {{ p.insurance_type }} · {{ p.get_property_kind_display }} · {{ p.property_description }} {{ p.vin_number }}
 <div><strong>{{ p.start_date|date:"d.m.Y" }} — {{ p.end_date|date:"d.m.Y" }}</strong> · {{ p.link_assessment.coverage }}</div>
 {% for text in p.link_assessment.warnings %}<div>{{ text }}</div>{% endfor %}
 {% for item in p.link_assessment.others %}<div><a href="{{ item.url }}">Свод № {{ item.summary_id }}</a></div>{% endfor %}

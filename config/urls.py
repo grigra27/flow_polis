@@ -1,7 +1,7 @@
 """
 URL configuration for insurance_broker project.
 """
-from apps.policies.flow_api import batch_link_status, link_status
+from apps.policies.flow_api import batch_link_status, link_status, settle_link
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
@@ -9,6 +9,7 @@ from django.conf.urls.static import static
 from apps.policies import flow_views
 
 urlpatterns = [
+    path("internal/flow/v1/link-operations/<uuid:operation>/settle/", settle_link),
     path(
         "internal/flow/v1/summaries/links/",
         batch_link_status,
@@ -40,7 +41,12 @@ if settings.DEBUG:
     try:
         import debug_toolbar
 
-        urlpatterns = [path("__debug__/", include(debug_toolbar.urls))] + urlpatterns
+        urlpatterns = [
+            path(
+                "internal/flow/v1/link-operations/<uuid:operation>/settle/", settle_link
+            ),
+            path("__debug__/", include(debug_toolbar.urls)),
+        ] + urlpatterns
     except ImportError:
         pass
 

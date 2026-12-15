@@ -211,7 +211,7 @@
                                     <td class="record-col-policy">
                                         <a class="record-number" href="{% url 'policies:detail' policy.pk %}">{{ policy.policy_number }}</a>{% include "policies/includes/osago_badge.html" with compact=True %}
                                         {% if client_role == 'policyholder' %}
-                                        <div class="client-role-counterparty"><span>Лизингополучатель</span><a href="{% url 'clients:detail' policy.client_id %}?role=lessee">{{ policy.client.client_name }}</a></div>
+                                        <div class="client-role-counterparty"><span>{{ policy.client_label }}</span><a href="{% url 'clients:detail' policy.client_id %}?role=lessee">{{ policy.client.client_name }}</a></div>
                                         {% endif %}
                                     </td>
                                     <td class="record-col-dfa">{{ policy.dfa_number }}</td>

@@ -6,7 +6,7 @@
 {% block content %}
 <div class="flow-registration"><header class="flow-heading">
     <div><h1 class="h2">Оформление полисов по своду № {{ source.summary_id }}</h1>
-    <p class="mb-1">{{ source.client_name }} · ИНН {{ source.client_inn }}</p>
+    <p class="mb-1">{% if source.property_kind == "seized" %}{% include "policies/includes/seized_badge.html" %} {% endif %}{{ source.client_name }} · ИНН {{ source.client_inn }}</p>
     <p class="mb-0 text-body-secondary">{{ source.selected_company }} · {{ source.insurance_type }} · {{ source.property_description }}{% if source.property_year %}, {{ source.property_year }} г.{% endif %}</p>
     {% if source.accepted_at or lease_label or source.insurance_period %}<p class="mb-0">{% if source.accepted_at %}Дата акцепта: {{ accepted_label }}{% endif %}{% if lease_label %}{% if source.accepted_at %} · {% endif %}Лизинг: {{ lease_label }} (не срок страхования){% endif %}{% if source.insurance_period %}{% if source.accepted_at or lease_label %} · {% endif %}Срок в заявке: {{ source.insurance_period }}{% endif %}</p>{% endif %}</div>
     <a class="btn btn-outline-secondary" href="{{ source_url }}">Открыть свод ЗС № {{ source.summary_id }}</a>
@@ -41,14 +41,14 @@
  {% for p in candidates %}<tr>
  <td><input class="form-check-input" type="radio" aria-label="Выбрать полис {{ p.policy_number }}" name="policy_id" value="{{ p.pk }}"></td>
  <td><a href="{% url 'policies:detail' p.pk %}" target="_blank" rel="noopener">{{ p.policy_number }}</a><div>{{ p.client }}</div><small>{{ p.client.client_inn|default:"" }}</small></td>
- <td>{{ p.insurer }} · {{ p.insurance_type }}<div>{{ p.property_description }} {{ p.vin_number }}</div></td>
+ <td>{{ p.insurer }} · {{ p.insurance_type }} · {{ p.get_property_kind_display }}<div>{{ p.property_description }} {{ p.vin_number }}</div></td>
  <td><strong>{{ p.start_date|date:"d.m.Y" }} — {{ p.end_date|date:"d.m.Y" }}</strong><div>{{ p.link_assessment.coverage }}</div>
  {% for text in p.link_assessment.warnings %}<div class="small">{{ text }}</div>{% endfor %}
  {% for item in p.link_assessment.others %}<div class="small"><a href="{{ item.url }}">Свод № {{ item.summary_id }}</a></div>{% endfor %}</td>
  </tr>{% endfor %}</tbody></table></div>
  {% if can_link and link_warnings_present %}<label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="acknowledge" value="yes"> Я проверил предупреждения по периоду страхования и другим сводам выбранного полиса</label>{% endif %}
  {% if can_link %}<button class="btn btn-primary" name="action" value="link">Связать выбранный полис</button>{% endif %}
- {% else %}<p class="text-body-secondary">По ДФА {{ search_dfa|default:"—" }} доступных для привязки полисов нет.</p>{% endif %}
+ {% else %}<p class="text-body-secondary">По ДФА {{ search_dfa|default:"—" }} доступных для привязки полисов нет. {% if source.property_kind == "seized" %}Для данного свода доступны только полисы с подтверждённым видом «Изъятое» и с выбранным страховщиком.{% endif %}</p>{% endif %}
  {% if can_create %}{% if source.variant and source.offers %}
  <button class="btn {% if candidates %}btn-outline-primary{% else %}btn-primary{% endif %}" name="action" value="new">{% if candidates %}Создать отдельный полис{% else %}Открыть форму нового полиса{% endif %}</button>
  {% else %}<p>Для расчёта премии <a href="{{ variant_url }}">укажите принятый вариант в ЗС</a> и снова откройте оформление из свода.</p>{% endif %}{% endif %}

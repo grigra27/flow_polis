@@ -456,4 +456,10 @@ def test_property_kind_migration_preserves_history(
     assert current.get().property_kind == "unknown"
     assert policy.payment_schedule.values().get() == payment
     assert FlowPolicyLink.objects.get(pk=link.pk).property_kind == ""
-    assert policy_factory().property_kind == "ordinary"
+    new_policy = policy_factory(
+        client=policy.client,
+        branch=policy.branch,
+        insurer=policy.insurer,
+        insurance_type=policy.insurance_type,
+    )
+    assert new_policy.property_kind == "ordinary"

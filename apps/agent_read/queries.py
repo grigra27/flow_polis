@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 
+from django.conf import settings
 from django.db.models import Count, Sum
 from django.db.models.functions import Coalesce
 
@@ -175,8 +176,15 @@ def links(alias, pol, op, args, after, day, fixture, branches):
             )
         )
     sid = pk(args["summary_ref"], "zs:summary")
-    # Scope delegated by ZS before registry lookup. Restricted links never enter a result page.
-    require(fixture["summary_branches"].get(str(sid)) in branches, "not_found")
+    lite = settings.AGENT_READ_MODE == "lite"
+    # The signed Gateway call follows a fresh ZS lookup within the same single-branch grant.
+    if lite:
+        require(
+            args.get("summary_scope_confirmed") is True and len(branches) == 1,
+            "not_found",
+        )
+    else:
+        require(fixture["summary_branches"].get(str(sid)) in branches, "not_found")
     group = table.filter(source_id=sid)
     data = dict(
         summary_ref=args["summary_ref"],
@@ -262,7 +270,9 @@ def links(alias, pol, op, args, after, day, fixture, branches):
         for r in rows
     ]
     warnings = []
-    if any(f"{sid}:{r['policy_id']}" in fixture["reviewed_links"] for r in rows):
+    if not lite and any(
+        f"{sid}:{r['policy_id']}" in fixture["reviewed_links"] for r in rows
+    ):
         warnings.append("DFA_DIFFERENCE_REVIEWED")
     if any(r["revision_match"] == "unknown" for r in records):
         warnings.append("REVISION_UNVERIFIED")

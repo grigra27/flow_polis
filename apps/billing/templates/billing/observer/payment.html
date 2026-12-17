@@ -2,78 +2,92 @@
 {% load currency_filters %}
 {% block observation %}
 {% with payment=row.payment task=row.task policy=row.payment.policy %}
-<div class="ob-line">
-    <h1>Полис {{ policy.policy_number|default:"без номера" }} · Взнос № {{ payment.installment_number }}</h1>
-    <span class="ob-tag ob-{{ row.state }}">{{ row.label }}</span>
-</div>
-<div class="ob-columns">
-    <div>
-        <section class="ob-panel ob-block">
-            <div class="ob-line"><h2>По графику · {{ month|date:"F Y"|lower }}</h2><strong class="ob-num">{{ payment.amount|rub_compact }} ₽</strong></div>
-            <dl class="ob-data">
-                <div><dt>Страховщик</dt><dd>{{ policy.insurer.insurer_name }}</dd></div>
-                <div><dt>Филиал · кластер {{ row.cluster }}</dt><dd>{{ policy.branch.branch_name }}</dd></div>
-                <div><dt>График № {{ payment.pk }}</dt><dd>Год {{ payment.year_number }}, взнос {{ payment.installment_number }}</dd></div>
-                <div><dt>Крайний срок запроса</dt><dd>{{ row.deadline|date:"d.m.Y" }}</dd></div>
-                <div><dt>Ориентир передачи (−14 дней)</dt><dd>{{ row.transfer|date:"d.m.Y" }}</dd></div>
-                <div><dt>Дата платежа</dt><dd>{{ payment.due_date|date:"d.m.Y" }}</dd></div>
-            </dl>
-            <p>Активный полис с брокером. Это очередной взнос в выбранном месяце. Дата оплаты не заполнена. Оплата не подтверждена.</p>
-            <p>ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %}. Срок запроса рассчитан по правилу биллинга. Передача в лизинг проверяется отдельно.</p>
-        </section>
-        <section class="ob-panel ob-block">
-            <h2>Сверка с биллингом</h2>
-            {% if task %}
-            <p>Задача № {{ task.pk }} · {{ task.period.label }}{% if task.period.status == "archived" %} (архив){% endif %} · <strong>{{ task.get_status_display }}</strong></p>
-            <p>В задаче указан срок запроса {{ task.invoice_request_deadline|date:"d.m.Y" }}.</p>
-            {% if task.requested_at %}<p>Отметка запроса · {{ task.requested_at|date:"d.m.Y H:i" }}</p>{% endif %}
-            {% if task.sent_to_leasing_at %}<p>Отметка передачи · {{ task.sent_to_leasing_at|date:"d.m.Y H:i" }}</p>{% endif %}
-            <p class="ob-muted">Статус мог измениться вручную или автоматически. Отметка в задаче не подтверждает отправку.</p>
-            {% else %}<p>Задача не найдена. Причина отсутствия неизвестна.</p>{% endif %}
-            <h3>Исключения</h3>
-            {% if row.issues %}<ul class="ob-notice">{% for issue in row.issues %}<li>{{ issue }}</li>{% endfor %}</ul>
-            {% else %}<p>Расхождений по проверенным признакам нет.</p>{% endif %}
-            <div class="ob-advice"><strong>Предложение · {{ employee.name }}</strong><br>{{ row.proposal|default:"Нет активного предложения" }}</div>
-        </section>
-    </div>
-    <div>
-        <section class="ob-panel ob-block">
-            <h2>Исходящие письма · {{ row.letters|length }}</h2>
-            {% if row.source_available %}<p>Принято SMTP · запросов в СК — {{ row.requests }}, передач в лизинг — {{ row.forwards }}.</p>{% else %}<p>Источник писем недоступен.</p>{% endif %}
-            <p class="ob-muted">Доставка не подтверждена. Ответ не проверен. Письма из Outlook могут отсутствовать в Flow.</p>
-            {% for letter in row.letters %}
-            {% with email=letter.email %}
-            <article class="ob-mail">
-                <h3>№ {{ email.pk }} · {{ email.get_kind_display }}</h3>
-                <p>Статус письма «{{ email.get_status_display }}» · {% if letter.accepted %}SMTP принял письмо{% else %}принятие SMTP не подтверждено{% endif %}{% if letter.uncertain %} · итог неизвестен, требуется сверка{% endif %}</p>
-                {% if email.sent_at %}<p>Отметка отправки · {{ email.sent_at|date:"d.m.Y H:i:s" }}</p>{% endif %}
-                {% if email.sent_by %}<p>{% if letter.accepted %}Отправил{% else %}Инициатор{% endif %} · {{ email.sent_by.get_full_name|default:email.sent_by.username }}</p>{% endif %}
-                <p>Тема · {{ email.subject }}</p>
-                <div class="ob-addresses">
-                    {% for recipient in email.recipients.all %}
-                    <p>{{ recipient.get_recipient_type_display }}{% if not letter.accepted %} (в записи письма){% endif %} · {{ recipient.address }}</p>
-                    {% empty %}<p>Адресат в письме не указан.</p>{% endfor %}
+<div class="task-layout">
+    <div class="d-flex flex-column gap-3">
+        <section class="mgr-section">
+            <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-arrow-repeat"></i> Текущий статус</span></div>
+            <div class="mgr-section-body">
+                {% if task %}
+                <div class="task-status-row">
+                    <span class="bil-status bil-status--{{ task.status }}">{{ task.get_status_display }}</span>
+                    <span class="task-email-send-hint">Задача № {{ task.pk }} · {{ task.period.label }}{% if task.period.status == "archived" %} (архив){% endif %}</span>
                 </div>
-                {% if show_files %}
-                <p>Вложения · {% for file in email.attachments.all %}{{ file.original_filename }}{% if not forloop.last %}, {% endif %}{% empty %}нет{% endfor %}</p>
-                {% endif %}
-                <p class="ob-muted">Попыток · {{ letter.attempts|length }}</p>
-                {% for attempt in letter.attempts %}
-                <p>№ {{ attempt.attempt_number }} · {{ attempt.outcome }} · {{ attempt.started_at|date:"d.m.Y H:i:s"|default:"нет начала" }} → {{ attempt.finished_at|date:"d.m.Y H:i:s"|default:"нет завершения" }}</p>
-                {% endfor %}
-            </article>
-            {% endwith %}
-            {% empty %}{% if row.source_available %}<p>Связанных писем в Flow нет.</p>{% endif %}{% endfor %}
-            <p class="ob-muted">Адресат определяется только по записи письма. Адреса справочника, дополнительные и резервные адреса не подтверждают выбор.</p>
+                <div class="ob-muted mt-2">
+                    Срок запроса в задаче · {{ task.invoice_request_deadline|date:"d.m.Y" }}
+                    {% if task.requested_at %}<br>Отметка запроса · {{ task.requested_at|date:"d.m.Y H:i" }}{% endif %}
+                    {% if task.sent_to_leasing_at %}<br>Отметка передачи · {{ task.sent_to_leasing_at|date:"d.m.Y H:i" }}{% endif %}
+                    <br>Отметка в задаче не подтверждает отправку.
+                </div>
+                {% else %}Задача не найдена. Причина отсутствия неизвестна.{% endif %}
+            </div>
         </section>
-        <section class="ob-panel ob-block">
-            <h2>Хронология</h2>
-            <ol class="ob-history">
-            {% for at,source,text,actor in timeline %}
-                <li><time datetime="{{ at|date:'c' }}">{{ at|date:"d.m.Y H:i" }}</time>
-                <div><strong>{{ source }}</strong> · {{ text }}{% if actor %}<small>{{ actor.get_full_name|default:actor.username }}</small>{% endif %}</div></li>
-            {% empty %}<li>Записей нет.</li>{% endfor %}
-            </ol>
+        <section class="mgr-section">
+            <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-info-circle"></i> Данные платежа</span></div>
+            <div class="mgr-section-body">
+                <div class="task-hero-grid{% if payment.amount|rub_compact|length > 10 %} ob-wide-amount{% endif %}">
+                    <div class="task-hero-tile task-hero-tile--deadline">
+                        <div class="task-hero-head">
+                            <span class="task-hero-icon"><i class="bi bi-hourglass-split"></i></span>
+                            <span class="task-hero-label">Крайний срок запроса счёта</span>
+                        </div>
+                        <div class="task-hero-value">{{ row.deadline|date:"d.m.Y" }}</div>
+                        <div class="task-hero-sub">По графику</div>
+                    </div>
+                    <div class="task-hero-tile task-hero-tile--due">
+                        <div class="task-hero-head">
+                            <span class="task-hero-icon"><i class="bi bi-calendar-event"></i></span>
+                            <span class="task-hero-label">Дата платежа</span>
+                        </div>
+                        <div class="task-hero-value">{{ payment.due_date|date:"d.m.Y" }}</div>
+                        <div class="task-hero-sub">График № {{ payment.pk }}</div>
+                    </div>
+                    <div class="task-hero-tile task-hero-tile--amount">
+                        <div class="task-hero-head">
+                            <span class="task-hero-icon"><i class="bi bi-cash-coin"></i></span>
+                            <span class="task-hero-label">Сумма платежа</span>
+                        </div>
+                        <div class="task-hero-value">{{ payment.amount|rub_compact }} ₽</div>
+                        <div class="task-hero-sub">Год {{ payment.year_number }} · Взнос № {{ payment.installment_number }}</div>
+                    </div>
+                </div>
+                <div class="task-meta-strip">Дата оплаты не заполнена. Оплата не подтверждена.</div>
+                <div class="mgr-info-grid">
+                    <div class="mgr-info-row"><div class="mgr-info-label">Страховщик</div><div class="mgr-info-value">{{ policy.insurer.insurer_name }}</div></div>
+                    <div class="mgr-info-row"><div class="mgr-info-label">Филиал · кластер {{ row.cluster }}</div><div class="mgr-info-value">{{ policy.branch.branch_name }}</div></div>
+                    <div class="mgr-info-row"><div class="mgr-info-label">Ориентир передачи (−14 дней)</div><div class="mgr-info-value">{{ row.transfer|date:"d.m.Y" }}</div></div>
+                    <div class="mgr-info-row"><div class="mgr-info-label">Активный полис с брокером</div><div class="mgr-info-value">ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %}</div></div>
+                </div>
+            </div>
+        </section>
+        {% include "billing/observer/history.html" %}
+    </div>
+    <div class="ob-summary">
+        <section class="mgr-section">
+            <div class="mgr-section-head">
+                <span class="mgr-section-head-title">{% include "billing/observer/avatar.html" %} Вывод · {{ employee.name }}</span>
+                <span class="ob-muted">Расчёт на {{ today|date:"d.m.Y" }}</span>
+            </div>
+            <div class="mgr-section-body d-grid gap-3">
+                <div class="ob-line">
+                    <strong>{% if row.issues %}Требует разбора{% else %}Расхождений по проверенным признакам нет{% endif %}</strong>
+                    <span class="ob-tag ob-{{ row.state }}">{{ row.label }}</span>
+                </div>
+                {% if row.issues %}
+                <ul class="ob-notice{% if 'Риск дубля' in row.issues.0 %} ob-risk{% endif %}">
+                    {% for issue in row.issues %}<li>{{ issue }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+                <div>
+                    <div class="ob-line ob-operation"><span><i class="bi bi-envelope"></i> Запрос страховщику</span><strong>{% if row.requests %}Принято SMTP · {{ row.requests }}{% elif row.source_available %}Нет подтверждения SMTP{% else %}Нет данных{% endif %}</strong></div>
+                    <div class="ob-line ob-operation"><span><i class="bi bi-building"></i> Передача в лизинг</span><strong>{% if row.forwards %}Принято SMTP · {{ row.forwards }}{% elif row.source_available %}Нет подтверждения SMTP{% else %}Нет данных{% endif %}</strong></div>
+                </div>
+                <div class="ob-muted">Доставка не подтверждена. Ответ не проверен. Письма из Outlook могут отсутствовать в Flow.</div>
+                {% if row.letters %}<a class="mgr-section-head-link w-auto me-auto" href="#ob-letters"><i class="bi bi-arrow-down"></i> К истории отправок ({{ row.letters|length }})</a>{% endif %}
+                <div class="ob-advice">
+                    <div class="mgr-page-kicker">Следующий шаг</div>
+                    <strong>{% include "billing/observer/step.html" with item=row only %}</strong>
+                </div>
+            </div>
         </section>
     </div>
 </div>

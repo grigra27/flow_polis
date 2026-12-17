@@ -1,0 +1,15 @@
+{% if not item.proposal %}
+    Нет активного предложения
+{% elif "Риск дубля" in item.issues.0 %}
+    Сверить адресатов и время попыток. До проверки ничего не отправлять.
+{% elif item.state == "unknown" %}
+    Сверить историю отправок вручную. Дождаться подтверждения результата.
+{% elif item.state == "forwarded" and item.issues %}
+    Передача принята SMTP. Сверить историю вручную. Повторно не отправлять.
+{% elif item.state == "pending" and item.issues|length == 1 and "несколько адресов" in item.issues.0 %}
+    Уточнить адресата запроса у ответственного сотрудника.
+{% elif item.state == "forwarded" %}
+    По данным SMTP · {{ item.proposal }}. Доставка не подтверждена.
+{% else %}
+    {{ item.proposal }}
+{% endif %}

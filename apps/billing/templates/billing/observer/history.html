@@ -1,0 +1,41 @@
+<section class="mgr-section">
+    <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-clock-history"></i> История событий</span></div>
+    <div class="mgr-section-body">
+            <ol class="ob-history">
+            {% for at,source,text,actor in timeline %}
+                <li><time datetime="{{ at|date:'c' }}">{{ at|date:"d.m.Y H:i" }}</time>
+                <div><strong>{{ source }}</strong> · {{ text }}{% if actor %}<small>{{ actor.get_full_name|default:actor.username }}</small>{% endif %}</div></li>
+            {% empty %}<li>Записей нет.</li>{% endfor %}
+            </ol>
+    </div>
+</section>
+<section id="ob-letters" class="mgr-section">
+    <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-send"></i> История отправок из системы · {{ row.letters|length }}</span></div>
+    <div class="mgr-section-body ob-letters">
+            {% if not row.source_available %}<p>Источник писем недоступен.</p>{% endif %}
+            {% for letter in row.letters %}
+            {% with email=letter.email %}
+            <article class="ob-mail">
+                <h3>№ {{ email.pk }} · {{ email.get_kind_display }}</h3>
+                <p>Статус письма «{{ email.get_status_display }}» · {% if letter.accepted %}SMTP принял письмо{% else %}принятие SMTP не подтверждено{% endif %}{% if letter.uncertain %} · итог неизвестен, требуется сверка{% endif %}</p>
+                {% if email.sent_at %}<p>Отметка отправки · {{ email.sent_at|date:"d.m.Y H:i:s" }}</p>{% endif %}
+                {% if email.sent_by %}<p>{% if letter.accepted %}Отправил{% else %}Инициатор{% endif %} · {{ email.sent_by.get_full_name|default:email.sent_by.username }}</p>{% endif %}
+                <p>Тема · {{ email.subject }}</p>
+                <div class="ob-addresses">
+                    {% for recipient in email.recipients.all %}
+                    <p>{{ recipient.get_recipient_type_display }}{% if not letter.accepted %} (в записи письма){% endif %} · {{ recipient.address }}</p>
+                    {% empty %}<p>Адресат в письме не указан.</p>{% endfor %}
+                </div>
+                {% if show_files %}
+                <p>Вложения · {% for file in email.attachments.all %}{{ file.original_filename }}{% if not forloop.last %}, {% endif %}{% empty %}нет{% endfor %}</p>
+                {% endif %}
+                <p class="ob-muted">Попыток · {{ letter.attempts|length }}</p>
+                {% for attempt in letter.attempts %}
+                <p>№ {{ attempt.attempt_number }} · {{ attempt.outcome }} · {{ attempt.started_at|date:"d.m.Y H:i:s"|default:"нет начала" }} → {{ attempt.finished_at|date:"d.m.Y H:i:s"|default:"нет завершения" }}</p>
+                {% endfor %}
+            </article>
+            {% endwith %}
+            {% empty %}{% if row.source_available %}<p>Связанных писем в Flow нет.</p>{% endif %}{% endfor %}
+            <p class="ob-muted">Адресат определяется только по записи письма. Адреса справочника, дополнительные и резервные адреса не подтверждают выбор.</p>
+    </div>
+</section>

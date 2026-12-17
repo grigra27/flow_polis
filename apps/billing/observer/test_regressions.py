@@ -232,3 +232,55 @@ def test_cache_and_id_after_change_of_user(client, settings, monkeypatch):
                     code == 200
                 )
                 assert client.post(url).status_code == 405
+
+
+@pytest.mark.parametrize(
+    "case,expected",
+    [
+        (
+            "forwarded",
+            "Передача принята SMTP. Сверить историю вручную. Повторно не отправлять.",
+        ),
+        ("duplicate", "Сверить адресатов и время попыток"),
+        ("unknown", "Дождаться подтверждения результата"),
+        ("pending", "Уточнить адресата запроса у ответственного сотрудника"),
+        ("marked", "Сверить исключения вручную"),
+        ("archived", "Нет активного предложения"),
+        ("missing", "Нет активного предложения"),
+    ],
+)
+def test_next_step_with_multiple_addresses(case, expected, admin, monkeypatch):
+    payment = make_payment(
+        task=case != "missing",
+        status="to_request" if case == "pending" else "sent_to_leasing",
+    )
+    insurer = payment.policy.insurer
+    insurer.email_primary = "a@insurer.example"
+    insurer.email_secondary = "b@insurer.example"
+    insurer.save(update_fields=["email_primary", "email_secondary"])
+    if case in ("forwarded", "duplicate", "archived"):
+        mail(payment, "sent", kind=FORWARD)
+    if case == "duplicate":
+        mail(payment, "sent", kind=FORWARD)
+    if case == "unknown":
+        mail(payment, "sending", kind=FORWARD)
+    if case == "archived":
+        period = payment.billing_task.period
+        period.status = period.STATUS_ARCHIVED
+        period.save(update_fields=["status"])
+
+    with read_only(monkeypatch):
+        page = admin.get(index(), MONTH)
+        card = admin.get(detail(payment), MONTH)
+    row = card.context["row"]
+    warning = "У страховщика несколько адресов. Адресат не подтверждён."
+    assert warning in row.issues and warning in card.content.decode()
+    if case == "forwarded":
+        assert counts(page) == (1, 1, 0, 1)
+        assert (row.state, row.requests, row.forwards) == ("forwarded", 0, 1)
+        assert row.issues == [warning] and warning in page.content.decode()
+        assert row.proposal == "Сверить исключения вручную"
+    for response in (page, card):
+        text = response.content.decode()
+        assert expected in text
+        assert ("Уточнить адресата запроса" in text) == (case == "pending")

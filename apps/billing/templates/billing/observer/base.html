@@ -1,28 +1,54 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}{{ employee.name }} · Цифровые сотрудники · Флоу{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}">{% endblock %}
+{% block extra_css %}
+{{ block.super }}
+{% if row %}
+<link rel="stylesheet" href="{% static 'billing/css/task_detail.css' %}">
+{% else %}
+<link rel="stylesheet" href="{% static 'billing/css/period_list.css' %}?v=2026-11-14">
+{% endif %}
+<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261217">
+{% endblock %}
 {% block content %}
-<div class="observer">
-    <header class="ob-line">
-        {% if row %}
-        <a class="ob-back" href="{% url 'digital_employees:index' %}{% querystring period=code %}">← К списку взносов</a>
-        {% else %}
-        <h1>Цифровые сотрудники</h1>
-        {% endif %}
-        <span class="ob-muted">Расчёт на {{ today|date:"d.m.Y" }}</span>
-    </header>
-    <section class="ob-panel ob-person" aria-label="Карточка сотрудника">
-        <img src="{% static employee.avatar %}" alt="" width="52" height="52">
+<div class="observer mgr-root billing-workspace {% if row %}billing-task{% else %}billing-list billing-period-list{% endif %}">
+    {% url 'digital_employees:index' as index_url %}
+    {% querystring period=code as filters %}
+    {% if row %}
+    <nav aria-label="Навигация" class="mgr-breadcrumb">
+        <a href="{% url 'core:dashboard' %}"><i class="bi bi-house"></i> Главная</a>
+        <span class="sep">/</span>
+        <a href="{{ index_url }}{{ filters }}">Цифровые сотрудники · {{ employee.name }}</a>
+        <span class="sep">/</span>
+        <span class="current">{{ row.payment.policy.policy_number|default:"Без номера" }}</span>
+    </nav>
+    {% endif %}
+    <header class="mgr-page-header">
         <div>
-            <h2>{{ employee.name }} <span>{{ employee.position }}</span></h2>
-            <p>{{ employee.description }}</p>
+            {% if row %}
+            <div class="mgr-page-kicker"><i class="bi bi-receipt-cutoff"></i> Очередной взнос · {{ month|date:"F Y" }}</div>
+            <h1 class="mgr-page-title">{{ row.payment.policy.policy_number|default:"Без номера" }} · Взнос № {{ row.payment.installment_number }}</h1>
+            <div class="mgr-page-subtitle">{{ row.payment.policy.insurer.insurer_name }} · {{ row.payment.policy.branch.branch_name }} · Кластер {{ row.cluster }}</div>
+            {% else %}
+            <div class="mgr-page-kicker">Цифровые сотрудники</div>
+            <h1 class="mgr-page-title">Очередные взносы</h1>
+            <div class="mgr-page-subtitle">{{ employee.description }}</div>
+            {% endif %}
         </div>
-        <div class="ob-mode">
-            <strong><i class="bi bi-eye" aria-hidden="true"></i> Наблюдение</strong>
-            <span>Действия отключены</span>
+        <div class="ob-person" title="{{ employee.description }}">
+            {% include "billing/observer/avatar.html" %}
+            <div>
+                <strong>{{ employee.name }}</strong>
+                <div>{{ employee.position }}</div>
+                <div class="ob-mode"><i class="bi bi-eye"></i> Наблюдение · Действия отключены</div>
+            </div>
         </div>
-    </section>
+        {% if row %}
+        <div class="mgr-header-actions">
+            <a class="btn-mgr-back" href="{{ index_url }}{{ filters }}"><i class="bi bi-arrow-left"></i> Назад к списку</a>
+        </div>
+        {% endif %}
+    </header>
     {% if archived %}
     <p class="ob-notice">Архив · {{ period.label }}. Доступна только сверка по текущему графику. Предложений нет.</p>
     {% elif not period %}

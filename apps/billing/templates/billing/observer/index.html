@@ -1,0 +1,93 @@
+{% extends "billing/observer/base.html" %}
+{% load currency_filters %}
+{% block observation %}
+<div class="ob-line ob-period">
+    <div class="ob-month">
+        {% if previous %}<a aria-label="Предыдущий месяц" href="?period={{ previous|date:'Y-m' }}">‹</a>{% endif %}
+        <h2>{{ month|date:"F Y"|capfirst }}</h2>
+        {% if following %}<a aria-label="Следующий месяц" href="?period={{ following|date:'Y-m' }}">›</a>{% endif %}
+    </div>
+    <a href="{% url 'digital_employees:index' %}">Текущий месяц</a>
+    {% if archives %}
+    <details class="ob-archive">
+        <summary>Архив периодов</summary>
+        <div class="ob-panel">{% for archive in archives %}<a href="?period={{ archive.code }}">{{ archive.label }}</a>{% endfor %}</div>
+    </details>
+    {% endif %}
+</div>
+<nav class="ob-stats" aria-label="Сверка по выбранным фильтрам">
+    {% for key,label,count in counters %}
+    <a class="ob-panel ob-stat ob-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>
+        <span>{{ label }}</span><strong>{{ count }}</strong>
+        <span class="ob-track"><span style="width: {% widthratio count counters.0.2 100 %}%"></span></span>
+    </a>
+    {% endfor %}
+</nav>
+<section class="ob-panel ob-list" aria-label="Рабочий список">
+    <form class="ob-filters" method="get" role="search">
+        <input type="hidden" name="scope" value="{{ scope }}">
+        <label>Период<select name="period">
+            {% for key,value in months %}<option value="{{ key }}" {% if code == key %}selected{% endif %}>{{ value|date:"F Y"|capfirst }}</option>{% endfor %}
+        </select></label>
+        <label>Поиск<input type="search" name="q" value="{{ search }}" placeholder="Полис, филиал, страховщик" maxlength="150"></label>
+        <label>Филиал<select name="branch">
+            <option value="">Все филиалы</option>
+            {% for id,name in branches %}<option value="{{ id }}" {% if request.GET.branch == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></label>
+        <label>Кластер<select name="cluster">
+            <option value="">Оба кластера</option>
+            <option value="1" {% if request.GET.cluster == "1" %}selected{% endif %}>Кластер 1</option>
+            <option value="2" {% if request.GET.cluster == "2" %}selected{% endif %}>Кластер 2</option>
+        </select></label>
+        <label>Страховщик<select name="insurer">
+            <option value="">Все страховщики</option>
+            {% for id,name in insurers %}<option value="{{ id }}" {% if request.GET.insurer == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></label>
+        <label>Состояние<select name="state">
+            <option value="">Все состояния</option>
+            {% for key,name in states %}<option value="{{ key }}" {% if request.GET.state == key %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></label>
+        <button type="submit">Применить</button><a href="?period={{ code }}">Сбросить</a>
+    </form>
+    <div class="ob-line ob-list-title">
+        <h3>{% if scope == 'review' %}Исключения{% else %}{{ scope_label }}{% endif %} · {{ page.paginator.count }}</h3>
+        <span class="ob-muted">Ориентир передачи за 14 календарных дней до платежа</span>
+    </div>
+    {% if page.object_list %}
+    <div class="ob-scroll" role="region" tabindex="0" aria-label="Взносы">
+        <table>
+            <thead><tr><th>Полис / филиал</th><th>Страховщик</th><th>Взнос</th><th>Срок запроса</th><th>Ориентир передачи</th><th>Платёж</th><th>Состояние</th><th>Предложение</th></tr></thead>
+            <tbody>
+            {% for item in page %}
+            {% with policy=item.payment.policy %}
+            <tr>
+                <td data-label="Полис / филиал"><a href="{% url 'digital_employees:payment' item.payment.pk %}{% querystring period=code %}">{{ policy.policy_number|default:"Без номера" }} ›</a>
+                    <small>{{ policy.branch.branch_name }} · Кластер {{ item.cluster }}</small></td>
+                <td data-label="Страховщик">{{ policy.insurer.insurer_name }}</td>
+                <td data-label="Взнос" class="ob-num">{{ item.payment.amount|rub_compact }} ₽<small>Год {{ item.payment.year_number }} · № {{ item.payment.installment_number }}</small></td>
+                <td data-label="Срок запроса">{{ item.deadline|date:"d.m.Y" }}{% if item.task and item.task.invoice_request_deadline != item.deadline %}<small>В задаче {{ item.task.invoice_request_deadline|date:"d.m.Y" }}</small>{% endif %}</td>
+                <td data-label="Ориентир передачи">{{ item.transfer|date:"d.m.Y" }}</td>
+                <td data-label="Платёж">{{ item.payment.due_date|date:"d.m.Y" }}</td>
+                <td data-label="Состояние"><span class="ob-tag ob-{{ item.state }}">{{ item.label }}</span>
+                    {% if item.issues %}<small class="ob-alert">Требует разбора<br>{{ item.issues.0 }}{% if item.issues|length > 1 %} <b>+{{ item.issues|length|add:"-1" }}</b>{% endif %}</small>{% endif %}
+                </td>
+                <td data-label="Предложение">{{ item.proposal|default:"Нет предложения" }}</td>
+            </tr>
+            {% endwith %}
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="ob-empty">{% if empty_month %}В этом месяце нет подходящих взносов по графику.{% else %}Нет совпадений. Измените фильтры или выберите «По графику».{% endif %}</p>
+    {% endif %}
+    {% if page.has_other_pages %}
+    <nav aria-label="Страницы взносов" class="ob-pages">
+        {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">← Назад</a>{% endif %}
+        <span>Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Далее →</a>{% endif %}
+    </nav>
+    {% endif %}
+</section>
+<p class="ob-muted">Расчёт по графику неоплаченных очередных взносов активных полисов с брокером. Задачи связаны по взносу, включая задачи другого периода. Разбор может пересекаться с другими группами.</p>
+{% endblock %}

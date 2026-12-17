@@ -558,3 +558,16 @@ if not DEBUG:
 FLOW_HANDOFF_ENABLED = config("FLOW_HANDOFF_ENABLED", default=False, cast=bool)
 FLOW_SERVICE_TOKEN = get_runtime_config("FLOW_SERVICE_TOKEN")
 FLOW_ZS_BASE_URL = config("FLOW_ZS_BASE_URL", default="https://zs.insflow.ru")
+
+# Включается явно. Оформление сотрудника независимо от правил сверки.
+DIGITAL_EMPLOYEES_ENABLED = config(
+    "DIGITAL_EMPLOYEES_ENABLED", default=False, cast=bool
+)
+DIGITAL_EMPLOYEES = {
+    "billy": {
+        "name": "Билли",
+        "position": "Специалист по очередным взносам",
+        "description": "Сверяет график платежей, задачи и исходящие письма в обоих кластерах.",
+        "avatar": "billing/observer/billy.svg",
+    },
+}

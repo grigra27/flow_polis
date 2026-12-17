@@ -318,6 +318,12 @@ body {
     .app-navbar-sticky .navbar-brand { font-size: 1.12rem; margin-right: 0.65rem; }
 }
 
+/* Длинный пункт виден только при включённом разделе и наличии доступа. */
+@media (min-width: 992px) and (max-width: 1519px) {
+    .app-navbar-sticky .app-nav-extended .nav-link { padding-inline: 0.4rem; font-size: 0.9rem; }
+    .app-navbar-sticky .app-nav-extended .nav-link > .bi { display: none; }
+}
+
 footer.bg-light {
     border-top: 1px solid var(--app-color-border);
     background-color: rgba(255, 255, 255, 0.92) !important;

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ employee.name }} · Цифровые сотрудники · Флоу{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}">{% endblock %}
+{% block content %}
+<div class="observer">
+    <header class="ob-line">
+        {% if row %}
+        <a class="ob-back" href="{% url 'digital_employees:index' %}{% querystring period=code %}">← К списку взносов</a>
+        {% else %}
+        <h1>Цифровые сотрудники</h1>
+        {% endif %}
+        <span class="ob-muted">Расчёт на {{ today|date:"d.m.Y" }}</span>
+    </header>
+    <section class="ob-panel ob-person" aria-label="Карточка сотрудника">
+        <img src="{% static employee.avatar %}" alt="" width="52" height="52">
+        <div>
+            <h2>{{ employee.name }} <span>{{ employee.position }}</span></h2>
+            <p>{{ employee.description }}</p>
+        </div>
+        <div class="ob-mode">
+            <strong><i class="bi bi-eye" aria-hidden="true"></i> Наблюдение</strong>
+            <span>Действия отключены</span>
+        </div>
+    </section>
+    {% if archived %}
+    <p class="ob-notice">Архив · {{ period.label }}. Доступна только сверка по текущему графику. Предложений нет.</p>
+    {% elif not period %}
+    <p class="ob-notice">Нет периода в биллинге за {{ month|date:"F Y"|lower }}. Показан график без активных предложений.</p>
+    {% endif %}
+    {% block observation %}{% endblock %}
+</div>
+{% endblock %}

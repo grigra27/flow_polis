@@ -1,0 +1,81 @@
+{% extends "billing/observer/base.html" %}
+{% load currency_filters %}
+{% block observation %}
+{% with payment=row.payment task=row.task policy=row.payment.policy %}
+<div class="ob-line">
+    <h1>Полис {{ policy.policy_number|default:"без номера" }} · Взнос № {{ payment.installment_number }}</h1>
+    <span class="ob-tag ob-{{ row.state }}">{{ row.label }}</span>
+</div>
+<div class="ob-columns">
+    <div>
+        <section class="ob-panel ob-block">
+            <div class="ob-line"><h2>По графику · {{ month|date:"F Y"|lower }}</h2><strong class="ob-num">{{ payment.amount|rub_compact }} ₽</strong></div>
+            <dl class="ob-data">
+                <div><dt>Страховщик</dt><dd>{{ policy.insurer.insurer_name }}</dd></div>
+                <div><dt>Филиал · кластер {{ row.cluster }}</dt><dd>{{ policy.branch.branch_name }}</dd></div>
+                <div><dt>График № {{ payment.pk }}</dt><dd>Год {{ payment.year_number }}, взнос {{ payment.installment_number }}</dd></div>
+                <div><dt>Крайний срок запроса</dt><dd>{{ row.deadline|date:"d.m.Y" }}</dd></div>
+                <div><dt>Ориентир передачи (−14 дней)</dt><dd>{{ row.transfer|date:"d.m.Y" }}</dd></div>
+                <div><dt>Дата платежа</dt><dd>{{ payment.due_date|date:"d.m.Y" }}</dd></div>
+            </dl>
+            <p>Активный полис с брокером. Это очередной взнос в выбранном месяце. Дата оплаты не заполнена. Оплата не подтверждена.</p>
+            <p>ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %}. Срок запроса рассчитан по правилу биллинга. Передача в лизинг проверяется отдельно.</p>
+        </section>
+        <section class="ob-panel ob-block">
+            <h2>Сверка с биллингом</h2>
+            {% if task %}
+            <p>Задача № {{ task.pk }} · {{ task.period.label }}{% if task.period.status == "archived" %} (архив){% endif %} · <strong>{{ task.get_status_display }}</strong></p>
+            <p>В задаче указан срок запроса {{ task.invoice_request_deadline|date:"d.m.Y" }}.</p>
+            {% if task.requested_at %}<p>Отметка запроса · {{ task.requested_at|date:"d.m.Y H:i" }}</p>{% endif %}
+            {% if task.sent_to_leasing_at %}<p>Отметка передачи · {{ task.sent_to_leasing_at|date:"d.m.Y H:i" }}</p>{% endif %}
+            <p class="ob-muted">Статус мог измениться вручную или автоматически. Отметка в задаче не подтверждает отправку.</p>
+            {% else %}<p>Задача не найдена. Причина отсутствия неизвестна.</p>{% endif %}
+            <h3>Исключения</h3>
+            {% if row.issues %}<ul class="ob-notice">{% for issue in row.issues %}<li>{{ issue }}</li>{% endfor %}</ul>
+            {% else %}<p>Расхождений по проверенным признакам нет.</p>{% endif %}
+            <div class="ob-advice"><strong>Предложение · {{ employee.name }}</strong><br>{{ row.proposal|default:"Нет активного предложения" }}</div>
+        </section>
+    </div>
+    <div>
+        <section class="ob-panel ob-block">
+            <h2>Исходящие письма · {{ row.letters|length }}</h2>
+            {% if row.source_available %}<p>Принято SMTP · запросов в СК — {{ row.requests }}, передач в лизинг — {{ row.forwards }}.</p>{% else %}<p>Источник писем недоступен.</p>{% endif %}
+            <p class="ob-muted">Доставка не подтверждена. Ответ не проверен. Письма из Outlook могут отсутствовать в Flow.</p>
+            {% for letter in row.letters %}
+            {% with email=letter.email %}
+            <article class="ob-mail">
+                <h3>№ {{ email.pk }} · {{ email.get_kind_display }}</h3>
+                <p>Статус письма «{{ email.get_status_display }}» · {% if letter.accepted %}SMTP принял письмо{% else %}принятие SMTP не подтверждено{% endif %}{% if letter.uncertain %} · итог неизвестен, требуется сверка{% endif %}</p>
+                {% if email.sent_at %}<p>Отметка отправки · {{ email.sent_at|date:"d.m.Y H:i:s" }}</p>{% endif %}
+                {% if email.sent_by %}<p>{% if letter.accepted %}Отправил{% else %}Инициатор{% endif %} · {{ email.sent_by.get_full_name|default:email.sent_by.username }}</p>{% endif %}
+                <p>Тема · {{ email.subject }}</p>
+                <div class="ob-addresses">
+                    {% for recipient in email.recipients.all %}
+                    <p>{{ recipient.get_recipient_type_display }}{% if not letter.accepted %} (в записи письма){% endif %} · {{ recipient.address }}</p>
+                    {% empty %}<p>Адресат в письме не указан.</p>{% endfor %}
+                </div>
+                {% if show_files %}
+                <p>Вложения · {% for file in email.attachments.all %}{{ file.original_filename }}{% if not forloop.last %}, {% endif %}{% empty %}нет{% endfor %}</p>
+                {% endif %}
+                <p class="ob-muted">Попыток · {{ letter.attempts|length }}</p>
+                {% for attempt in letter.attempts %}
+                <p>№ {{ attempt.attempt_number }} · {{ attempt.outcome }} · {{ attempt.started_at|date:"d.m.Y H:i:s"|default:"нет начала" }} → {{ attempt.finished_at|date:"d.m.Y H:i:s"|default:"нет завершения" }}</p>
+                {% endfor %}
+            </article>
+            {% endwith %}
+            {% empty %}{% if row.source_available %}<p>Связанных писем в Flow нет.</p>{% endif %}{% endfor %}
+            <p class="ob-muted">Адресат определяется только по записи письма. Адреса справочника, дополнительные и резервные адреса не подтверждают выбор.</p>
+        </section>
+        <section class="ob-panel ob-block">
+            <h2>Хронология</h2>
+            <ol class="ob-history">
+            {% for at,source,text,actor in timeline %}
+                <li><time datetime="{{ at|date:'c' }}">{{ at|date:"d.m.Y H:i" }}</time>
+                <div><strong>{{ source }}</strong> · {{ text }}{% if actor %}<small>{{ actor.get_full_name|default:actor.username }}</small>{% endif %}</div></li>
+            {% empty %}<li>Записей нет.</li>{% endfor %}
+            </ol>
+        </section>
+    </div>
+</div>
+{% endwith %}
+{% endblock %}

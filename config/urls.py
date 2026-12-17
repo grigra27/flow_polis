@@ -32,6 +32,7 @@ urlpatterns = [
     ),
     path("reports/", include("apps.reports.urls")),
     path("analytics/", include("apps.analytics.urls")),
+    path("digital-employees/", include("apps.billing.observer.urls")),
 ]
 
 if settings.DEBUG:

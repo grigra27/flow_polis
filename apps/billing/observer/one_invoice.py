@@ -223,6 +223,52 @@ def continued(book, first):
         result["message"] = prefix + " " + result["message"]
     elif final["status"] in ("same", "different"):
         need(method == "strict")
+    follow.prefix = "invoice_amount_"
+    last = follow.read("result")
+    if last is None:
+        return result
+    need(final["status"] == "amount" and method == "ocr")
+    need(last["previous"] == fingerprint(final) and last["at"] > final["at"])
+    need(last["reason"] == "ocr-amount" and last["actor"] == final["actor"])
+    need(
+        last["decision"]
+        not in (first["decision"], record["decision"], final["decision"])
+    )
+    for key in ("source", "revision", "chain", "audience"):
+        need(last[key] == final[key])
+    for stage in ("start", "probe", "callback"):
+        event = follow.read(stage)
+        for key in ("actor", "binding", "decision", "previous", "reason"):
+            need(event[key] == last[key])
+    result = presentation(last)
+    status = last["status"]
+    need(status not in ("same", "different"))
+    if status == "preliminary":
+        need(last["pdf"] in ("ocr", "layout", "strict"))
+        need(
+            all(
+                type(last[k]) is int and 0 < last[k] < 10**16
+                for k in ("bill", "plan")
+            )
+        )
+        if last["pdf"] == "ocr":
+            result[
+                "message"
+            ] = "Сумма распознана по скану и требует ручной сверки с оригиналом. Разница рассчитана предварительно."
+    else:
+        need(last["bill"] is None)
+        if status == "document_unavailable":
+            result["message"] = PDF_REASON[last["pdf"]] + " Нужна ручная проверка."
+        elif status in ("amount", "policy", "conflict"):
+            message = {
+                "no_label": "Не найдена строка итога.",
+                "no_rubles": "Не удалось прочитать итог в рублях.",
+                "unclear": "Запись суммы неоднозначна.",
+                "conflict": "Найдены разные суммы.",
+                "policy_missing": "Не удалось прочитать номер полиса.",
+                "policy_other": "Номер полиса не совпадает.",
+            }[last["detail"]]
+            result["message"] = message + " Сверьте оригинал вручную."
     return result
 
 

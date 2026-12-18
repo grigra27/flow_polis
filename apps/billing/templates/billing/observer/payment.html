@@ -21,6 +21,24 @@
                 {% else %}Задача не найдена. Причина отсутствия неизвестна.{% endif %}
             </div>
         </section>
+        {% if one_reply %}
+        <section class="mgr-section" aria-labelledby="one-reply-title">
+            <div class="mgr-section-head"><span id="one-reply-title" class="mgr-section-head-title">Ответ страховщика</span></div>
+            <div class="mgr-section-body">
+                {% if one_reply.ticket %}
+                <form method="post" action="{% url 'digital_employees:one-start' payment_id=payment.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="ticket" value="{{ one_reply.ticket }}">
+                    <p class="ob-muted mb-2">Подтвердите доступ в Assistant. Билли один раз проверит связь с отправленным запросом и число PDF в INBOX. Текст и файлы останутся в почте.</p>
+                    <button type="submit" class="btn btn-primary">Проверить ответ страховщика</button>
+                </form>
+                {% else %}
+                <div role="status">{{ one_reply.message }}</div>
+                {% if one_reply.when %}<div class="ob-muted mt-2">{{ one_reply.when }} МСК</div>{% endif %}
+                {% endif %}
+            </div>
+        </section>
+        {% endif %}
         <section class="mgr-section">
             <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-info-circle"></i> Данные платежа</span></div>
             <div class="mgr-section-body">
@@ -81,11 +99,15 @@
                     <div class="ob-line ob-operation"><span><i class="bi bi-envelope"></i> Запрос страховщику</span><strong>{% if row.requests %}Принято SMTP · {{ row.requests }}{% elif row.source_available %}Нет подтверждения SMTP{% else %}Нет данных{% endif %}</strong></div>
                     <div class="ob-line ob-operation"><span><i class="bi bi-building"></i> Передача в лизинг</span><strong>{% if row.forwards %}Принято SMTP · {{ row.forwards }}{% elif row.source_available %}Нет подтверждения SMTP{% else %}Нет данных{% endif %}</strong></div>
                 </div>
-                <div class="ob-muted">Доставка не подтверждена. Ответ не проверен. Письма из Outlook могут отсутствовать в Flow.</div>
+                <div class="ob-muted">Доставка не подтверждена. {% if not one_reply %}Ответ не проверен. {% endif %}Письма из Outlook могут отсутствовать в Flow.</div>
                 {% if row.letters %}<a class="mgr-section-head-link w-auto me-auto" href="#ob-letters"><i class="bi bi-arrow-down"></i> К истории отправок ({{ row.letters|length }})</a>{% endif %}
                 <div class="ob-advice">
                     <div class="mgr-page-kicker">Следующий шаг</div>
+                    {% if one_reply.message %}
+                    <strong>Сверить результат проверки. Повторная отправка не требуется.</strong>
+                    {% else %}
                     <strong>{% include "billing/observer/step.html" with item=row only %}</strong>
+                    {% endif %}
                 </div>
             </div>
         </section>

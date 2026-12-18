@@ -40,7 +40,7 @@
             <div>
                 <strong>{{ employee.name }}</strong>
                 <div>{{ employee.position }}</div>
-                <div class="ob-mode"><i class="bi bi-eye"></i> Наблюдение · Действия отключены</div>
+                <div class="ob-mode"><i class="bi bi-eye"></i> {% if one_reply %}Проверка одного запроса{% else %}Наблюдение · Действия отключены{% endif %}</div>
             </div>
         </div>
         {% if row %}

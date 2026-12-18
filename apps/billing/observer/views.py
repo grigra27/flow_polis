@@ -188,6 +188,9 @@ def observer(request, payment_id=None):
         if not rows:
             return HttpResponseNotFound()
         context.update(row=rows[0], timeline=_timeline(rows[0]), show_files=show_files)
+        from .one_reply import panel
+
+        context["one_reply"] = panel(request, rows[0], period)
         template = "billing/observer/payment.html"
     else:
         period, rows = observe_month(month)
@@ -198,5 +201,10 @@ def observer(request, payment_id=None):
         archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
     )
     response = render(request, template, context)
-    response.headers["Referrer-Policy"] = "no-referrer"
+    # no-referrer may turn Origin into null on a browser POST.
+    response.headers["Referrer-Policy"] = (
+        "strict-origin"
+        if (context.get("one_reply") or {}).get("ticket")
+        else "no-referrer"
+    )
     return response

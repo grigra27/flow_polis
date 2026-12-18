@@ -371,9 +371,30 @@ class Paths:
     lock: Path = Path("/root/.local/state/onlinepolis-deploy.lock")
 
 
+# Only this administrator-installed override may opt into the two web binds.
+ONE_OVERRIDE = "095550d8aba0290577aac4947eeee36819a2663d18b8bd981c5524ce4a4b7811"  # pragma: allowlist secret
+ONE_KEY = "BILLY_ONE_REPLY_FILE"
+ONE_CONFIG = "/etc/flow-one-reply"
+ONE_MOUNTS = {
+    ONE_CONFIG: ("/etc/onlinepolis-deploy/one-reply", True),
+    "/var/lib/flow-one-reply": ("/var/lib/onlinepolis-deploy/one-reply-ledger", False),
+}
+ONE_SOURCES = tuple(source for source, _ in ONE_MOUNTS.values())
+
+
+def overlaps(path, protected):
+    path = PurePosixPath("/" + os.path.normpath(path).lstrip("/"))
+    return any(
+        path.is_relative_to(p) or PurePosixPath(p).is_relative_to(path)
+        for p in protected
+    )
+
+
 class Controller:
     def __init__(self, paths=Paths(), runner=command, owner_uid=0):
         self.paths, self.runner, self.owner_uid = paths, runner, owner_uid
+        self.one_reply = False
+        self.approval_present = False
 
     def secure(self, path, directory=False):
         info = path.lstat()
@@ -439,12 +460,117 @@ class Controller:
             self.secure(path)
         return {name: sha256(path) for name, path in paths.items()}
 
+    def one_reply_storage(self):
+        """Only metadata, never contents. Called inside the existing deployment lock."""
+        for source, readonly in ONE_MOUNTS.values():
+            path = Path(source)
+            for parent in path.parents:
+                self.secure(parent, True)
+            st = path.lstat()
+            require(
+                stat.S_ISDIR(st.st_mode)
+                and st.st_uid == (self.owner_uid if readonly else 10001)
+                and st.st_gid == 10001
+                and stat.S_IMODE(st.st_mode) == (0o750 if readonly else 0o700),
+                "Unsafe OneReply directory",
+            )
+        approval = Path(ONE_MOUNTS[ONE_CONFIG][0])
+        files = list(approval.iterdir())
+        if files:
+            require(files == [approval / "approval.json"], "Unexpected approval entry")
+            self.secure(files[0])
+            st = files[0].lstat()
+            require(
+                st.st_gid == 10001
+                and stat.S_IMODE(st.st_mode) == 0o440
+                and 0 < st.st_size <= 4096,
+                "Unsafe approval metadata",
+            )
+        return bool(files)
+
+    def one_reply_service(self, service, config, runtime=False):
+        """Check both effective Compose JSON and Docker's actual mounts after switch."""
+        web = self.one_reply and service == "web"
+        if runtime:
+            env = config["Config"].get("Env") or []
+            values = [
+                s.partition("=")[2] for s in env if s.partition("=")[0] == ONE_KEY
+            ]
+            mounts = config.get("Mounts", [])
+        else:
+            env = config.get("environment", {})
+            values = [env[ONE_KEY]] if ONE_KEY in env else []
+            mounts = config.get("volumes", [])
+            if self.one_reply:
+                require(
+                    not any(
+                        config.get(k)
+                        for k in ("secrets", "configs", "volumes_from", "tmpfs")
+                    ),
+                    "Unexpected secondary mount provider",
+                )
+        require(
+            values == ([ONE_CONFIG + "/approval.json"] if web else []),
+            "OneReply environment mismatch",
+        )
+        found = set()
+        for mount in mounts:
+            target = mount["Destination" if runtime else "target"]
+            source = mount.get("Source" if runtime else "source", "")
+            kind = mount["Type" if runtime else "type"]
+            if target not in ONE_MOUNTS:
+                # No aliases, parents or children of either reserved path on any service.
+                require(not overlaps(target, ONE_MOUNTS), "Overlapping OneReply target")
+                if kind == "bind":
+                    require(
+                        not overlaps(os.path.realpath(source), ONE_SOURCES),
+                        "Overlapping OneReply source",
+                    )
+                continue
+            expected, readonly = ONE_MOUNTS[target]
+            require(
+                web and target not in found and kind == "bind" and source == expected,
+                "Unexpected OneReply mount",
+            )
+            if runtime:
+                require(
+                    mount.get("RW") is (not readonly)
+                    and mount.get("Propagation") == "rprivate",
+                    "Unexpected live OneReply access",
+                )
+            else:
+                # Compose may omit false booleans. The reviewed override pins both explicitly.
+                bind = mount.get("bind", {})
+                require(
+                    set(mount) <= {"source", "target", "type", "bind", "read_only"}
+                    and mount.get("read_only", False) is readonly
+                    and set(bind) <= {"propagation", "create_host_path"}
+                    and bind.get("create_host_path", False) is False
+                    and bind.get("propagation") == "rprivate",
+                    "Unexpected OneReply access",
+                )
+            found.add(target)
+        require(
+            found == (set(ONE_MOUNTS) if web else set()), "Incomplete OneReply pair"
+        )
+
     def validate_policy(self):
         hashes = self.source_hashes()
         policy = json.loads(self.compose("config", "--format", "json", capture=True))
         require(
             set(policy["services"]) == set(SERVICES), "Unexpected deployment services"
         )
+        self.one_reply = hashes["scripts/deploy/security.override.yml"] == ONE_OVERRIDE
+        self.approval_present = self.one_reply and self.one_reply_storage()
+        if self.one_reply:
+            require(
+                not any(
+                    v.get("driver_opts") for v in policy.get("volumes", {}).values()
+                ),
+                "Volume driver options are forbidden with OneReply",
+            )
+        for name, service_config in policy["services"].items():
+            self.one_reply_service(name, service_config)
         db_environment = policy["services"]["db"].get("environment", {})
         db_keys = {
             "DB_NAME": "POSTGRES_DB",
@@ -508,6 +634,12 @@ class Controller:
                 "Host namespaces are forbidden",
             )
             for volume in config.get("volumes", []):
+                if (
+                    self.one_reply
+                    and service == "web"
+                    and volume["target"] in ONE_MOUNTS
+                ):
+                    continue  # Exact pair, matching sources and access checked above.
                 allowed = {"/app/media", "/app/logs"}
                 if service == "web":
                     allowed |= {"/app/staticfiles", "/app/server_backups"}
@@ -795,6 +927,7 @@ class Controller:
         states = {}
         for service in SERVICES:
             container = self.container(service)
+            self.one_reply_service(service, container, runtime=True)
             state, health = container["State"]["Status"], container["State"].get(
                 "Health", {}
             ).get("Status")
@@ -977,6 +1110,10 @@ class Controller:
     def execute(self, request, source=None):
         with self.locked():
             hashes = self.validate_policy()
+            require(
+                not self.approval_present or request.operation in ("status", "health"),
+                "Revoke OneReply before changing releases",
+            )
             if request.operation == "status":
                 return {
                     "ok": True,

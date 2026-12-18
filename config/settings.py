@@ -54,8 +54,26 @@ def _secret_key_fallbacks():
 SECRET_KEY_FALLBACKS = _secret_key_fallbacks()
 
 
+def _one_reply_event(event, hint):
+    # No request bodies, breadcrumbs, frame locals or spans for the two OAuth views.
+    request = event.get("request") or {}
+    record = (hint or {}).get("log_record")
+    path = getattr(getattr(record, "request", None), "path", "")
+    return any(
+        "/digital-employees/billy/" in value and "/one-reply/" in value
+        for value in (request.get("url"), event.get("transaction"), path)
+        if isinstance(value, str)
+    )
+
+
+def _sentry_before_send_transaction(event, hint):
+    return None if _one_reply_event(event, hint) else event
+
+
 def _sentry_before_send(event, hint):
     """Drop known noise and preserve other events using Sentry's callback contract."""
+    if _one_reply_event(event, hint):
+        return None
     exc_info = (hint or {}).get("exc_info")
     if exc_info:
         exc_type, exc_value, _ = exc_info
@@ -118,6 +136,7 @@ if SENTRY_DSN:
         attach_stacktrace=True,
         max_breadcrumbs=50,
         before_send=_sentry_before_send,
+        before_send_transaction=_sentry_before_send_transaction,
     )
 
 

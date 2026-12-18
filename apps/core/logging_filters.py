@@ -66,6 +66,20 @@ class SensitiveDataFilter(logging.Filter):
         Returns:
             True to allow the record to be logged
         """
+        # All configured sinks (including forwarded errors) get only a fixed event.
+        path = getattr(getattr(record, "request", None), "path", "")
+        if (
+            isinstance(path, str)
+            and path.startswith("/digital-employees/billy/")
+            and "/one-reply/" in path
+        ):
+            record.msg = "OneReply request failed"
+            record.args = ()
+            record.request = (
+                record.exc_info
+            ) = record.exc_text = record.stack_info = None
+            return True
+
         # Filter the message
         if hasattr(record, "msg") and isinstance(record.msg, str):
             record.msg = self._filter_sensitive_data(record.msg)

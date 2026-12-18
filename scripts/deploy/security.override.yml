@@ -2,6 +2,23 @@
 # Numeric credentials avoid trusting /etc/passwd or a setuid entrypoint in an image.
 services:
   web:
+    environment:
+      BILLY_ONE_REPLY_FILE: /etc/flow-one-reply/approval.json
+    volumes:
+      - type: bind
+        source: /etc/onlinepolis-deploy/one-reply
+        target: /etc/flow-one-reply
+        read_only: true
+        bind:
+          create_host_path: false
+          propagation: rprivate
+      - type: bind
+        source: /var/lib/onlinepolis-deploy/one-reply-ledger
+        target: /var/lib/flow-one-reply
+        read_only: false
+        bind:
+          create_host_path: false
+          propagation: rprivate
     user: "10001:10001"
     entrypoint: []
     cap_drop: [ALL]

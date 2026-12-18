@@ -13,7 +13,21 @@ from .invoice_amount import compare
 
 LEDGER = "/var/lib/flow-one-reply"
 PRIOR = ("start", "resume", "callback", "probe", "result")
+PDF_REASON = {
+    "ocr_unavailable": "Распознавание скана недоступно.",
+    "encrypted": "PDF зашифрован.",
+    "no_extractable_text": "Не удалось получить текст даже при распознавании.",
+    "document_limit": "Превышено ограничение на обработку PDF.",
+    "parser_isolation_unavailable": "Не удалось включить изоляцию PDF.",
+    "invalid_document": "Не удалось разобрать структуру или кодировку PDF.",
+    "parser_timeout": "Истекло время обработки PDF.",
+    "parser_unavailable": "Обработчик PDF недоступен.",
+    "parser_busy": "Обработчик PDF занят.",
+    "format_mismatch": "Формат файла не подтверждён.",
+    "other": "Текст PDF не подтверждён.",
+}
 LABELS = {
+    "preliminary": "Сумма предварительная. Сверьте её с оригиналом вручную.",
     "same": "Сумма счёта совпадает с графиком. Сверьте реквизиты перед оплатой.",
     "different": "Сумма счёта отличается от графика. Проверьте расхождение со страховщиком.",
     "document": "Один счёт не подтверждён. Проверьте документ вручную.",
@@ -180,7 +194,36 @@ def continued(book, first):
         event = follow.read(stage)
         for key in ("actor", "binding", "decision", "previous", "reason"):
             need(event[key] == record[key])
-    return presentation(record)
+    previous = presentation(record)
+    follow.prefix = "invoice_pdf_"
+    final = follow.read("result")
+    if final is None:
+        return previous
+    need(record["status"] == "document_unavailable")
+    need(final["previous"] == fingerprint(record) and final["at"] > record["at"])
+    need(final["decision"] not in (record["decision"], first["decision"]))
+    need(final["reason"] == "pdf-recovery" and final["actor"] == record["actor"])
+    for key in ("source", "revision", "chain", "audience"):
+        need(final[key] == record[key])
+    for stage in ("start", "probe", "callback"):
+        event = follow.read(stage)
+        for key in ("actor", "binding", "decision", "previous", "reason"):
+            need(event[key] == final[key])
+    result = presentation(final)
+    method = final.get("pdf")
+    if final["status"] == "document_unavailable":
+        result["message"] = PDF_REASON[method] + " Нужна ручная проверка."
+    elif method in ("layout", "partial", "ocr"):
+        need(final["status"] not in ("same", "different"))
+        prefix = {
+            "layout": "Резервное извлечение.",
+            "partial": "Часть страниц без текста.",
+            "ocr": "Распознавание скана. Сверьте с оригиналом.",
+        }[method]
+        result["message"] = prefix + " " + result["message"]
+    elif final["status"] in ("same", "different"):
+        need(method == "strict")
+    return result
 
 
 @sensitive_variables()

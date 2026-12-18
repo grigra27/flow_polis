@@ -160,6 +160,29 @@ def presentation(item):
     return result
 
 
+def continued(book, first):
+    """One append-only technical continuation, never a replacement receipt."""
+    from .one_reply import Book
+
+    follow = Book(dict(ledger=LEDGER, rule=dict(parent=book.parent)))
+    follow.prefix = "invoice_net_"
+    record = follow.read("result")
+    if record is None:
+        return None
+    need(first["status"] == "unconfirmed" and first["actor"] == "billy-delegated")
+    need(record["actor"] == first["actor"] and record["at"] > first["at"])
+    need(record["decision"] != first["decision"])
+    need(record["previous"] == fingerprint(first))
+    need(record["reason"] == "missing-mail-allow-before-pin")
+    for key in ("source", "revision", "chain", "audience"):
+        need(record[key] == first[key])
+    for stage in ("start", "probe", "callback"):
+        event = follow.read(stage)
+        for key in ("actor", "binding", "decision", "previous", "reason"):
+            need(event[key] == record[key])
+    return presentation(record)
+
+
 @sensitive_variables()
 def retained(request, row, period):
     # Only the exact card and active authenticated owner can retrieve an old receipt.
@@ -192,6 +215,7 @@ def retained(request, row, period):
     need(book.read("start")["binding"] == receipt["binding"] and book.read("callback"))
     if receipt["status"] != "denied":
         need(book.read("probe"))
+    result = continued(book, receipt) or result
     try:
         rule.update(source=receipt["source"], revision=receipt["revision"])
         (to,) = list(m.recipients.all())

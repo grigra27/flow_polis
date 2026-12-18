@@ -12,6 +12,11 @@ from .one_contract import HEX, fingerprint, need, sha
 
 
 def first_stage(cfg, book):
+    if "invoice" in cfg:
+        from .one_invoice import prior
+
+        prior(cfg, book)
+        return "start"
     if "resume" not in cfg:
         need(book.read("resume") is None)
         return "start"
@@ -67,6 +72,10 @@ def first_stage(cfg, book):
 
 
 def available(cfg, book):
+    if "invoice" in cfg:
+        from .one_invoice import prior
+
+        return set(book.base.iterdir()) == prior(cfg, book)
     if "resume" not in cfg:
         return book.unused()
     first_stage(cfg, book)

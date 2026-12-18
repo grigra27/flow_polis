@@ -33,10 +33,13 @@ def authorization(rule, state, verifier):
     )
 
 
-def _post(rule, path, body, token=None):
+def _post(rule, path, body, token=None, *, invoice=False):
     from .one_case import config
 
-    need(config()["rule"] == rule)
+    cfg = config()
+    need(cfg["rule"] == rule)
+    if token:
+        need(invoice == ("invoice" in cfg))
     active(rule)
     need((path == "/token" and token is None) or (path == "/mcp" and token))
     host = hostname(rule["assistant"])
@@ -56,7 +59,7 @@ def _post(rule, path, body, token=None):
     context = ssl.create_default_context()
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     conn = http.client.HTTPSConnection(
-        host, port=443, context=context, timeout=20 if token else 4
+        host, port=443, context=context, timeout=32 if invoice else (20 if token else 4)
     )
     try:
         conn.connect()
@@ -68,9 +71,10 @@ def _post(rule, path, body, token=None):
                 and r.getheader("Content-Type", "").split(";")[0] == "application/json"
             )
             need(r.getheader("Content-Encoding") is None)
-            data = r.read(8193)
+            limit = 96 * 1024 if invoice else 8192
+            data = r.read(limit + 1)
             need(
-                0 < len(data) <= 8192
+                0 < len(data) <= limit
                 and r.getheader("Content-Length") in (None, str(len(data)))
             )
             return strict(data)
@@ -150,3 +154,26 @@ def outcome(signs):
     ):
         return "review"
     return {0: "no_pdf", 1: "one"}.get(signs["pdf_count"], "many_pdf")
+
+
+def invoice(rule, token, parent):
+    params = {"name": "billing_invoice_once", "arguments": {"message_id": parent}}
+    body = json.dumps(
+        dict(jsonrpc="2.0", id=1, method="tools/call", params=params)
+    ).encode()
+    reply = _post(rule, "/mcp", body, token, invoice=True)
+    need(
+        reply.get("jsonrpc") == "2.0"
+        and type(reply.get("id")) is int
+        and reply["id"] == 1
+        and "error" not in reply
+    )
+    row = reply["result"]
+    (item,) = row["content"]
+    need(
+        row.get("isError", False) is False
+        and item["type"] == "text"
+        and item["text"] == "invoice-v1"
+    )
+    need(type(row["structuredContent"]) is dict)
+    return row["structuredContent"]

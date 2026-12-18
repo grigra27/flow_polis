@@ -47,6 +47,7 @@ class Book:
         need(st.st_uid == os.geteuid() and stat.S_IMODE(st.st_mode) == 0o700)
         self.identity = (st.st_dev, st.st_ino)
         self.parent = cfg["rule"]["parent"]
+        self.prefix = "invoice_" if "invoice" in cfg else ""
 
     def path(self, stage):
         st = self.base.lstat()
@@ -54,7 +55,7 @@ class Book:
             self.identity == (st.st_dev, st.st_ino) and self.base.resolve() == self.base
         )
         need(stage in ("start", "resume", "callback", "probe", "result"))
-        return self.base / (self.parent + "." + stage)
+        return self.base / (self.parent + "." + self.prefix + stage)
 
     def save(self, stage, data):
         fd = os.open(
@@ -107,6 +108,14 @@ def panel(request, row, period):
     if not os.environ.get(ENV):
         return None
     try:
+        from .one_invoice import retained
+
+        try:
+            saved = retained(request, row, period)
+            if saved:
+                return saved
+        except Exception:
+            pass
         cfg = config()
         owner(request.user, cfg)
         if cfg["payment"] != row.payment.pk:
@@ -119,12 +128,20 @@ def panel(request, row, period):
         book = Book(cfg)
         checked(request, cfg)
         if available(cfg, book):
-            return {"ticket": proof(key, "form", [cfg]), "resume": "resume" in cfg}
+            return {
+                "ticket": proof(key, "form", [cfg]),
+                "resume": "resume" in cfg,
+                "invoice": "invoice" in cfg,
+            }
         begin = book.read(first_stage(cfg, book))
         need(begin["binding"] == fingerprint(cfg))
         result = book.read("result")
         if result:
             need(result["binding"] == fingerprint(cfg))
+            if "invoice" in cfg:
+                from .one_invoice import presentation
+
+                return presentation(result)
             return {
                 "message": LABELS[result["status"]],
                 "when": datetime.fromtimestamp(
@@ -234,6 +251,10 @@ def callback(request):
         )
         need(0 <= time.time() - begin["at"] < 300)
         need(all(book.read(k) is None for k in ("callback", "probe", "result")))
+        if "invoice" in cfg:
+            from .one_invoice import prior
+
+            need(set(book.base.iterdir()) == prior(cfg, book) | {book.path("start")})
         if "resume" in cfg:
             need(set(book.base.iterdir()) == {book.path("start"), book.path("resume")})
         book.save("callback", {"at": time.time()})
@@ -254,9 +275,17 @@ def callback(request):
                 0 <= time.time() - begin["at"] < 300 and checked(request, cfg) == parent
             )
             book.save("probe", {"at": time.time()})
-            result = one_client.probe(rule, token, parent)
+            if "invoice" in cfg:
+                result = one_client.invoice(rule, token, parent)
+            else:
+                result = one_client.probe(rule, token, parent)
             del token
             need(checked(request, cfg) == parent)
+        if "invoice" in cfg:
+            from .one_invoice import finish
+
+            finish(request, cfg, book, {"status": "denied"} if "error" in q else result)
+            return back(cfg)
         book.save(
             "result", {"binding": fingerprint(cfg), "status": result, "at": time.time()}
         )

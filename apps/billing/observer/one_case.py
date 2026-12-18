@@ -27,8 +27,8 @@ IDS = ("owner", "payment", "policy", "branch", "insurer", "task", "mail")
 def config():
     cfg = approved(os.environ[ENV])
     keys = {*IDS, "rule", "recipient", "period", "ledger"}
-    need(set(cfg) in (keys, keys | {"resume"}))
-    if "resume" in cfg:
+    need(set(cfg) in (keys, keys | {"resume"}, keys | {"invoice"}))
+    if "resume" in cfg or "invoice" in cfg:
         need(cfg["ledger"] == "/var/lib/flow-one-reply")
     need(all(type(cfg[k]) is int and 0 < cfg[k] < 2**63 for k in IDS))
     need(
@@ -112,7 +112,7 @@ def eligible(row, period, cfg):
     )
 
 
-def snapshot(cfg):
+def snapshot(cfg, *, details=False):
     """For a trusted operator in Flow. Returns a digest and the internal parent, never log either."""
     period, rows = observe_month(
         date.fromisoformat(cfg["period"] + "-01"),
@@ -229,6 +229,9 @@ def snapshot(cfg):
             for e in row.events
         ],
     ]
+    if details:
+        need(fingerprint(data) == cfg["rule"]["revision"])
+        return fingerprint(data), parent, p.amount, policy.policy_number
     return fingerprint(data), parent
 
 

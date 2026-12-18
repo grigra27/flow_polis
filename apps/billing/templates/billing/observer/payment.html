@@ -29,10 +29,22 @@
                 <form method="post" action="{% url 'digital_employees:one-start' payment_id=payment.pk %}">
                     {% csrf_token %}
                     <input type="hidden" name="ticket" value="{{ one_reply.ticket }}">
+                    {% if one_reply.invoice %}
+                    <p class="ob-muted mb-2">После вашего согласия Билли один раз сверит прежний ответ, получит текст письма и одного PDF и сравнит счёт с графиком. В Flow останется только результат.</p>
+                    <button type="submit" class="btn btn-primary">Сверить счёт с графиком</button>
+                    {% else %}
                     <p class="ob-muted mb-2">Подтвердите доступ в Assistant. Билли один раз проверит связь с отправленным запросом и число PDF в INBOX. Текст и файлы останутся в почте.</p>
                     <button type="submit" class="btn btn-primary">{% if one_reply.resume %}Продолжить проверку{% else %}Проверить ответ страховщика{% endif %}</button>
+                    {% endif %}
                 </form>
                 {% else %}
+                {% if one_reply.plan %}
+                <dl class="row mb-2">
+                    <div class="col-md-4"><dt>Счёт</dt><dd>{{ one_reply.bill }}</dd></div>
+                    <div class="col-md-4"><dt>По графику</dt><dd>{{ one_reply.plan }}</dd></div>
+                    <div class="col-md-4"><dt>Счёт минус график</dt><dd>{{ one_reply.difference }}</dd></div>
+                </dl>
+                {% endif %}
                 <div role="status">{{ one_reply.message }}</div>
                 {% if one_reply.when %}<div class="ob-muted mt-2">{{ one_reply.when }} МСК</div>{% endif %}
                 {% endif %}
@@ -99,7 +111,7 @@
                     <div class="ob-line ob-operation"><span><i class="bi bi-envelope"></i> Запрос страховщику</span><strong>{% if row.requests %}Принято SMTP · {{ row.requests }}{% elif row.source_available %}Нет подтверждения SMTP{% else %}Нет данных{% endif %}</strong></div>
                     <div class="ob-line ob-operation"><span><i class="bi bi-building"></i> Передача в лизинг</span><strong>{% if row.forwards %}Принято SMTP · {{ row.forwards }}{% elif row.source_available %}Нет подтверждения SMTP{% else %}Нет данных{% endif %}</strong></div>
                 </div>
-                <div class="ob-muted">Доставка не подтверждена. {% if not one_reply %}Ответ не проверен. {% endif %}Письма из Outlook могут отсутствовать в Flow.</div>
+                <div class="ob-muted">{% if not one_reply.invoice %}Доставка не подтверждена. {% endif %}{% if not one_reply %}Ответ не проверен. {% endif %}Письма из Outlook могут отсутствовать в Flow.</div>
                 {% if row.letters %}<a class="mgr-section-head-link w-auto me-auto" href="#ob-letters"><i class="bi bi-arrow-down"></i> К истории отправок ({{ row.letters|length }})</a>{% endif %}
                 <div class="ob-advice">
                     <div class="mgr-page-kicker">Следующий шаг</div>

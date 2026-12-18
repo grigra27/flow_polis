@@ -1,0 +1,213 @@
+"""Owner-only second operation. Preserve all DE-08 reservations byte for byte."""
+import hmac
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from django.utils.crypto import salted_hmac
+from django.views.decorators.debug import sensitive_variables
+
+from . import one_case
+from .one_contract import HEX, fingerprint, need, sha
+from .invoice_amount import compare
+
+LEDGER = "/var/lib/flow-one-reply"
+PRIOR = ("start", "resume", "callback", "probe", "result")
+LABELS = {
+    "same": "Сумма счёта совпадает с графиком. Сверьте реквизиты перед оплатой.",
+    "different": "Сумма счёта отличается от графика. Проверьте расхождение со страховщиком.",
+    "document": "Один счёт не подтверждён. Проверьте документ вручную.",
+    "withdrawal": "Есть признаки отмены, замены или исправления. Не используйте счёт до ручной проверки.",
+    "amount": "Не удалось однозначно выделить сумму к оплате. Проверьте счёт вручную.",
+    "policy": "Номер полиса в документе не подтверждён однозначно. Нужна ручная проверка.",
+    "currency": "Валюта не подтверждена. Сверьте документ вручную.",
+    "conflict": "Суммы в документе или письме противоречат друг другу. Нужна ручная проверка.",
+    "denied": "Согласие не дано. Тексты не получены.",
+    "oversize": "Превышен безопасный объём передачи текста. Проверьте счёт вручную.",
+    "document_unavailable": "Нет подтверждённого текста PDF. Проверьте документ вручную.",
+    "unconfirmed": "Единственный прежний ответ с одним PDF не подтверждён. Нужна ручная проверка.",
+    "review": "Сверка не завершена. Повтор закрыт. Нужна ручная проверка.",
+}
+
+
+def signature(value):
+    return salted_hmac(
+        "billing.invoice.receipt.v1", fingerprint(value), algorithm="sha256"
+    ).hexdigest()
+
+
+def history(book):
+    old = {k: book.read(k) for k in PRIOR}
+    need(
+        old["result"]["status"] == "one"
+        and old["resume"]["binding"] == old["result"]["binding"]
+    )
+    timestamps = [old[k]["at"] for k in PRIOR]
+    need(all(type(t) in (float, int) and 0 < t <= time.time() + 3 for t in timestamps))
+    need(timestamps == sorted(timestamps))
+    return fingerprint(old)
+
+
+def prior(cfg, book):
+    from .one_reply import Book
+
+    permit = cfg["invoice"]
+    need(set(permit) == {"action", "scope", "chain", "previous", "grant", "decision"})
+    need(permit["action"] == "compare-invoice-v1" and HEX.fullmatch(permit["decision"]))
+    raw = {k: v for k, v in cfg.items() if k != "invoice"}
+    need(permit["grant"] == fingerprint(raw))
+    prev = permit["previous"]
+    need(
+        set(prev) == {"client", "since", "until"}
+        and prev["client"] != cfg["rule"]["client"]
+    )
+    need(
+        prev["since"] < cfg["rule"]["since"]
+        and 0 < prev["until"] - prev["since"] <= 3600
+    )
+    need(fingerprint({**cfg["rule"], **prev}) == permit["scope"])
+    old = Book(raw)
+    need(
+        history(old) == permit["chain"]
+        and prev["since"]
+        <= old.read("resume")["at"]
+        <= old.read("result")["at"]
+        < prev["until"]
+    )
+    files = {old.path(k) for k in PRIOR}
+    present = set(book.base.iterdir())
+    need(
+        files
+        <= present
+        <= files | {book.path(k) for k in ("start", "callback", "probe", "result")}
+    )
+    return files
+
+
+def audience(request, payment, period, parent):
+    return signature([request.user.pk, request.get_host(), payment, period, parent])
+
+
+@sensitive_variables()
+def finish(request, cfg, book, reply):
+    prior(cfg, book)
+    need(book.read("callback") and book.read("start")["binding"] == fingerprint(cfg))
+    status = reply.get("status")
+    result = {"status": "review", "bill": None, "plan": None}
+    if status in ("denied", "document_unavailable", "unconfirmed", "oversize") and set(
+        reply
+    ) == {"status"}:
+        result["status"] = status
+    elif status == "verified":
+        need(set(reply) == {"status", "scope", "chain", "body", "invoice", "seen"})
+        need(
+            reply["scope"] == cfg["invoice"]["scope"]
+            and reply["chain"] == cfg["invoice"]["chain"]
+        )
+        need(reply["seen"] == "unchanged" and book.read("probe"))
+        for k, n in (("body", 65536), ("invoice", 50000)):
+            s = reply[k]
+            need(
+                type(s) is str
+                and s.strip()
+                and len(s) <= n
+                and not any(c in s for c in ("\0", "\ufffd"))
+            )
+        _, _, amount, policy = one_case.snapshot(cfg, details=True)
+        result = compare(reply["body"], reply["invoice"], policy, amount)
+    reply.clear()
+    one_case.checked(request, cfg)
+    record = {
+        "binding": fingerprint(cfg),
+        "at": time.time(),
+        "source": cfg["rule"]["source"],
+        "revision": cfg["rule"]["revision"],
+        "chain": cfg["invoice"]["chain"],
+        "audience": audience(request, cfg["payment"], cfg["period"], book.parent),
+        **result,
+    }
+    book.save("result", {**record, "signature": signature(record)})
+
+
+def money(cents, delta=False):
+    if cents is None:
+        return "Не определена"
+    sign = "−" if cents < 0 else "+" if delta and cents else ""
+    whole = f"{abs(cents)//100:,}".replace(",", " ")
+    return sign + f"{whole},{abs(cents)%100:02d} ₽"
+
+
+def presentation(item):
+    value = dict(item)
+    tag = value.pop("signature")
+    need(hmac.compare_digest(tag, signature(value)))
+    bill, plan = value["bill"], value["plan"]
+    result = {
+        "invoice": True,
+        "message": LABELS[value["status"]],
+        "when": datetime.fromtimestamp(value["at"], ZoneInfo("Europe/Moscow")).strftime(
+            "%d.%m.%Y %H:%M"
+        ),
+    }
+    if plan is not None:
+        result.update(
+            bill=money(bill),
+            plan=money(plan),
+            difference=money(bill - plan, True)
+            if bill is not None
+            else "Не определена",
+        )
+    return result
+
+
+@sensitive_variables()
+def retained(request, row, period):
+    # Only the exact card and active authenticated owner can retrieve an old receipt.
+    from .one_reply import Book
+
+    need(request.is_secure() and period and len(row.letters) == 1)
+    pay = row.payment
+    m = row.letters[0].email
+    parent = sha(m.message_id)
+    rule = {"flow": "https://" + request.get_host(), "parent": parent}
+    cfg = dict(
+        owner=request.user.pk,
+        payment=pay.pk,
+        period=period.code,
+        ledger=LEDGER,
+        rule=rule,
+    )
+    one_case.identity(request, cfg)
+    book = Book({**cfg, "invoice": True})
+    receipt = book.read("result")
+    if receipt is None:
+        return None
+    need(
+        hmac.compare_digest(
+            receipt["audience"], audience(request, pay.pk, period.code, parent)
+        )
+    )
+    result = presentation(receipt)
+    need(receipt["chain"] == history(Book(cfg)))
+    need(book.read("start")["binding"] == receipt["binding"] and book.read("callback"))
+    if receipt["status"] != "denied":
+        need(book.read("probe"))
+    try:
+        rule.update(source=receipt["source"], revision=receipt["revision"])
+        (to,) = list(m.recipients.all())
+        cfg.update(
+            policy=pay.policy_id,
+            branch=pay.policy.branch_id,
+            insurer=pay.policy.insurer_id,
+            task=row.task.pk,
+            mail=m.pk,
+            recipient=sha(to.address),
+        )
+        one_case.eligible(row, period, cfg)
+        need(one_case.snapshot(cfg)[0] == rule["revision"])
+        return result
+    except Exception:
+        return {
+            "invoice": True,
+            "message": "Состояние дела изменилось. Прежнюю сверку нужно проверить вручную.",
+        }

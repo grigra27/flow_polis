@@ -1,6 +1,7 @@
 from datetime import date
 
 from django.conf import settings
+from django.urls import reverse
 from django.contrib.auth.views import redirect_to_login
 from django.core.paginator import Paginator
 from django.http import (
@@ -155,7 +156,24 @@ def observer(request, payment_id=None):
     if not settings.DIGITAL_EMPLOYEES_ENABLED:
         return HttpResponseNotFound()
     if not request.user.is_authenticated:
-        return redirect_to_login(request.path)
+        dest = request.path
+        if payment_id is not None and 0 < payment_id < 2**63:
+            period = request.GET.get("period", "")
+            parsed = parse_period_code(period)
+            if (
+                parsed
+                and 2 <= parsed[0] <= 9998
+                and period == f"{parsed[0]:04d}-{parsed[1]:02d}"
+                and request.META.get("QUERY_STRING") == "period=" + period
+            ):
+                dest = (
+                    reverse(
+                        "digital_employees:payment", kwargs={"payment_id": payment_id}
+                    )
+                    + "?period="
+                    + period
+                )
+        return redirect_to_login(dest)
     if not can_view_digital_employees(request.user):
         return HttpResponseForbidden()
 

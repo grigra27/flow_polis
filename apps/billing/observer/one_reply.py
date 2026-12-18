@@ -21,7 +21,8 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from . import one_browser, one_client
 from .one_case import ENV, checked, config, eligible, identity, owner
-from .one_contract import CALLBACK, check_state, fingerprint, need
+from .one_contract import CALLBACK, check_state, fingerprint, need, strict
+from .one_resume import available, first_stage
 
 LABELS = {
     "one": "Найден прямой ответ по заголовкам. Указан один PDF. Отправитель и содержание не проверены.",
@@ -52,7 +53,7 @@ class Book:
         need(
             self.identity == (st.st_dev, st.st_ino) and self.base.resolve() == self.base
         )
-        need(stage in ("start", "callback", "probe", "result"))
+        need(stage in ("start", "resume", "callback", "probe", "result"))
         return self.base / (self.parent + "." + stage)
 
     def save(self, stage, data):
@@ -80,11 +81,19 @@ class Book:
             st = os.fstat(fd)
             need(stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and st.st_size <= 1024)
             need(st.st_uid == os.geteuid() and stat.S_IMODE(st.st_mode) == 0o600)
-            return json.loads(f.read(1025))
+            raw = f.read(1025)
+            data = strict(raw)
+            need(
+                type(data) is dict
+                and data
+                and raw == json.dumps(data, separators=(",", ":")).encode()
+            )
+            return data
 
     def unused(self):
         return all(
-            self.read(k) is None for k in ("start", "callback", "probe", "result")
+            self.read(k) is None
+            for k in ("start", "resume", "callback", "probe", "result")
         )
 
 
@@ -109,9 +118,10 @@ def panel(request, row, period):
         eligible(row, period, cfg)
         book = Book(cfg)
         checked(request, cfg)
-        if book.unused():
-            return {"ticket": proof(key, "form", [cfg])}
-        need(book.read("start")["binding"] == fingerprint(cfg))
+        if available(cfg, book):
+            return {"ticket": proof(key, "form", [cfg]), "resume": "resume" in cfg}
+        begin = book.read(first_stage(cfg, book))
+        need(begin["binding"] == fingerprint(cfg))
         result = book.read("result")
         if result:
             need(result["binding"] == fingerprint(cfg))
@@ -121,10 +131,7 @@ def panel(request, row, period):
                     result["at"], ZoneInfo("Europe/Moscow")
                 ).strftime("%d.%m.%Y %H:%M"),
             }
-        pending = (
-            not book.read("callback")
-            and 0 <= time.time() - book.read("start")["at"] < 300
-        )
+        pending = not book.read("callback") and 0 <= time.time() - begin["at"] < 300
         return {"message": LABELS["pending" if pending else "review"]}
     except Exception:
         return {"message": LABELS["changed"]}
@@ -165,7 +172,7 @@ def start(request, payment_id):
         need(all(len(v) == 1 for _, v in request.POST.lists()))
         need(hmac.compare_digest(request.POST["ticket"], proof(key, "form", [cfg])))
         book = Book(cfg)
-        if not book.unused():
+        if not available(cfg, book):
             return back(cfg)
         checked(request, cfg)
         nonce = secrets.token_urlsafe(32)
@@ -173,7 +180,7 @@ def start(request, payment_id):
         verifier = proof(key, "pkce", [state, cfg])
         body, headers = one_client.authorization(rule, state, verifier)
         book.save(
-            "start",
+            first_stage(cfg, book),
             {
                 "binding": fingerprint(cfg),
                 "state": proof(key, "state", [state]),
@@ -220,13 +227,15 @@ def callback(request):
         state = q["state"]
         check_state(rule, state)
         book = Book(cfg)
-        begin = book.read("start")
+        begin = book.read(first_stage(cfg, book))
         need(
             begin["binding"] == fingerprint(cfg)
             and hmac.compare_digest(begin["state"], proof(key, "state", [state]))
         )
         need(0 <= time.time() - begin["at"] < 300)
-        need(not book.read("result") and not book.read("probe"))
+        need(all(book.read(k) is None for k in ("callback", "probe", "result")))
+        if "resume" in cfg:
+            need(set(book.base.iterdir()) == {book.path("start"), book.path("resume")})
         book.save("callback", {"at": time.time()})
     except Exception:
         return response()

@@ -26,7 +26,10 @@ IDS = ("owner", "payment", "policy", "branch", "insurer", "task", "mail")
 
 def config():
     cfg = approved(os.environ[ENV])
-    need(set(cfg) == {*IDS, "rule", "recipient", "period", "ledger"})
+    keys = {*IDS, "rule", "recipient", "period", "ledger"}
+    need(set(cfg) in (keys, keys | {"resume"}))
+    if "resume" in cfg:
+        need(cfg["ledger"] == "/var/lib/flow-one-reply")
     need(all(type(cfg[k]) is int and 0 < cfg[k] < 2**63 for k in IDS))
     need(
         HEX.fullmatch(cfg["recipient"]) and re.fullmatch(r"\d{4}-\d{2}", cfg["period"])

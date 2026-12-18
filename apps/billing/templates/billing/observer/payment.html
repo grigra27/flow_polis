@@ -30,7 +30,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="ticket" value="{{ one_reply.ticket }}">
                     <p class="ob-muted mb-2">Подтвердите доступ в Assistant. Билли один раз проверит связь с отправленным запросом и число PDF в INBOX. Текст и файлы останутся в почте.</p>
-                    <button type="submit" class="btn btn-primary">Проверить ответ страховщика</button>
+                    <button type="submit" class="btn btn-primary">{% if one_reply.resume %}Продолжить проверку{% else %}Проверить ответ страховщика{% endif %}</button>
                 </form>
                 {% else %}
                 <div role="status">{{ one_reply.message }}</div>

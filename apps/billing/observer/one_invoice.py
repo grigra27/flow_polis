@@ -272,6 +272,120 @@ def continued(book, first):
     return result
 
 
+BATCH_REASONS = {
+    "absent": "Прямой ответ на этот запрос не найден.",
+    "multiple": "Найдено несколько возможных ответов. Проверьте переписку вручную.",
+    "relation": "Не удалось подтвердить прямую связь ответа с запросом.",
+    "no_pdf": "В ответе нет PDF. Проверьте ответ вручную.",
+    "many_pdf": "В ответе несколько PDF. Выберите счёт вручную.",
+    "uncertain": "Проверка ответа не завершена. Повтор закрыт до ручной сверки.",
+    "no_label": "В счёте не найдена строка итога.",
+    "no_rubles": "Не удалось определить итог в рублях.",
+    "unclear": "Запись суммы неоднозначна.",
+    "policy_missing": "Номер полиса не удалось прочитать.",
+    "policy_other": "Номер полиса не совпадает.",
+}
+BATCH_STATUS = {
+    "absent": {"absent"},
+    "unconfirmed": {"multiple", "relation", "no_pdf", "many_pdf", "uncertain"},
+    "amount": {"no_label", "no_rubles", "unclear"},
+    "policy": {"policy_missing", "policy_other"},
+    "preliminary": {"clear"},
+    **{
+        s: {s}
+        for s in (
+            "conflict",
+            "currency",
+            "withdrawal",
+            "document",
+            "oversize",
+            "document_unavailable",
+        )
+    },
+}
+LABELS["absent"] = BATCH_REASONS["absent"]
+
+
+def batch_result(book, expected):
+    """Only the signed result of a fresh request. Reading has no side effects."""
+    book.prefix = "invoice_batch_"
+    steps = ("start", "probe", "callback", "result")
+    common = {
+        "actor",
+        "order",
+        "source",
+        "revision",
+        "audience",
+        "binding",
+        "step",
+        "previous",
+        "at",
+        "signature",
+    }
+    previous = book.parent
+    started = None
+    when = 0
+    for i, step in enumerate(steps):
+        record = book.read(step)
+        if record is None:
+            need(all(book.read(k) is None for k in steps[i + 1 :]))
+            if started is None:
+                return None, None
+            return started, {
+                "invoice": True,
+                "message": "Сверка начата. Итог пока не подтверждён. Повтор закрыт.",
+            }
+        need(
+            set(record)
+            == (
+                common | {"status", "detail", "pdf", "bill", "plan"}
+                if step == "result"
+                else common
+            )
+        )
+        unsigned = dict(record)
+        tag = unsigned.pop("signature")
+        need(hmac.compare_digest(tag, signature(unsigned)))
+        need(record["actor"] == "billy-delegated" and record["step"] == step)
+        need(when <= record["at"] <= time.time() + 3)
+        when = record["at"]
+        need(
+            record["previous"] == previous
+            and hmac.compare_digest(expected, record["audience"])
+        )
+        for key in ("source", "revision", "binding", "order"):
+            need(HEX.fullmatch(record[key]))
+            if started is not None:
+                need(record[key] == started[key])
+        started = started or record
+        previous = fingerprint(record)
+    status, detail, method = record["status"], record["detail"], record["pdf"]
+    need(status in BATCH_STATUS and detail in BATCH_STATUS[status])
+    if status == "document_unavailable":
+        need(method in PDF_REASON)
+    elif status in ("absent", "unconfirmed", "oversize"):
+        need(method == "none")
+    else:
+        need(method in ("ocr", "layout", "strict", "partial"))
+    if status == "preliminary":
+        need(
+            all(
+                type(record[k]) is int and 0 < record[k] < 10**16
+                for k in ("bill", "plan")
+            )
+        )
+    else:
+        need(record["bill"] is None and record["plan"] is None)
+    result = presentation(record)
+    if detail in BATCH_REASONS:
+        result["message"] = BATCH_REASONS[detail]
+    if status == "document_unavailable":
+        result["message"] = PDF_REASON[method] + " Нужна ручная проверка."
+    if method == "ocr":
+        result["message"] = "Распознавание скана. " + result["message"]
+    return record, result
+
+
 @sensitive_variables()
 def retained(request, row, period):
     # Only the exact card and active authenticated owner can retrieve an old receipt.
@@ -293,18 +407,26 @@ def retained(request, row, period):
     book = Book({**cfg, "invoice": True})
     receipt = book.read("result")
     if receipt is None:
-        return None
-    need(
-        hmac.compare_digest(
-            receipt["audience"], audience(request, pay.pk, period.code, parent)
+        receipt, result = batch_result(
+            book, audience(request, pay.pk, period.code, parent)
         )
-    )
-    result = presentation(receipt)
-    need(receipt["chain"] == history(Book(cfg)))
-    need(book.read("start")["binding"] == receipt["binding"] and book.read("callback"))
-    if receipt["status"] != "denied":
-        need(book.read("probe"))
-    result = continued(book, receipt) or result
+        if receipt is None:
+            return None
+    else:
+        need(
+            hmac.compare_digest(
+                receipt["audience"], audience(request, pay.pk, period.code, parent)
+            )
+        )
+        result = presentation(receipt)
+        need(receipt["chain"] == history(Book(cfg)))
+        need(
+            book.read("start")["binding"] == receipt["binding"]
+            and book.read("callback")
+        )
+        if receipt["status"] != "denied":
+            need(book.read("probe"))
+        result = continued(book, receipt) or result
     try:
         rule.update(source=receipt["source"], revision=receipt["revision"])
         (to,) = list(m.recipients.all())

@@ -159,6 +159,9 @@ def presentation(item):
     result = {
         "invoice": True,
         "message": LABELS[value["status"]],
+        "status": value["status"],
+        "detail": value.get("detail"),
+        "equal": bill is not None and bill == plan,
         "when": datetime.fromtimestamp(value["at"], ZoneInfo("Europe/Moscow")).strftime(
             "%d.%m.%Y %H:%M"
         ),
@@ -308,7 +311,17 @@ LABELS["absent"] = BATCH_REASONS["absent"]
 
 def batch_result(book, expected):
     """Only the signed result of a fresh request. Reading has no side effects."""
-    book.prefix = "invoice_batch_"
+    base, view = _batch_chain(book, expected)
+    if base is None or base.get("status") != "absent":
+        return base, view
+    late, update = _batch_chain(book, expected, base)
+    if late is None:
+        return base, view
+    return late, update
+
+
+def _batch_chain(book, expected, waiting=None):
+    book.prefix = "invoice_late_" if waiting else "invoice_batch_"
     steps = ("start", "probe", "callback", "result")
     common = {
         "actor",
@@ -322,9 +335,9 @@ def batch_result(book, expected):
         "at",
         "signature",
     }
-    previous = book.parent
+    previous = fingerprint(waiting) if waiting else book.parent
     started = None
-    when = 0
+    when = waiting["at"] if waiting else 0
     for i, step in enumerate(steps):
         record = book.read(step)
         if record is None:
@@ -357,10 +370,15 @@ def batch_result(book, expected):
             need(HEX.fullmatch(record[key]))
             if started is not None:
                 need(record[key] == started[key])
+        if waiting:
+            need(record["order"] != waiting["order"])
+            need(record["source"] == waiting["source"])
+            need(record["revision"] == waiting["revision"])
         started = started or record
         previous = fingerprint(record)
     status, detail, method = record["status"], record["detail"], record["pdf"]
     need(status in BATCH_STATUS and detail in BATCH_STATUS[status])
+    need(not waiting or status != "absent")
     if status == "document_unavailable":
         need(method in PDF_REASON)
     elif status in ("absent", "unconfirmed", "oversize"):
@@ -389,8 +407,6 @@ def batch_result(book, expected):
 @sensitive_variables()
 def retained(request, row, period):
     # Only the exact card and active authenticated owner can retrieve an old receipt.
-    from .one_reply import Book
-
     need(request.is_secure() and period and len(row.letters) == 1)
     pay = row.payment
     m = row.letters[0].email
@@ -404,6 +420,18 @@ def retained(request, row, period):
         rule=rule,
     )
     one_case.identity(request, cfg)
+    return verified_result(request, row, period, cfg)
+
+
+@sensitive_variables()
+def verified_result(request, row, period, cfg, *, page_snapshot=False):
+    """Called after identity(), once per card or once per list request."""
+    from .one_reply import Book
+
+    pay = row.payment
+    m = row.letters[0].email
+    rule = cfg["rule"]
+    parent = rule["parent"]
     book = Book({**cfg, "invoice": True})
     receipt = book.read("result")
     if receipt is None:
@@ -439,10 +467,15 @@ def retained(request, row, period):
             recipient=sha(to.address),
         )
         one_case.eligible(row, period, cfg)
-        need(one_case.snapshot(cfg)[0] == rule["revision"])
+        if page_snapshot:
+            revision = one_case.row_snapshot(cfg, row, period)[0]
+        else:
+            revision = one_case.snapshot(cfg)[0]
+        need(revision == rule["revision"])
         return result
     except Exception:
         return {
             "invoice": True,
+            "status": "stale",
             "message": "Состояние дела изменилось. Прежнюю сверку нужно проверить вручную.",
         }

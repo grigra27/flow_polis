@@ -63,7 +63,11 @@
             {% with policy=item.payment.policy %}
             <tr{% if "Риск дубля" in item.issues.0 %} class="ob-risk"{% endif %}>
                 <td data-label="Полис / филиал"><a href="{% url 'digital_employees:payment' item.payment.pk %}{% querystring period=code %}">{{ policy.policy_number|default:"Без номера" }} ›</a>
-                    <small>{{ policy.branch.branch_name }} · Кластер {{ item.cluster }}</small></td>
+                    <small>{{ policy.branch.branch_name }} · Кластер {{ item.cluster }}</small>
+                    {% if item.invoice_label %}
+                    <small><span class="ob-tag ob-{{ item.invoice_tone }}">Сверка · {{ item.invoice_label }}</span></small>
+                    {% endif %}
+                </td>
                 <td data-label="Страховщик">{{ policy.insurer.insurer_name }}</td>
                 <td data-label="Взнос" class="ob-num">{{ item.payment.amount|rub_compact }} ₽<small>Год {{ item.payment.year_number }} · № {{ item.payment.installment_number }}</small></td>
                 <td data-label="Срок запроса">{{ item.deadline|date:"d.m.Y" }}{% if item.task and item.task.invoice_request_deadline != item.deadline %}<small>В задаче {{ item.task.invoice_request_deadline|date:"d.m.Y" }}</small>{% endif %}</td>

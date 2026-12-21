@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Prefetch, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 
 from apps.communications.models import (
     EmailDeliveryAttempt as Attempt,
@@ -64,7 +64,7 @@ class Observation:
         return STATES[self.state]
 
 
-def _letters(task_ids, *, detail, show_cc, show_files):
+def _letters(task_ids, *, detail, show_cc, show_files, snapshot=False):
     # get_for_model / for_object могут создать ContentType при его отсутствии.
     opts = BillingTask._meta
     result = defaultdict(list)
@@ -94,6 +94,27 @@ def _letters(task_ids, *, detail, show_cc, show_files):
         "sending_started_at",
         "account__provider",
     ]
+    if snapshot:
+        emails = emails.select_related("content_type").annotate(
+            unique_parent=~Exists(
+                Email.objects.filter(message_id=OuterRef("message_id")).exclude(
+                    pk=OuterRef("pk")
+                )
+            )
+        )
+        fields.extend(
+            [
+                "content_type",
+                "message_id",
+                "metadata",
+                "headers",
+                "body_text",
+                "body_html",
+                "from_email",
+                "reply_to",
+                "updated_at",
+            ]
+        )
     if detail:
         fields.extend(["subject", "queued_at"])
         for name in ("sent_by", "created_by"):
@@ -277,7 +298,9 @@ def _observe(payment, period, cluster, letters, events, source_available):
     )
 
 
-def observe_month(month, *, payment_id=None, show_cc=False, show_files=False):
+def observe_month(
+    month, *, payment_id=None, show_cc=False, show_files=False, snapshot_ids=None
+):
     """Единственный источник строк — подходящие платежи, включая архив и пропуски."""
     period = BillingPeriod.objects.filter(year=month.year, month=month.month).first()
     payments = (
@@ -316,15 +339,35 @@ def observe_month(month, *, payment_id=None, show_cc=False, show_files=False):
         )
         .order_by("due_date", "pk")
     )
-    detail = payment_id is not None
-    if detail:
+    detail = payment_id is not None or snapshot_ids is not None
+    if snapshot_ids is not None:
+        counts = (
+            PaymentSchedule.objects.filter(
+                policy_id=OuterRef("policy_id"), year_number=OuterRef("year_number")
+            )
+            .order_by()
+            .values("policy_id")
+            .annotate(n=Count("pk"))
+            .values("n")
+        )
+        payments = (
+            payments.filter(pk__in=snapshot_ids)
+            .select_related("policy__client", "policy__policyholder")
+            .defer(None)
+            .annotate(installments_in_year=counts)
+        )
+    if payment_id is not None:
         payments = payments.filter(pk=payment_id)
     payments = list(payments)
     branches = {p.policy.branch_id: p.policy.branch for p in payments}
     first_group = set(get_branch_ids_for_group(branches.values(), BRANCH_GROUP_1))
     task_ids = [p.billing_task.pk for p in payments if hasattr(p, "billing_task")]
     source_available, letters = _letters(
-        task_ids, detail=detail, show_cc=show_cc, show_files=show_files
+        task_ids,
+        detail=detail,
+        show_cc=show_cc,
+        show_files=show_files,
+        snapshot=snapshot_ids is not None,
     )
     events = defaultdict(list)
     history = BillingTaskEvent.objects.filter(task_id__in=task_ids).order_by(

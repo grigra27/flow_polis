@@ -213,6 +213,9 @@ def observer(request, payment_id=None):
     else:
         period, rows = observe_month(month)
         context.update(_list_context(request.GET, month, rows))
+        from .invoice_list import annotate_page
+
+        annotate_page(request, month, period, context["page"])
         template = "billing/observer/index.html"
     context.update(
         period=period,

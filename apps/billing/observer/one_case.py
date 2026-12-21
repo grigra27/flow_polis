@@ -121,6 +121,10 @@ def snapshot(cfg, *, details=False):
     )
     need(len(rows) == 1)
     (row,) = rows
+    return row_snapshot(cfg, row, period, details=details)
+
+
+def row_snapshot(cfg, row, period, *, details=False):
     eligible(row, period, cfg)
     p, task = row.payment, row.task
     policy = p.policy
@@ -152,10 +156,11 @@ def snapshot(cfg, *, details=False):
         and 5 <= len(parent) <= 254
         and re.fullmatch(r"<[^<>\s@]+@[^<>\s@]+>", parent)
     )
-    need(
-        sha(parent) == cfg["rule"]["parent"]
-        and OutboundEmail.objects.filter(message_id=parent).count() == 1
-    )
+    need(sha(parent) == cfg["rule"]["parent"])
+    if hasattr(m, "unique_parent"):
+        need(m.unique_parent)
+    else:
+        need(OutboundEmail.objects.filter(message_id=parent).count() == 1)
     code = build_technical_code(m.content_type, task.pk)
     need(parent.split("@")[0].endswith("." + code.lower()))
     need(m.headers == build_headers(m.content_type, task.pk, REQUEST, parent))

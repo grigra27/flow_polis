@@ -169,9 +169,11 @@ class BillingTask(TimeStampedModel):
 
     def _get_installment_metadata(self):
         payment = self.payment_schedule
-        payments_in_year = self.policy.payment_schedule.filter(
-            year_number=payment.year_number
-        ).count()
+        payments_in_year = getattr(payment, "installments_in_year", None)
+        if payments_in_year is None:
+            payments_in_year = self.policy.payment_schedule.filter(
+                year_number=payment.year_number
+            ).count()
         if payment.installment_number != 1 or payments_in_year > 1:
             installment_status = "рассрочка"
         else:

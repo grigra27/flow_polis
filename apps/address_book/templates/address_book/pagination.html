@@ -1,0 +1,7 @@
+{% if pager.has_other_pages %}
+<nav class="book-line p-3" aria-label="Страницы">
+    {% if pager.has_previous %}<a href="{% querystring page=pager.previous_page_number contact=None %}">← Назад</a>{% endif %}
+    <span>Страница {{ pager.number }} из {{ pager.paginator.num_pages }}</span>
+    {% if pager.has_next %}<a href="{% querystring page=pager.next_page_number contact=None %}">Далее →</a>{% endif %}
+</nav>
+{% endif %}

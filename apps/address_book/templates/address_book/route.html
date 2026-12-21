@@ -1,0 +1,48 @@
+{% load insurer_tags %}
+<div class="book-grid">
+<section class="mgr-section">
+    <h2 class="mgr-section-head mgr-section-head-title">Условия подбора{% if payment_id %} · Взнос № {{ payment_id }}{% endif %}</h2>
+    <div class="book-body">
+        <dl>
+            <dt>Страховщик</dt>
+            <dd>{% if insurer %}<a href="{% url 'insurers:detail' insurer.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% insurer_logo insurer size='medium' %}</a>{% else %}Не выбран{% endif %}</dd>
+            <dt>Филиал сделки</dt>
+            <dd>{% if branch %}<a href="{% url 'insurers:branch_detail' branch.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% branch_logo branch size='medium' %}</a>{% elif purpose == "forward" %}Не выбран{% else %}Общее правило{% endif %}</dd>
+            {% if manager %}<dt>Менеджер сделки</dt><dd><a href="{% url 'insurers:manager_detail' manager.pk %}?book={{ request.get_full_path|urlencode:'' }}">{{ manager }}</a></dd><dt>Закреплён за</dt><dd>{% branch_logo manager.branch size='small' %}</dd>{% endif %}
+        </dl>
+        {% if manager and branch and manager.branch_id != branch.pk %}<p class="book-alert">Менеджер закреплён за другим филиалом. Подбор относится к филиалу сделки.</p>{% endif %}
+        {% if scope %}
+        <details {% if not answer.ready %}open{% endif %}>
+            <summary>Правило · {% if payment_id %}только этот взнос{% elif branch %}{{ branch }}{% else %}все филиалы{% endif %}</summary>
+            <form method="post">
+                {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
+                <p>{% if purpose == 'forward' %}Укажите «Кому» и отдельно копию куратору. {% if not payment_id %}Правило филиала не зависит от страховщика.{% endif %}{% else %}Укажите получателей. Копия необязательна.{% endif %}</p>
+                <table class="mgr-table"><thead><tr><th>Канал</th><th>Кому</th><th>Копия</th></tr></thead>
+                <tbody>{% for ch in pool.values %}<tr><td>{{ ch.title }}<small>{{ ch.value }}</small></td>
+                    <td><input type="checkbox" aria-label="Кому {{ ch.title }}" name="to" value="{{ ch.key }}"></td>
+                    <td><input type="checkbox" aria-label="Копия {{ ch.title }}" name="cc" value="{{ ch.key }}"></td></tr>
+                {% empty %}<tr><td colspan="3">Нет доступных адресов. Проверьте контакт и его почту в книге.</td></tr>{% endfor %}</tbody></table>
+                <label class="mt-2">Действует по дату включительно · необязательно<input name="until" type="date"></label>
+                <div class="book-actions">
+                    {% if pool %}<button name="action" value="active" class="btn-mgr-edit">Подтвердить правило</button>{% endif %}
+                    <button name="action" value="blocked" class="btn-mgr-back">Приостановить</button>
+                    {% if history %}<button name="action" value="revoked" class="btn-mgr-back text-danger">Отозвать</button>{% endif %}
+                </div>
+            </form>
+        </details>
+        {% if history %}<details><summary>История правила</summary>
+        {% for h in history %}<p>№ {{ h.version }} · {{ h.created_at|date:"d.m.Y H:i" }} · сотрудник № {{ h.author_id }} · {% if h.status == 'active' %}Подтверждено{% elif h.status == 'blocked' %}Пауза{% else %}Отозвано{% endif %}{% if h.until %} до {{ h.until|date:"d.m.Y" }}{% endif %}</p>
+        {% for t in h.targets %}<small>{% if t.role == 'to' %}Кому{% else %}Копия{% endif %} · {{ t.stamp.0 }}</small>{% endfor %}{% endfor %}
+        </details>{% endif %}{% endif %}
+    </div>
+</section>
+<aside class="mgr-section">
+    <h2 class="mgr-section-head mgr-section-head-title">Получатели</h2>
+    <div class="book-body">
+        <div class="{% if answer.ready %}book-ok{% else %}book-alert{% endif %}">{{ answer.reason }}</div>
+        <dl><dt>Кому</dt><dd>{{ answer.to|join:", "|default:"Не определено" }}</dd>
+        <dt>Копия</dt><dd>{{ answer.cc|join:", "|default:"Не назначена" }}</dd></dl>
+        <small>Перед отправкой проверьте историю и документы. Подбор не меняет полис и не отправляет письмо.</small>
+    </div>
+</aside>
+</div>

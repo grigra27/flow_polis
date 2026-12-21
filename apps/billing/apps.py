@@ -15,3 +15,13 @@ class BillingConfig(AppConfig):
         auditlog.register(BillingPeriod)
         auditlog.register(BillingTask)
         auditlog.register(BillingTaskEvent)
+
+        from django.db.models.signals import post_save
+        from apps.communications.models import EmailDeliveryAttempt
+        from .contact_history import delivered
+
+        post_save.connect(
+            delivered,
+            sender=EmailDeliveryAttempt,
+            dispatch_uid="billing.contact_history",
+        )

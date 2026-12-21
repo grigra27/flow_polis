@@ -446,6 +446,9 @@ class EmailSendPermissionMixin:
         return request.POST.get("next") or task.get_absolute_url()
 
     def create_and_queue_email(self, request, payload, attachments=None):
+        from .contact_book import snapshot
+
+        snapshot(request, payload["content_object"], payload)
         outbound_email = create_outbound_email(
             **payload,
             created_by=request.user,

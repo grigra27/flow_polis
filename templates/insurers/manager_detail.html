@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load insurer_tags %}
+{% load insurer_tags book_tags %}
 {% load currency_filters %}
 {% load static %}
 
@@ -35,6 +35,7 @@
 
         <!-- Left: profile -->
         <div class="col-lg-4">
+            {% book_links "manager" manager.pk %}
             <div class="mgr-section">
                 <div class="mgr-section-head">
                     <div class="mgr-section-head-title">

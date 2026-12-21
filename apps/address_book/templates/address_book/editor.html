@@ -1,0 +1,19 @@
+<section class="mgr-section">
+    <h2 class="mgr-section-head mgr-section-head-title">{% if form.instance.pk %}Редактирование{% else %}Новый контакт{% endif %}</h2>
+    <form method="post" class="book-body">{% csrf_token %}
+        <input type="hidden" name="signature" value="{{ signature }}">
+        {{ form.non_field_errors }}
+        <div class="book-fields">{% for field in form %}<label>{{ field.label }} {{ field }}{{ field.errors }}</label>{% endfor %}</div>
+        <h3 class="mt-4">Способы связи</h3>
+        <p>Пустые строки можно пропустить. Для отзыва выберите «Архив». Сохранение не назначает адресата для писем.</p>
+        {{ channels.management_form }}{{ channels.non_form_errors }}
+        {% for f in channels %}
+        {{ f.non_field_errors }}{% for h in f.hidden_fields %}{{ h }}{{ h.errors }}{% endfor %}
+        <div class="book-fields methods">{% for field in f.visible_fields %}<label>{{ field.label }} {{ field }}{{ field.errors }}</label>{% endfor %}</div>
+        {% endfor %}
+        {% if matches %}<div class="book-alert">Возможное совпадение.
+        {% for c in matches %}<a href="{{ book }}?contact={{ c.pk }}">{{ c.name }}</a> {% endfor %}
+        <label><input type="checkbox" name="separate" required> Сохранить отдельно</label></div>{% endif %}
+        <div class="book-actions"><button class="btn-mgr-edit">Сохранить контакт</button><a class="btn-mgr-back" href="{{ book }}{% querystring source=None %}">Отмена</a></div>
+    </form>
+</section>

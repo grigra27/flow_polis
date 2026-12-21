@@ -1,0 +1,13 @@
+<div class="mgr-section">
+    <div class="mgr-section-head">
+        <a class="mgr-section-head-title text-decoration-none" href="{{ link }}"><i class="bi bi-person-lines-fill"></i> Адресная книга</a>
+        <span class="mgr-section-head-badge">{{ total }}</span>
+    </div>
+    <div class="mgr-section-body">
+        {% for c in contacts %}
+        <div class="mb-2"><a href="{{ link }}&amp;contact={{ c.key }}">{{ c.name }}</a><div class="small text-muted">{{ c.topics|default:c.record.position }}</div></div>
+        {% endfor %}
+        <a href="{{ link }}">Все контакты <i class="bi bi-arrow-right"></i></a>
+        {% if back %}<div class="mt-2"><a href="{{ back }}">← Вернуться к подборке</a></div>{% endif %}
+    </div>
+</div>

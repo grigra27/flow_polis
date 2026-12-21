@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load currency_filters %}
-{% load insurer_tags %}
+{% load insurer_tags billing_contacts %}
 {% load static %}
 
 {% block title %}Задача очередного взноса{% endblock %}
@@ -377,6 +377,7 @@
                     <form method="post" action="{% url 'policies:scheduled_payment_send_insurer_email' task.pk %}" class="task-email-send-form" data-email-send-form>
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        {% contact_pick task 'request' 'insurerRecipientEmail' %}
                         <div class="task-email-send-row">
                             <div>
                                 <label for="insurerRecipientEmail" class="task-letter-label">Email получателя</label>
@@ -400,6 +401,8 @@
                         {% endwith %}
                         <div class="task-email-send-hint">Несколько адресов — через запятую или точку с запятой. Тема и текст отправятся без редактирования. Отправка доступна только пользователям с правом отправки писем.</div>
                     </form>
+                    {% else %}
+                        {% contact_pick task 'request' %}
                     {% endif %}
                 </div>
             </div>
@@ -435,6 +438,7 @@
                     <form method="post" action="{% url 'policies:scheduled_payment_send_alliance_email' task.pk %}" class="task-email-send-form" enctype="multipart/form-data" data-email-send-form>
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        {% contact_pick task 'forward' 'allianceRecipientEmail' %}
                         <div class="task-email-send-row">
                             <div>
                                 <label for="allianceRecipientEmail" class="task-letter-label">Email получателя</label>
@@ -483,6 +487,8 @@
                         </div>
                         <div class="task-email-send-hint">Для письма в Альянс счет обязателен. Можно прикрепить до 2 файлов. Разрешены PDF, изображения, Word и Excel-файлы до настроенного лимита.</div>
                     </form>
+                    {% else %}
+                        {% contact_pick task 'forward' %}
                     {% endif %}
                 </div>
             </div>
@@ -602,6 +608,31 @@
 
             input.addEventListener('input', syncChips);
             syncChips();
+        });
+
+        document.querySelectorAll('[data-book-input]').forEach(function (button) {
+            const input = document.getElementById(button.dataset.bookInput);
+            const form = button.closest('form');
+            const ticket = form.querySelector('[name="address_pick"]');
+            const note = button.parentElement.querySelector('[data-book-message]');
+            function clearChoice() {
+                ticket.value = '';
+                note.textContent = '';
+            }
+            input.addEventListener('input', clearChoice);
+            form.querySelectorAll('[data-email-suggest]').forEach(function (chip) {
+                chip.addEventListener('click', clearChoice);
+            });
+            button.addEventListener('click', function () {
+                if (input.value.trim()) {
+                    note.textContent = 'Поле уже заполнено. Существующий выбор сохранён.';
+                    return;
+                }
+                input.value = button.dataset.bookAddress;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                ticket.value = button.dataset.bookTicket;
+                note.textContent = 'Адрес подставлен. Проверьте письмо перед отправкой.';
+            });
         });
 
         const commentToggleButton = document.getElementById('commentToggleButton');

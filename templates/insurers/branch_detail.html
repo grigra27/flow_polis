@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
-{% load insurer_tags %}
+{% load insurer_tags book_tags %}
 {% load currency_filters %}
 {% load l10n %}
 
@@ -36,6 +36,7 @@
 
         <!-- Left column -->
         <div class="col-lg-4">
+            {% book_links "branch" branch.pk %}
 
             {% if managers %}
             <!-- Managers -->

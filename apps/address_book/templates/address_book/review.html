@@ -1,0 +1,75 @@
+{% load insurer_tags %}
+{% if source %}
+<section class="mgr-section">
+    <div class="mgr-section-head book-line"><h2 class="mgr-section-head-title">Закрытая запись № {{ source.pk }} · {{ source.source }} · {{ source.status }}</h2><a href="?tab=review">← На проверке</a></div>
+    <div class="book-body">
+        {% if source.contact %}<a href="{{ book }}?contact={{ source.contact_id }}">Открыть контакт · {{ source.contact.name|default:"Без имени" }}</a>{% endif %}
+        {% if source.source == "history" %}
+        <h3>{{ source.data.email }}</h3>
+        <p>{{ source.data.count }} использований · {{ source.data.last }} · {% if source.data.role == "cc" %}Копия{% else %}Кому{% endif %}</p>
+        {% if source.data.inferred %}<div class="book-alert">Компания определена предположительно. Филиал не подтверждён.</div>{% endif %}
+        {% if source.data.multiple %}<p>В письме было несколько получателей.</p>{% endif %}
+        {% for c in related %}<a class="d-block" href="{{ book }}?contact={{ c.pk }}">Есть в книге · {{ c.name }} · {{ c.insurer|default:c.organization }}</a>
+        {% empty %}{% if create and not source.contact %}<a class="btn-mgr-back" href="{% url 'address_book:new' %}?source={{ source.pk }}">Добавить из истории</a>{% endif %}{% endfor %}
+        {% for task in tasks %}<a class="me-2" href="{% url 'policies:scheduled_payment_task' task.pk %}">Задача № {{ task.pk }}</a>{% endfor %}
+        {% endif %}
+        {% if reviewer and source.source == "yonote" %}
+        <h3 class="h6 mt-3">Сведения из телефонной книги</h3>
+        {% if source.flags %}<ul class="book-alert">{% for flag in source.flags %}<li>{{ flag }}</li>{% endfor %}</ul>{% endif %}
+        {% if source.data.kind == "markdown" %}
+            <div class="text-break">{{ source.raw.text|linebreaksbr }}</div>
+        {% elif source.data.kind == "json" %}
+            <dl class="row text-break">
+            {% for field in source.data.decoded.values %}
+                {% if field.labels %}
+                <dt class="col-md-4">{{ field.title }}</dt>
+                <dd class="col-md-8">{{ field.labels|join:", "|linebreaksbr }}</dd>
+                {% endif %}
+            {% endfor %}
+            </dl>
+        {% endif %}
+        {% endif %}
+        {% if source.status == "review" or source.status == "clarify" %}
+        <form action="{% url 'address_book:resolve' source.pk %}" method="post">{% csrf_token %}
+            <p class="mt-3">Решение о записи не назначает адрес для новых писем.</p>
+            <div class="book-actions">
+                <button class="btn-mgr-edit" name="status" value="accepted">Проверено</button>
+                <button class="btn-mgr-back" name="status" value="once">Только разовый случай</button>
+                <button class="btn-mgr-back" name="status" value="archived">Устарел</button>
+                <button class="btn-mgr-back" name="status" value="clarify">Нужно уточнить</button>
+            </div>
+        </form>
+        {% endif %}
+        {% if confirm %}<a href="?tab=route&amp;purpose={{ source.data.purpose|default:'request' }}&amp;insurer={% firstof source.data.insurer_id source.contact.insurer_id "" %}&amp;branch={{ source.data.branch_id|default:'' }}">Подтвердить для конкретного назначения →</a>{% endif %}
+        <details><summary>Исходная запись и признаки проверки</summary><pre>{{ original }}</pre></details>
+    </div>
+</section>
+{% else %}
+{% if month %}
+<section class="mgr-section mb-3">
+    <form class="mgr-section-head book-line"><strong>Билли · {{ groups|length }} групп · {{ pending }} незавершённых дел · {{ unique }} уникальных адресов</strong>
+        <input type="hidden" name="tab" value="review"><input type="month" name="month" value="{{ month }}" aria-label="Месяц"><button class="btn-mgr-back">Показать</button></form>
+    <div class="book-body">
+        {% for g in groups %}
+        <a class="book-line py-2 border-bottom" href="{% url 'digital_employees:index' %}?period={{ month }}#addresses">
+            <span>{% if g.purpose == "used" %}Уже отправлено{% else %}До запроса{% endif %} · {{ g.insurer }} · {{ g.branch }}</span>
+            <span>{% if g.decision %}Решение № {{ g.version }}{% else %}Проверить{% endif %} · {{ g.items|length }} →</span></a>
+        {% empty %}Нет групп за выбранный месяц.{% endfor %}
+    </div>
+</section>
+{% endif %}
+{% if reviewer %}
+<section class="mgr-section">
+    <div class="mgr-section-head book-line"><strong>На проверке · {{ queue.paginator.count }} записей · {{ history_count }} адресов из истории</strong>
+        <div class="book-actions"><a href="{% querystring queue=None page=None %}">Все</a><a href="{% querystring queue='yonote' page=None %}">Перенос</a><a href="{% querystring queue='history' page=None %}">Исходящие</a><a href="{% querystring queue='staff' page=None %}">Правки</a></div></div>
+    <table class="mgr-table"><thead><tr><th>Источник и контакт</th><th>Организация</th><th>Основание</th></tr></thead><tbody>
+    {% for s in queue %}
+    <tr><td><a href="{% querystring source=s.pk %}">{{ s.title }}</a><small>{{ s.source }}{% if s.status == "clarify" %} · Нужно уточнить{% endif %}{% if s.linked %} · Уже в книге{% endif %}</small></td>
+    <td>{% if s.company %}{% insurer_logo s.company size='small' %}{% else %}{{ s.contact.organization }}{% endif %}{% if s.office %}<small>{% branch_logo s.office size='small' %}</small>{% endif %}</td>
+    <td>{% if s.source == "history" %}{% if s.data.purpose == "forward" %}Передача{% else %}Запрос{% endif %} · {{ s.data.role }} · {{ s.data.count }} раз · {{ s.data.last }}{% endif %} {{ s.flags|join:", "|truncatechars:100 }}</td></tr>
+    {% empty %}<tr><td colspan="3">Нет открытых вопросов.</td></tr>{% endfor %}
+    </tbody></table>
+    {% include "address_book/pagination.html" with pager=queue %}
+</section>
+{% endif %}
+{% endif %}

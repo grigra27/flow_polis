@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
-{% load insurer_tags %}
+{% load insurer_tags book_tags %}
 {% load currency_filters %}
 {% load l10n %}
 
@@ -76,6 +76,7 @@
                 </div>
             </div>
 
+            {% book_links "insurer" insurer.pk %}
             {% include "insurers/includes/commission_rates.html" %}
 
             {% if insurer.notes %}

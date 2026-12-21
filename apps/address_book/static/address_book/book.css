@@ -1,0 +1,67 @@
+.book { font-size:.88rem; overflow-wrap:anywhere }
+.book a { text-decoration:none }
+.book .mgr-section { background:white; border:1px solid var(--v2-border); overflow:hidden; min-width:0 }
+.book h2, .book h3 { font-size:1.12rem; font-weight:650; margin:0 }
+.book .book-body h2 { font-size:1.28rem; letter-spacing:-.025em }
+.book-line,.book-actions,.book-channel,.book-tabs { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem }
+.book-line,.book-channel { justify-content:space-between }
+.book-tabs { background:#e5edf6; border-radius:10px; gap:2px; padding:4px }
+.book-tabs a { padding:.45rem .85rem; font-weight:600; color:var(--v2-muted); border-radius:7px; font-size:.83rem }
+.book-tabs a:is([aria-current],:hover) { color:var(--v2-accent); background:white; box-shadow:var(--app-shadow-sm) }
+.book .book-search,.book-fields { display:grid; grid-template-columns:minmax(220px,2fr) repeat(3,minmax(130px,1fr)) auto auto; align-items:end; gap:.75rem }
+.book .book-search { margin-bottom:1rem }
+.book .book-search button { padding-inline:1.2rem }
+.book label { display:grid; gap:5px; min-width:0; font-weight:600; font-size:.77rem; color:var(--v2-muted) }
+.book label:has(input[type=checkbox]) { display:flex; align-items:center }
+.book input:not([type=hidden],[type=checkbox]),.book select,.book textarea { padding:.48rem .65rem; border:1px solid #c9d6e6; background-color:white; color:var(--v2-title); width:100%; min-width:0; border-radius:8px; font-weight:400; font-size:.84rem }
+.book .form-select { padding-right:2rem }
+.book input[type=checkbox] { width:17px; height:17px; accent-color:var(--v2-accent) }
+.book-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(340px,32%); gap:1rem; align-items:start }
+.book-grid aside { position:sticky; top:100px; scroll-margin-top:110px; max-height:calc(100vh - 130px); overflow:auto!important }
+.book .mgr-table { width:100%; table-layout:fixed }
+.book .mgr-table td { vertical-align:middle; border-bottom:1px solid var(--v2-border) }
+.book .mgr-table tr:is(:hover,:focus-within,.picked) { background:#eff6ff }
+.book tr.picked { box-shadow:inset 3px 0 var(--v2-accent) }
+.book .mgr-table td:first-child,.book .mgr-table th:first-child { padding-left:1rem }
+.book .mgr-table th { text-transform:uppercase; color:var(--v2-muted); font-weight:650 }
+.book tr:has(.book-pick) { cursor:pointer }
+.book-pick { font-size:.9rem; color:var(--app-color-primary) }
+.book small { display:block; margin-top:3px; color:var(--v2-muted); font-weight:450; font-size:.76rem }
+.book .book-state { display:inline-block; line-height:1.2; font-weight:600; font-size:.71rem; color:#435976; background:#edf2f8; border-radius:6px; padding:4px 7px }
+.book .review,.book-alert { color:#874a08; background:#fff3dd }
+.book .active,.book-ok { color:#14674f; background:#e2f5eb }
+.book .archived { color:#923b36; background:#feecea }
+.book-alert,.book-ok { border-radius:9px; padding:.75rem 1rem }
+.book-body { padding:1rem 1.15rem }
+.book-body > * + * { margin-top:.9rem }
+.book-channel { padding:.6rem 0; border-bottom:1px solid var(--v2-border); margin-top:0; font-weight:550 }
+.book-channel div { flex:1; min-width:0 }
+.book dl { display:grid; grid-template-columns:32% 1fr; gap:.75rem; align-items:baseline }
+.book dt { font-size:.78rem; color:var(--v2-muted); font-weight:500 }
+.book dd { margin:0 }
+.book details { border-top:1px solid var(--v2-border); padding-top:.75rem }
+.book summary { color:var(--v2-accent); font-weight:600 }
+.book details[open] summary { margin-bottom:.65rem }
+.book pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#f5f8fc; padding:1rem }
+.book-fields { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start }
+.book-fields.methods { grid-template-columns:1fr 2fr 1fr 1fr 1fr .8fr; padding-block:.7rem; border-top:1px solid var(--v2-border); align-items:end }
+.book .errorlist { color:#a61c24 }
+.book :is(.insurer-with-logo,.branch-with-logo) { max-width:100% }
+.book :is(.insurer-with-logo,.branch-with-logo) > :first-child { flex-shrink:0 }
+@media(max-width:1050px){
+    .book .book-search,.book .book-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .book-grid { grid-template-columns:minmax(0,1fr) }
+    .book-grid aside { position:static; max-height:none }
+}
+@media(max-width:600px){
+    .book .book-fields { grid-template-columns:minmax(0,1fr) }
+    .book-tabs a { padding:.4rem .5rem }
+    .book .mgr-table tr:has(.book-pick) { display:grid; padding:.8rem; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--v2-border) }
+    .book .mgr-table tr:has(.book-pick) td { padding:.2rem; border:0; min-width:0 }
+    .book .mgr-table tr:has(.book-pick) td:first-child { grid-column:1/-1 }
+    .book .mgr-table:has(.book-pick) thead { display:none }
+}
+.book details .mgr-table th:first-child { width:65% }
+.book details .mgr-table td:not(:first-child),.book details .mgr-table th:not(:first-child) { text-align:center }
+.book .mgr-table tr:hover { background-color:#edf5ff }
+.book .book-fields input[type=checkbox] { flex:none }

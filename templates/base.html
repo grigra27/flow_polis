@@ -75,7 +75,7 @@
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a id="ecosystemTopLink" class="nav-link{% if current_namespace == 'clients' or check_view in ecosystem_views %} submenu-tab active{% endif %}" href="{% url 'insurers:ecosystem' %}" {% if current_namespace == 'clients' or check_view in ecosystem_views %}aria-current="page"{% endif %}>
+                        <a id="ecosystemTopLink" class="nav-link{% if current_namespace == 'clients' or current_namespace == 'address_book' or check_view in ecosystem_views %} submenu-tab active{% endif %}" href="{% url 'insurers:ecosystem' %}" {% if current_namespace == 'clients' or current_namespace == 'address_book' or check_view in ecosystem_views %}aria-current="page"{% endif %}>
                             <i class="bi bi-diagram-3"></i> Экосистема
                         </a>
                     </li>
@@ -155,7 +155,7 @@
             </div>
         </div>
     </div>
-    {% elif current_namespace == 'clients' or check_view in ecosystem_views %}
+    {% elif current_namespace == 'clients' or current_namespace == 'address_book' or check_view in ecosystem_views %}
     <div id="ecosystemStrip" class="ecosystem-strip" data-anchor-id="ecosystemTopLink">
         <div class="container-fluid">
             <div id="ecosystemStripLinks" class="ecosystem-strip-links">
@@ -174,6 +174,9 @@
                 <a class="ecosystem-strip-link{% if current_view == 'insurers:list' or current_view == 'insurers:detail' %} active{% endif %}"
                    href="{% url 'insurers:list' %}">
                     <i class="bi bi-building"></i> Страховщики
+                </a>
+                <a class="ecosystem-strip-link{% if current_namespace == 'address_book' %} active{% endif %}" href="{% url 'address_book:index' %}">
+                    <i class="bi bi-person-lines-fill"></i> Адресная книга
                 </a>
             </div>
         </div>

@@ -60,7 +60,9 @@ def _one_reply_event(event, hint):
     record = (hint or {}).get("log_record")
     path = getattr(getattr(record, "request", None), "path", "")
     return any(
-        "/digital-employees/billy/" in value and "/one-reply/" in value
+        ("/digital-employees/billy/" in value and "/one-reply/" in value)
+        or "/address-book/" in value
+        or "apps.address_book." in value
         for value in (request.get("url"), event.get("transaction"), path)
         if isinstance(value, str)
     )
@@ -197,6 +199,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.clients",
     "apps.insurers",
+    "apps.address_book",
     "apps.policies",
     "apps.communications",
     "apps.reports",

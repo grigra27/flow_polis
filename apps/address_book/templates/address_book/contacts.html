@@ -1,0 +1,75 @@
+{% load insurer_tags %}
+<div class="book-grid">
+    <section class="mgr-section">
+        <div class="mgr-section-head book-line"><h2 class="mgr-section-head-title">Контакты <span class="mgr-section-head-badge">{{ results.paginator.count }}</span></h2>
+        {% if manager %}<span>Менеджер · {{ manager }}</span>{% endif %}
+        {% if insurer %}{% insurer_logo insurer size='medium' %}{% endif %}
+        {% if branch %}{% branch_logo branch size='medium' %}{% endif %}</div>
+        <table class="mgr-table">
+            <thead><tr><th>Контакт и организация</th><th>По каким вопросам</th><th>Связь</th></tr></thead>
+            <tbody>
+            {% for c in results %}
+            <tr {% if selected.key == c.key %}class="picked"{% endif %}>
+                <td><a class="book-pick" href="{% querystring contact=c.key page=results.number %}#profile">{{ c.name }}</a>
+                <small>{% include "address_book/logo.html" with size="small" %}</small></td>
+                <td>{% if c.topics %}{{ c.topics|truncatechars:100 }}{% elif c.record.position %}{{ c.record.position|truncatechars:100 }}{% else %}{{ c.kind_label }}{% endif %}
+                    <small><span class="book-state {{ c.state }}">{{ c.state_label }}</span></small></td>
+                <td>{% for ch in c.channels|slice:":2" %}<div>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}</div>{% empty %}Нет данных{% endfor %}</td>
+            </tr>
+            {% empty %}<tr><td colspan="3" class="text-center p-5">По этим условиям контактов нет. Измените запрос или сбросьте фильтры.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        {% include "address_book/pagination.html" with pager=results %}
+    </section>
+    {% if selected %}{% with c=selected r=selected.record %}
+    <aside id="profile" class="mgr-section">
+        <div class="mgr-section-head book-line">
+            <span class="mgr-section-head-title">{{ c.kind_label }}</span><span class="book-state {{ c.state }}">{{ c.state_label }}</span>
+        </div>
+        <div class="book-body">
+            <h2>{{ c.name }}</h2>
+            <div class="book-org">
+            {% if c.insurer %}<a href="{% url 'insurers:detail' c.insurer.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% insurer_logo c.insurer size='large' %}</a>
+            {% elif c.branch %}<a href="{% url 'insurers:branch_detail' c.branch.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% branch_logo c.branch size='large' %}</a>
+            {% else %}{{ c.organization }}{% endif %}
+            </div>
+            {% if c.manager %}<a href="{% url 'insurers:manager_detail' c.manager.pk %}?book={{ request.get_full_path|urlencode:'' }}">Карточка менеджера →</a>{% endif %}
+            {% if c.state == "review" %}<div class="book-alert">Данные на проверке. Контакт не назначен получателем автоматически.</div>{% endif %}
+            {% for ch in c.channels %}
+            <div class="book-channel">
+                <div><small>{{ ch.label|default:"Рабочий" }}{% if ch.private %} · Закрытый{% endif %}{% if ch.status == 'review' %} · На проверке{% elif ch.status == 'archived' %} · Архив{% endif %}</small>
+                {% if ch.kind == "phone" %}<a href="tel:{{ ch.tel }}">{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}</a>{% else %}{{ ch.value }}{% endif %}</div>
+                <button class="btn-mgr-back" data-copy="{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}" aria-label="Скопировать"><i class="bi bi-copy"></i></button>
+            </div>
+            {% empty %}<p class="text-muted">Способы связи не указаны.</p>{% endfor %}
+            <span aria-live="polite" id="copied"></span>
+            <dl>
+                {% if r %}<dt>Работает в</dt><dd>{{ r.workplace|default:"Не указано" }}{% if r.department %} · {{ r.department }}{% endif %}</dd>
+                <dt>Обслуживает</dt><dd>{% for b in c.branches %}<a href="{{ book }}?branch={{ b.pk }}">{{ b }}</a>{% if not forloop.last %}, {% endif %}{% empty %}Филиалы не подтверждены{% endfor %}</dd>
+                {% if r.territories %}<dt>Территории</dt><dd>{{ r.territories|join:", " }}</dd>{% endif %}
+                <dt>Должность</dt><dd>{{ r.position|default:"Не указана" }}</dd>
+                <dt>Роль</dt><dd>{{ r.roles|join:", "|default:"Не указана" }}</dd>
+                <dt>По каким вопросам</dt><dd>{{ r.topics|default:"Уточняется" }}</dd>
+                {% if r.note %}<dt>Рабочая заметка</dt><dd>{{ r.note }}</dd>{% endif %}
+                <dt>Проверено</dt><dd>{{ r.verified_at|date:"d.m.Y"|default:"Нет отметки" }}</dd>
+                {% endif %}
+                {% if c.manager %}<dt>Закреплённый филиал</dt><dd>{{ c.branch }}</dd><dt>Филиалы сделок</dt><dd>{{ deal_branches|join:", "|default:"Нет данных" }}</dd>{% endif %}
+            </dl>
+            <div class="book-actions">
+            {% if c.insurer or c.branch %}<a class="btn-mgr-edit" href="{{ book }}?tab=route{% if c.insurer %}&amp;insurer={{ c.insurer.pk }}{% else %}&amp;purpose=forward{% endif %}{% if c.branch %}&amp;branch={{ c.branch.pk }}{% elif branch %}&amp;branch={{ branch.pk }}{% endif %}{% if c.manager %}&amp;manager={{ c.manager.pk }}{% endif %}">Кому писать</a>{% endif %}
+            {% if r and edit %}<a class="btn-mgr-back" href="{% url 'address_book:editor' r.pk %}{% querystring contact=r.pk %}">Исправить</a>{% endif %}
+            </div>
+            {% if not r.private %}<details><summary>Предложить правку</summary>
+                <form action="{% url 'address_book:propose' %}" method="post">{% csrf_token %}
+                    <input type="hidden" name="key" value="{{ c.key }}">
+                    <label>Что нужно исправить?<textarea name="text" required maxlength="2000"></textarea></label>
+                    <button class="btn-mgr-edit">Передать на проверку</button>
+                </form>
+            </details>{% endif %}
+            {% if sources %}<details><summary>Источники и история</summary>
+            {% for s in sources %}<div><a href="{{ book }}?tab=review&amp;source={{ s.pk }}">{{ s.created_at|date:"d.m.Y H:i" }} · {{ s.data.action|default:s.source }} {{ s.data.author }}</a></div>{% endfor %}
+            </details>{% endif %}
+        </div>
+    </aside>
+    {% endwith %}{% endif %}
+</div>

@@ -1,0 +1,2 @@
+{% load insurer_tags %}
+{% if c.insurer %}{% insurer_logo c.insurer size=size %}{% elif c.branch %}{% branch_logo c.branch size=size %}{% else %}{{ c.organization|default:"Организация уточняется" }}{% endif %}

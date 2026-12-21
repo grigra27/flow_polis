@@ -10,6 +10,13 @@
 {% block content %}
 <div class="ecosystem-hub-page ecosystem-page">
     <div class="ecosystem-hub-shell mx-auto">
+        <div class="mgr-section bg-white border p-3 mb-3 d-flex align-items-center gap-3 flex-wrap">
+            <a class="ecosystem-hub-title text-decoration-none" href="{% url 'address_book:index' %}"><i class="bi bi-person-lines-fill me-2"></i>Адресная книга</a>
+            <form method="post" action="{% url 'address_book:index' %}" class="flex-grow-1 d-flex gap-2">{% csrf_token %}
+                <input class="form-control" name="q" aria-label="Поиск контакта" placeholder="Имя, компания, вопрос, телефон или почта">
+                <button class="btn-mgr-edit" type="submit">Найти</button>
+            </form>
+        </div>
         <div class="ecosystem-hub-grid">
             <a href="{% url 'insurers:branches_list' %}" class="ecosystem-hub-tile">
                 <div class="ecosystem-hub-icon"><i class="bi bi-geo-alt"></i></div>

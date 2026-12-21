@@ -1,0 +1,590 @@
+import json
+from collections import defaultdict
+from datetime import date
+from urllib.parse import urlencode
+from uuid import uuid4
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
+from django.forms.models import model_to_dict
+from django.http import Http404, HttpResponse
+from django.views.decorators.debug import sensitive_post_parameters
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.crypto import salted_hmac
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.http import require_http_methods, require_POST
+
+from apps.insurers.models import Branch, Insurer, LeasingManager
+from .directory import KINDS, directory, normalize
+from .forms import ContactForm, Channels
+from .models import Contact, Channel, SourceRecord, Route
+from .services import PURPOSES, options, suggest, matches_payment
+
+
+def number(value):
+    if value in (None, ""):
+        return None
+    if not value.isdecimal() or len(value) > 18 or not int(value):
+        raise Http404
+    return int(value)
+
+
+def token(payload):
+    return salted_hmac(
+        "address-book-v1",
+        json.dumps(payload, sort_keys=True, default=str),
+        algorithm="sha256",
+    ).hexdigest()
+
+
+def stale():
+    return HttpResponse(
+        "Данные изменились. Обновите страницу перед сохранением.", status=409
+    )
+
+
+def permissions(user):
+    return dict(
+        reviewer=user.has_perm("address_book.review_sources"),
+        confirm=user.has_perm("address_book.confirm_routes"),
+        edit=user.has_perm("address_book.change_contact"),
+        create=user.has_perm("address_book.add_contact"),
+    )
+
+
+def page(request, **context):
+    return render(
+        request, "address_book/index.html", {**permissions(request.user), **context}
+    )
+
+
+def home(**params):
+    return redirect(reverse("address_book:index") + "?" + urlencode(params))
+
+
+def audit(user, action, data, contact=None):
+    SourceRecord.objects.create(
+        source="audit",
+        key="audit:" + uuid4().hex,
+        contact=contact,
+        data={"action": action, "actor": user.pk, "author": user.get_username()},
+        raw=json.loads(json.dumps(data, default=str)),
+        status="accepted",
+    )
+
+
+def search(request):
+    from time import time
+
+    term = request.POST.get("q", "").strip()[:200]
+    params = {}
+    for name in ("insurer", "branch", "manager", "contact"):
+        value = number(request.POST.get(name))
+        if value:
+            params[name] = value
+    kind = request.POST.get("kind")
+    if kind in KINDS:
+        params["kind"] = kind
+    if term:
+        now = int(time())
+        entries = {
+            k: v
+            for k, v in request.session.get("book_queries", {}).items()
+            if v[0] == request.user.pk and v[1] > now
+        }
+        key = uuid4().hex
+        entries[key] = [request.user.pk, now + 1200, term]
+        request.session["book_queries"] = dict(list(entries.items())[-6:])
+        params["search"] = key
+    return home(**params)
+
+
+def listing(request, ctx):
+    from time import time
+
+    term = ""
+    if "search" in request.GET:
+        item = request.session.get("book_queries", {}).get(request.GET["search"])
+        if not item or item[0] != request.user.pk or item[1] <= time():
+            raise Http404("Поиск истёк. Откройте адресную книгу заново.")
+        term = item[2]
+    ctx["search_text"] = term
+    params = request.GET
+    rows = directory(
+        reviewer=ctx["reviewer"],
+        query=term,
+        kind=params.get("kind"),
+        insurer=ctx["insurer_id"],
+        branch=ctx["branch_id"],
+        manager=ctx["manager_id"],
+    )
+    chosen = params.get("contact")
+    position = next((n for n, r in enumerate(rows) if r["key"] == chosen), None)
+    pagination = Paginator(rows, 18)
+    current = pagination.get_page(
+        position // 18 + 1 if position is not None else params.get("page")
+    )
+    selected = (
+        rows[position] if position is not None else (current[0] if current else None)
+    )
+    ctx.update(results=current, selected=selected, kinds=KINDS)
+    if selected:
+        record = selected["record"]
+        if selected["manager"]:
+            from apps.policies.models import Policy
+
+            ctx["deal_branches"] = Branch.objects.filter(
+                pk__in=Policy.objects.filter(
+                    leasing_manager=selected["manager"]
+                ).values("branch_id")
+            )
+        if record and ctx["reviewer"]:
+            ctx["sources"] = record.sources.order_by("-pk").defer("raw")
+        if (
+            record
+            and ctx["edit"]
+            and not ctx["reviewer"]
+            and record.channels.filter(private=True).exists()
+        ):
+            ctx["edit"] = False
+
+
+def route_context(ctx):
+    purpose = ctx["purpose"]
+    insurer, branch, manager, payment = (
+        ctx[k + "_id"] for k in ("insurer", "branch", "manager", "payment")
+    )
+    if purpose not in PURPOSES:
+        raise Http404
+    args = dict(
+        purpose=purpose,
+        insurer_id=insurer,
+        branch_id=branch,
+        manager_id=manager,
+        payment_id=payment,
+    )
+    ctx["answer"] = suggest(**args)
+    if not ctx["confirm"]:
+        return
+    if payment and not matches_payment(payment, insurer, branch, manager):
+        return
+    if purpose == "forward":
+        if not branch:
+            return
+        if not payment:
+            insurer = None
+    elif not insurer:
+        return
+    key = f"{purpose}:{insurer}:{branch}:{payment}"
+    history = list(Route.objects.filter(scope=key).order_by("-version"))
+    pool = options(purpose, insurer, branch, manager)
+    version = history[0].version if history else 0
+    ctx.update(
+        scope=key,
+        history=history,
+        pool=pool,
+        version=version,
+        signature=token([key, manager, pool, version]),
+        rule_insurer=insurer,
+    )
+
+
+def decide_route(request, ctx):
+    if not ctx["confirm"]:
+        raise PermissionDenied
+    if not ctx.get("scope") or request.POST.get("signature") != ctx["signature"]:
+        return stale()
+    action = request.POST.get("action")
+    targets = []
+    until = request.POST.get("until")
+    if until:
+        try:
+            until = date.fromisoformat(until)
+        except ValueError:
+            return HttpResponse(status=400)
+    if action == "active":
+        if until and until < timezone.localdate():
+            return HttpResponse("Дата уже прошла.", status=400)
+        used = set()
+        for role in ("to", "cc"):
+            keys = request.POST.getlist(role)
+            if not keys and (role == "to" or ctx["purpose"] == "forward"):
+                return HttpResponse(
+                    "Нужен получатель, а для передачи также копия куратору.", status=400
+                )
+            for key in keys:
+                channel = ctx["pool"].get(key)
+                if not channel or channel["value"].casefold() in used:
+                    return HttpResponse("Адрес недоступен или повторяется.", status=400)
+                used.add(channel["value"].casefold())
+                targets.append(dict(key=key, role=role, stamp=channel["stamp"]))
+    elif action not in ("revoked", "blocked"):
+        return HttpResponse(status=400)
+    try:
+        with transaction.atomic():
+            Route.objects.create(
+                scope=ctx["scope"],
+                version=ctx["version"] + 1,
+                purpose=ctx["purpose"],
+                insurer_id=ctx["rule_insurer"],
+                branch_id=ctx["branch_id"],
+                payment_id=ctx["payment_id"],
+                until=until or None,
+                author_id=request.user.pk,
+                targets=targets,
+                status=action,
+            )
+    except IntegrityError:
+        return stale()
+    messages.success(request, "Решение сохранено. Письма не отправлялись.")
+    return redirect(request.get_full_path())
+
+
+def review(request, ctx):
+    from apps.billing.observer import addresses
+    from apps.billing.services import add_months
+
+    if not (ctx["reviewer"] or ctx["confirm"] or addresses.allowed(request)):
+        raise PermissionDenied
+    if addresses.allowed(request):
+        code = request.GET.get("month") or add_months(
+            timezone.localdate().replace(day=1), 1
+        ).strftime("%Y-%m")
+        try:
+            month = date.fromisoformat(code + "-01")
+            if not 2 <= month.year <= 9998:
+                raise ValueError
+        except ValueError:
+            raise Http404
+        groups = addresses.groups(month, request.user)
+        ctx.update(
+            month=month.strftime("%Y-%m"),
+            groups=groups,
+            pending=sum(len(g["items"]) for g in groups if not g.get("decision")),
+            unique=len({a.casefold() for g in groups for a in g["options"]}),
+        )
+    if not ctx["reviewer"]:
+        return
+    if request.GET.get("source"):
+        source = get_object_or_404(
+            SourceRecord.objects.select_related("contact"),
+            pk=number(request.GET["source"]),
+        )
+        ctx.update(
+            source=source,
+            original=json.dumps(
+                dict(raw=source.raw, data=source.data, flags=source.flags),
+                indent=2,
+                ensure_ascii=False,
+            ),
+        )
+        if source.source == "history":
+            ctx["related"] = Contact.objects.filter(
+                channels__kind="email",
+                channels__value__iexact=source.data.get("email", ""),
+            ).distinct()
+            if request.user.has_perm("billing.view_billingtask"):
+                from apps.billing.models import BillingTask
+
+                ctx["tasks"] = BillingTask.objects.filter(
+                    pk__in=source.data.get("task_ids", [])
+                )
+        return
+    candidates = (
+        SourceRecord.objects.filter(status__in=["review", "clarify"])
+        .exclude(source="audit")
+        .select_related("contact")
+        .defer("raw")
+    )
+    lookup = defaultdict(list)
+    for address, cid in Channel.objects.filter(kind="email").values_list(
+        "value", "contact_id"
+    ):
+        lookup[address.strip().casefold()].append(cid)
+    queue = []
+    selected = request.GET.get("queue", "")
+    for s in candidates.order_by("pk"):
+        email = s.data.get("email", "") or ""
+        s.linked = lookup[email.strip().casefold()]
+        if selected and s.source != selected:
+            continue
+        s.title = (
+            email
+            or (s.contact.name if s.contact else s.data.get("name", ""))
+            or "Уточнить контакт"
+        )
+        s.company = ctx["companies"].get(s.data.get("insurer_id")) or (
+            ctx["companies"].get(s.contact.insurer_id) if s.contact_id else None
+        )
+        s.office = ctx["offices"].get(s.data.get("branch_id"))
+        hints = normalize(" ".join(map(str, s.flags)))
+        s.rank = (
+            0
+            if any(t in hints for t in ("счет", "счёт", "взнос", "invoice", "billing"))
+            else 1
+            if email
+            else 2
+            if s.flags
+            else 3
+        )
+        queue.append(s)
+    queue.sort(key=lambda s: s.rank)
+    ctx["queue"] = Paginator(queue, 30).get_page(request.GET.get("page"))
+    ctx["history_count"] = len(
+        {
+            s.data.get("email", "").casefold()
+            for s in queue
+            if s.source == "history" and s.data.get("email")
+        }
+    )
+
+
+@never_cache
+@login_required
+@sensitive_post_parameters()
+@require_http_methods(["GET", "POST"])
+def index(request):
+    params = request.GET
+    if "q" in params:
+        return HttpResponse("Повторите поиск из формы адресной книги.", status=400)
+    if (
+        request.method == "POST"
+        and params.get("tab", "contacts") == "contacts"
+        and "q" in request.POST
+    ):
+        return search(request)
+    ctx = permissions(request.user)
+    ctx.update(
+        tab=params.get("tab", "contacts"),
+        purpose=params.get("purpose", "request"),
+        purposes=PURPOSES,
+        companies=Insurer.objects.in_bulk(),
+        offices=Branch.objects.in_bulk(),
+        managers=LeasingManager.objects.select_related("branch").order_by("name"),
+    )
+    for key, mapping in (
+        ("insurer", ctx["companies"]),
+        ("branch", ctx["offices"]),
+        ("manager", {m.pk: m for m in ctx["managers"]}),
+    ):
+        pk = number(params.get(key))
+        if pk and pk not in mapping:
+            raise Http404
+        ctx[key] = mapping.get(pk)
+        ctx[key + "_id"] = pk
+    ctx["payment_id"] = number(params.get("payment"))
+    from apps.billing.observer.addresses import allowed
+
+    ctx["can_review"] = ctx["reviewer"] or ctx["confirm"] or allowed(request)
+    if ctx["tab"] == "route":
+        route_context(ctx)
+        if request.method == "POST":
+            return decide_route(request, ctx)
+    elif request.method != "GET":
+        return HttpResponse(status=405)
+    elif ctx["tab"] == "review":
+        review(request, ctx)
+    elif ctx["tab"] == "contacts":
+        listing(request, ctx)
+    else:
+        raise Http404
+    return page(request, **ctx)
+
+
+@never_cache
+@login_required
+@require_POST
+def propose(request):
+    text = request.POST.get("text", "").strip()
+    key = request.POST.get("key", "")
+    selected = next((r for r in directory() if r["key"] == key), None)
+    if not selected or not text or len(text) > 2000:
+        return HttpResponse(status=400)
+    SourceRecord.objects.get_or_create(
+        key="staff:" + token([key, text, request.user.pk]),
+        defaults=dict(
+            source="staff",
+            contact=selected["record"],
+            raw={"text": text},
+            data={"key": key, "name": selected["name"], "author": request.user.pk},
+        ),
+    )
+    messages.success(request, "Предложение передано на проверку.")
+    return home(contact=key)
+
+
+@never_cache
+@login_required
+@require_POST
+@transaction.atomic
+def resolve(request, pk):
+    if not request.user.has_perm("address_book.review_sources"):
+        raise PermissionDenied
+    source = get_object_or_404(SourceRecord.objects.select_for_update(), pk=pk)
+    status = request.POST.get("status")
+    if source.status not in ("review", "clarify") or status not in (
+        "accepted",
+        "once",
+        "archived",
+        "clarify",
+    ):
+        return stale()
+    source.status = status
+    source.save(update_fields=["status"])
+    audit(request.user, "Разбор источника", dict(pk=pk, status=status), source.contact)
+    return home(tab="review", source=pk)
+
+
+def snapshot(c):
+    if not c.pk:
+        return {}
+    return dict(
+        contact=model_to_dict(c, exclude=["branches"]),
+        branches=sorted(c.branches.values_list("pk", flat=True)),
+        channels=list(
+            c.channels.order_by("pk").values(
+                "pk",
+                "label",
+                "kind",
+                "value",
+                "extension",
+                "version",
+                "status",
+                "private",
+            )
+        ),
+    )
+
+
+@sensitive_post_parameters()
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def editor(request, pk=None):
+    rights = permissions(request.user)
+    if not rights["edit" if pk else "create"]:
+        raise PermissionDenied
+    contact = (
+        get_object_or_404(Contact.objects.select_for_update(), pk=pk)
+        if pk
+        else Contact()
+    )
+    if (
+        pk
+        and not rights["reviewer"]
+        and (contact.private or contact.channels.filter(private=True).exists())
+    ):
+        raise PermissionDenied
+    before = snapshot(contact)
+    signature = token([request.user.pk, before])
+    data = request.POST if request.method == "POST" else None
+    initial = {}
+    src = None
+    if not pk and request.GET.get("source") and rights["reviewer"]:
+        src = get_object_or_404(
+            SourceRecord, pk=number(request.GET["source"]), source="history"
+        )
+        initial = {
+            "insurer": src.data.get("insurer_id"),
+            "kind": "mailbox",
+            "branch": src.data.get("branch_id")
+            if src.data.get("purpose") == "forward"
+            else None,
+        }
+    form = ContactForm(data, instance=contact, initial=initial)
+    channels = Channels(
+        data,
+        instance=contact,
+        initial=[{"kind": "email", "value": src.data["email"]}]
+        if src and data is None
+        else None,
+    )
+    matches = []
+    if data is not None:
+        if data.get("signature") != signature:
+            return stale()
+        if form.is_valid() and channels.is_valid():
+            existing = [f.instance.pk for f in channels.initial_forms]
+            if (
+                sorted(x for x in existing if x)
+                != sorted(i["pk"] for i in before.get("channels", []))
+                or None in existing
+            ):
+                return stale()
+            if not rights["reviewer"] and (
+                contact.private or any(f.instance.private for f in channels.forms)
+            ):
+                raise PermissionDenied
+            active = [
+                f.instance
+                for f in channels.forms
+                if f.cleaned_data and f.instance.status != "archived"
+            ]
+            if not active and contact.status != "archived":
+                form.add_error(None, "Нужен хотя бы один действующий способ связи.")
+            values = [ch.value for ch in active]
+            if values and not data.get("separate"):
+                matches = list(
+                    Contact.objects.filter(
+                        private=False,
+                        channels__private=False,
+                        channels__value__in=values,
+                    )
+                    .exclude(pk=pk)
+                    .distinct()[:8]
+                )
+            if not matches and not form.errors:
+                now = timezone.now()
+                if form.has_changed() or not pk:
+                    contact.version += int(bool(pk))
+                    contact.verified_at = now if contact.status == "active" else None
+                    form.save()
+                for ch in channels.save(commit=False):
+                    ch.contact = contact
+                    ch.version += int(bool(ch.pk))
+                    ch.verified_at = now if ch.status == "active" else None
+                    ch.save()
+                if src and not src.contact_id:
+                    SourceRecord.objects.filter(pk=src.pk, contact=None).update(
+                        contact=contact
+                    )
+                audit(
+                    request.user,
+                    "Изменение" if pk else "Создание",
+                    dict(before=before, after=snapshot(contact)),
+                    contact,
+                )
+                messages.success(
+                    request,
+                    "Карточка сохранена. Назначение получателей проверяется отдельно.",
+                )
+                return home(
+                    contact=contact.pk,
+                    **{
+                        k: request.GET[k]
+                        for k in (
+                            "page",
+                            "search",
+                            "branch",
+                            "insurer",
+                            "manager",
+                            "kind",
+                        )
+                        if k in request.GET
+                    },
+                )
+    return page(
+        request,
+        tab="editor",
+        form=form,
+        channels=channels,
+        signature=signature,
+        matches=matches,
+    )

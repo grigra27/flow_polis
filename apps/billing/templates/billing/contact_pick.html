@@ -1,0 +1,19 @@
+{% if task %}
+<div class="border rounded p-2 my-2 small text-break">
+    <a class="fw-semibold" href="{% url 'address_book:index' %}?tab=route&amp;purpose={{ purpose }}&amp;insurer={{ policy.insurer_id|default:'' }}&amp;branch={{ policy.branch_id|default:'' }}&amp;manager={{ policy.leasing_manager_id|default:'' }}&amp;payment={{ task.payment_schedule_id }}">
+        <i class="bi bi-person-lines-fill"></i> {% if purpose == 'request' %}Запрос счёта{% else %}Передача в лизинг{% endif %} · Подобрать из книги
+    </a>
+    <div>{{ pick.reason }}</div>
+    {% if pick.ready %}
+    <div><strong>Кому</strong> {{ pick.to|join:", " }}</div>
+    {% if pick.cc %}<div><strong>Копия</strong> {{ pick.cc|join:", " }}</div>{% endif %}
+    {% if pick.warning %}<div class="text-danger">{{ pick.warning }}</div>{% endif %}
+    {% if field and pick.ticket %}
+    <button type="button" class="btn btn-sm btn-outline-primary mt-1" data-book-input="{{ field }}" data-book-address="{{ pick.to|join:', ' }}" data-book-ticket="{{ pick.ticket }}">Подставить в пустое поле</button>
+    <input type="hidden" name="address_pick" value="">
+    <span data-book-message role="status"></span>
+    {% endif %}
+    {% if purpose == 'forward' %}<div>Перед передачей проверьте оригинал счёта и отсутствие дубля.</div>{% endif %}
+    {% endif %}
+</div>
+{% endif %}

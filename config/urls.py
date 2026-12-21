@@ -25,6 +25,7 @@ urlpatterns = [
     path("", include("apps.core.urls")),
     path("clients/", include("apps.clients.urls")),
     path("insurers/", include("apps.insurers.urls")),
+    path("address-book/", include("apps.address_book.urls")),
     path("policies/", include("apps.policies.urls")),
     path("flow/from-zs/", flow_views.landing, name="flow_policy_landing"),
     path(

@@ -1,4 +1,6 @@
-{% if not item.proposal %}
+{% if item.next_action %}
+    {{ item.next_action }}<small class="d-block text-muted">{% if item.state == "pending" %}Срок запроса{% else %}Ориентир передачи{% endif %} · {{ item.action_due|date:"d.m.Y" }}</small>
+{% elif not item.proposal %}
     Нет активного предложения
 {% elif "Риск дубля" in item.issues.0 %}
     Сверить адресатов и время попыток. До проверки ничего не отправлять.
@@ -13,3 +15,4 @@
 {% else %}
     {{ item.proposal }}
 {% endif %}
+{% if item.transfer_note %}<small class="d-block text-muted">{{ item.transfer_note }}</small>{% endif %}

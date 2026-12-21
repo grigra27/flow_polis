@@ -1,0 +1,277 @@
+"""Monthly address review. A decision is never an instruction to send."""
+import os
+from collections import defaultdict
+from datetime import date
+
+from django.core import signing
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import IntegrityError, transaction
+from django.http import HttpResponse, HttpResponseForbidden
+from django.shortcuts import redirect
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_POST
+
+from apps.accounts.context_processors import can_view_digital_employees
+from apps.communications.services import _normalize_recipient_list
+from ..mail_builders import build_insurer_request_email_payload
+from ..models import BillyAddressDecision as Decision, BillingPeriod, BillingTask
+from .one_contract import fingerprint
+from .service import observe_month
+
+SALT = "billing.billy.address.v1"
+
+
+def allowed(request):
+    user = request.user
+    return (
+        os.environ.get("BILLY_ADDRESS_REVIEW", "1") == "1"
+        and request.is_secure()
+        and can_view_digital_employees(user)
+        and user.is_active
+        and user.is_superuser
+    )
+
+
+def valid(address):
+    try:
+        validate_email(address)
+    except ValidationError:
+        return False
+    return True
+
+
+def groups(month, user, payment_id=None):
+    # Rebuild the entire period, including on POST. Search and pagination must
+    # never silently change the set being approved.
+    period, rows = observe_month(month, snapshot_ids=all_ids(month), show_cc=True)
+    if not period or period.status != BillingPeriod.STATUS_ACTIVE:
+        return []
+    history = defaultdict(list)
+    for record in Decision.objects.filter(period_code=period.code).order_by("-version"):
+        history[record.scope].append(record)
+    result = {}
+    for row in rows:
+        task, p = row.task, row.payment
+        if (
+            not task
+            or task.period_id != period.pk
+            or not task.is_actual
+            or not row.source_available
+        ):
+            continue
+        policy = p.policy
+        choices = _normalize_recipient_list(policy.insurer.emails)
+        used = ""
+        sent = None
+        project = None
+        if (
+            row.state == "pending"
+            and not row.letters
+            and task.status == BillingTask.STATUS_TO_REQUEST
+        ):
+            purpose = "new"
+            project = build_insurer_request_email_payload(task, [])
+        elif (
+            row.state == "requested"
+            and len(row.letters) == row.requests == 1
+            and task.status == BillingTask.STATUS_REQUESTED
+        ):
+            sent = row.letters[0].email
+            recipients = [
+                r.address.strip()
+                for r in sent.recipients.all()
+                if r.recipient_type == "to"
+            ]
+            if len(recipients) != 1 or not valid(recipients[0]):
+                continue
+            used = recipients[0]
+            if used.casefold() in {a.casefold() for a in choices}:
+                continue
+            purpose = "used"
+        else:
+            continue
+        scope = fingerprint(
+            [
+                period.pk,
+                period.code,
+                policy.insurer_id,
+                policy.branch_id,
+                purpose,
+                choices,
+                used.casefold(),
+            ]
+        )
+        group = result.setdefault(
+            scope,
+            dict(
+                scope=scope,
+                insurer=policy.insurer.insurer_name,
+                branch=policy.branch.branch_name,
+                purpose=purpose,
+                choices=choices,
+                options=[used] if used else [a for a in choices if valid(a)],
+                items=[],
+                history=history[scope],
+                versions=[],
+            ),
+        )
+        issues = [
+            i
+            for i in row.issues
+            if i != "У страховщика несколько адресов. Адресат не подтверждён."
+        ]
+        if not used and task.comment.strip():
+            issues.append("В задаче есть комментарий. Уточните, был ли внешний запрос.")
+        group["items"].append(
+            dict(
+                pk=p.pk,
+                number=policy.policy_number,
+                due=p.due_date,
+                used=used,
+                sent_at=sent.sent_at if sent else None,
+                issues=issues,
+                project=project,
+            )
+        )
+        group["versions"].append(
+            [
+                p.pk,
+                str(p.updated_at),
+                policy.pk,
+                str(policy.updated_at),
+                task.pk,
+                str(task.updated_at),
+                str(task.requested_at),
+                str(task.sent_to_leasing_at),
+                issues,
+                [e.pk for e in row.events],
+                [sent.pk, str(sent.updated_at), used] if sent else None,
+                [project["subject"], project["body_text"]] if project else None,
+            ]
+        )
+    output = []
+    for g in result.values():
+        if payment_id and not any(i["pk"] == payment_id for i in g["items"]):
+            continue
+        g["revision"] = fingerprint([g["scope"], g.pop("versions")])
+        latest = g["history"][0] if g["history"] else None
+        g["version"] = latest.version if latest else 0
+        g["token"] = signing.dumps(
+            [user.pk, period.code, g["scope"], g["revision"], g["version"]], salt=SALT
+        )
+        if latest and latest.address and latest.revision == g["revision"]:
+            g["decision"] = latest
+        for item in g["items"]:
+            item["excluded"] = bool(g.get("decision") and item["pk"] in latest.excluded)
+            if g.get("decision") and not item["excluded"]:
+                item["address"] = latest.address
+            elif (
+                not item["excluded"]
+                and len(g["choices"]) == len(g["options"]) == 1
+                and not item["used"]
+            ):
+                item["suggestion"] = g["options"][0]
+        output.append(g)
+    return output
+
+
+def all_ids(month):
+    from apps.policies.models import PaymentSchedule
+
+    return PaymentSchedule.objects.filter(
+        due_date__year=month.year, due_date__month=month.month
+    ).values("pk")
+
+
+def attach(request, context):
+    if allowed(request) and context["period"] and not context["archived"]:
+        row = context.get("row")
+        context["address_groups"] = groups(
+            context["month"], request.user, row.payment.pk if row else None
+        )
+
+
+@never_cache
+@require_POST
+@csrf_protect
+def decide(request):
+    if not allowed(request):
+        return HttpResponseForbidden()
+    try:
+        actor, code, scope, revision, version = signing.loads(
+            request.POST.get("token", ""), salt=SALT, max_age=1800
+        )
+    except signing.BadSignature:
+        return HttpResponse("Откройте группу заново.", status=400)
+    if actor != request.user.pk:
+        return HttpResponseForbidden()
+    month = date.fromisoformat(code + "-01")
+    try:
+        with transaction.atomic():
+            BillingPeriod.objects.select_for_update().get(
+                year=month.year, month=month.month
+            )
+            group = next(
+                (g for g in groups(month, request.user) if g["scope"] == scope), None
+            )
+            if (
+                not group
+                or group["revision"] != revision
+                or group["version"] != version
+            ):
+                return stale()
+            members = [i["pk"] for i in group["items"]]
+            blocked = {i["pk"] for i in group["items"] if i["issues"]}
+            action = request.POST.get("action")
+            if action == "revoke" and group.get("decision"):
+                address, excluded, source = "", [], "Отзыв"
+            elif action == "confirm":
+                selected = request.POST.getlist("members")
+                selected_ids = {pk for pk in members if str(pk) in selected}
+                addresses = request.POST.getlist("address")
+                if (
+                    not selected_ids
+                    or len(selected_ids) != len(selected)
+                    or selected_ids & blocked
+                    or len(addresses) != 1
+                    or addresses[0] not in group["options"]
+                ):
+                    return HttpResponse(
+                        "Выберите адрес и точный состав дел.", status=400
+                    )
+                address = addresses[0]
+                excluded = sorted(set(members) - selected_ids)
+                source = (
+                    "Фактический To в Flow"
+                    if group["purpose"] == "used"
+                    else "Справочник страховщика"
+                )
+            else:
+                return HttpResponse(status=400)
+            Decision.objects.create(
+                period_code=code,
+                scope=scope,
+                revision=revision,
+                version=version + 1,
+                purpose=group["purpose"],
+                members=members,
+                excluded=excluded,
+                address=address,
+                source=source,
+                author_id=actor,
+                author_name=request.user.get_username(),
+            )
+    except (BillingPeriod.DoesNotExist, IntegrityError):
+        return stale()
+    return redirect(
+        reverse("digital_employees:index") + "?period=" + code + "#addresses"
+    )
+
+
+def stale():
+    return HttpResponse(
+        "Состав группы или решение изменились. Обновите список.", status=409
+    )

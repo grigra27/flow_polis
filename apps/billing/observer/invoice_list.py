@@ -72,7 +72,10 @@ def annotate_page(request, month, period, page):
             unchecked.append(target)
         else:
             verified_owner = True
+            from .handover import advise
+
             target.invoice_label, target.invoice_tone = label(result)
+            advise(target, result, month)
 
     # An unrelated superuser must not infer ledger membership from missing badges.
     if not verified_owner:

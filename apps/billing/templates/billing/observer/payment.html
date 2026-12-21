@@ -46,6 +46,7 @@
                 </dl>
                 {% endif %}
                 <div role="status">{{ one_reply.message }}</div>
+                {% if one_reply.grok %}{% include "billing/observer/grok_advice.html" with advice=one_reply.grok only %}{% endif %}
                 {% if one_reply.when %}<div class="ob-muted mt-2">{{ one_reply.when }} МСК</div>{% endif %}
                 {% endif %}
             </div>
@@ -89,6 +90,7 @@
                 </div>
             </div>
         </section>
+        {% include "billing/observer/addresses.html" %}
         {% include "billing/observer/history.html" %}
     </div>
     <div class="ob-summary">
@@ -115,7 +117,9 @@
                 {% if row.letters %}<a class="mgr-section-head-link w-auto me-auto" href="#ob-letters"><i class="bi bi-arrow-down"></i> К истории отправок ({{ row.letters|length }})</a>{% endif %}
                 <div class="ob-advice">
                     <div class="mgr-page-kicker">Следующий шаг</div>
-                    {% if one_reply.message %}
+                    {% if row.next_action %}
+                    {% include "billing/observer/step.html" with item=row only %}
+                    {% elif one_reply.message %}
                     <strong>Сверить результат проверки. Повторная отправка не требуется.</strong>
                     {% else %}
                     <strong>{% include "billing/observer/step.html" with item=row only %}</strong>
@@ -125,5 +129,6 @@
         </section>
     </div>
 </div>
+{% include "billing/observer/handover.html" %}
 {% endwith %}
 {% endblock %}

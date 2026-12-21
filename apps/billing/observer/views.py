@@ -209,6 +209,9 @@ def observer(request, payment_id=None):
         from .one_reply import panel
 
         context["one_reply"] = panel(request, rows[0], period)
+        from .handover import project
+
+        context["handover"] = project(request, rows[0], context["one_reply"], month)
         template = "billing/observer/payment.html"
     else:
         period, rows = observe_month(month)
@@ -216,16 +219,28 @@ def observer(request, payment_id=None):
         from .invoice_list import annotate_page
 
         annotate_page(request, month, period, context["page"])
+        from .handover import advise
+
+        for item in context["page"]:
+            if not hasattr(item, "next_action"):
+                advise(item, None, month)
         template = "billing/observer/index.html"
     context.update(
         period=period,
         archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
     )
+    from .addresses import attach
+
+    attach(request, context)
+    from .handover import routes
+
+    routes(context)
     response = render(request, template, context)
     # no-referrer may turn Origin into null on a browser POST.
     response.headers["Referrer-Policy"] = (
         "strict-origin"
-        if (context.get("one_reply") or {}).get("ticket")
+        if context.get("address_groups")
+        or (context.get("one_reply") or {}).get("ticket")
         else "no-referrer"
     )
     return response

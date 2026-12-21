@@ -16,6 +16,7 @@
     </details>
     {% endif %}
 </div>
+{% include "billing/observer/addresses.html" %}
 <nav class="ob-stats" aria-label="Сверка по выбранным фильтрам">
     {% for key,label,count in counters %}
     <a class="ob-panel ob-stat ob-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>

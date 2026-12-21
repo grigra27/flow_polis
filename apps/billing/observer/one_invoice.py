@@ -472,6 +472,11 @@ def verified_result(request, row, period, cfg, *, page_snapshot=False):
         else:
             revision = one_case.snapshot(cfg)[0]
         need(revision == rule["revision"])
+        if not page_snapshot and receipt.get("actor") == "billy-delegated":
+            from .grok_advice import display
+
+            if advice := display(book, receipt):
+                result["grok"] = advice
         return result
     except Exception:
         return {

@@ -1,0 +1,74 @@
+{% if address_groups %}
+<section id="addresses" class="mgr-section" style="scroll-margin-top:110px">
+    <div class="mgr-section-head">
+        <strong class="mgr-section-head-title"><i class="bi bi-person-check"></i> Адресаты запросов · {{ address_groups|length }}</strong>
+        <span class="ob-muted">Только Билли · Без отправки</span>
+    </div>
+    <div class="mgr-section-body">
+        <p class="ob-muted mb-2">Состав группы за {{ month|date:"F Y" }} не зависит от фильтров. Решение действует только для отмеченных дел этой версии. Справочник не меняется.</p>
+        {% for g in address_groups %}
+        <details class="border-top py-2" {% if row %}open{% endif %}>
+            <summary>
+                <strong>{{ g.insurer }} · {{ g.branch }}</strong> · {{ g.items|length }}
+                <span class="ob-tag {% if g.decision %}ob-requested{% else %}ob-gap{% endif %}">
+                    {% if g.purpose == "used" %}Уже использован{% else %}Новый запрос{% endif %}{% if g.decision %} · Решение № {{ g.version }}{% endif %}
+                </span>
+            </summary>
+            {% if g.purpose == "used" %}
+            <p class="my-2">Адрес из отправленного запроса отсутствует в справочнике. Подтверждение относится только к прошлой переписке. Повторно не отправлять.</p>
+            {% else %}
+            <p class="my-2">Связанных исходящих в Flow нет. Отправлял ли сотрудник запрос из Outlook или другим способом? До ответа запрос заблокирован.</p>
+            {% endif %}
+            <div class="ob-muted mb-2">Справочник · {{ g.choices|join:", "|default:"нет адресов" }}</div>
+            {% if g.decision %}
+            <div class="ob-advice mb-2">{{ g.decision.source }} · {{ g.decision.address }} · {{ g.decision.author_name }} · {{ g.decision.created_at|date:"d.m.Y H:i" }}</div>
+            <form method="post" action="{% url 'digital_employees:addresses' %}">
+                {% csrf_token %}<input type="hidden" name="token" value="{{ g.token }}">
+                <button class="btn btn-outline-danger btn-sm" name="action" value="revoke">Отозвать решение № {{ g.version }}</button>
+            </form>
+            {% elif g.history %}<p class="ob-muted">Действующего решения нет. Проверьте состав группы.</p>{% endif %}
+            <form method="post" action="{% url 'digital_employees:addresses' %}">
+                {% csrf_token %}<input type="hidden" name="token" value="{{ g.token }}">
+                <fieldset class="my-2">
+                    <legend class="fs-6 fw-semibold">{% if g.purpose == "used" %}Фактический получатель{% else %}Получатель проекта{% endif %}</legend>
+                    {% for address in g.options %}
+                    <label class="d-block"><input type="radio" name="address" value="{{ address }}" required {% if g.decision.address == address %}checked{% endif %}> {{ address }}</label>
+                    {% empty %}Какой адрес подтвердил страховщик? Подходящего адреса в справочнике нет.{% endfor %}
+                </fieldset>
+                <strong>Включите нужные дела. Снимите отметку, чтобы исключить дело.</strong>
+                {% for item in g.items %}
+                <div class="border-top my-2 pt-2">
+                    <label><input type="checkbox" name="members" value="{{ item.pk }}" {% if item.issues %}disabled{% elif item.address %}checked{% endif %}> Взнос № {{ item.pk }} · {{ item.due|date:"d.m.Y" }}</label>
+                    <a href="{% url 'digital_employees:payment' item.pk %}{% querystring period=code %}">{{ item.number }} ›</a>
+                    {% if item.excluded %}<span class="ob-tag">Исключено</span>{% endif %}
+                    {% if item.issues %}<div class="ob-notice">{{ item.issues|join:" " }}</div>{% endif %}
+                    {% if item.used %}
+                    <div class="ob-muted">SMTP принял запрос {{ item.sent_at|date:"d.m.Y H:i" }} · Кому {{ item.used }}</div>
+                    {% else %}
+                    <details {% if item.pk == row.payment.pk %}open{% endif %}>
+                        <summary>Проект запроса · {% if item.address %}{{ item.address }} · Подтверждено{% elif item.suggestion %}{{ item.suggestion }} · Единственный адрес справочника{% else %}Адрес не выбран{% endif %}</summary>
+                        <div class="bg-light rounded p-3 my-2">
+                            <strong>{{ item.project.subject }}</strong>
+                            <div class="mt-2" style="white-space:pre-wrap">{{ item.project.body_text }}</div>
+                        </div>
+                    </details>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% if g.options %}
+                <button class="btn btn-sm btn-primary" name="action" value="confirm">{% if g.purpose == "used" %}Подтвердить прошлый адрес{% else %}Выбрать для проектов{% endif %} · Только отмеченные дела</button>
+                {% endif %}
+            </form>
+            {% if g.history %}
+            <details class="mt-2">
+                <summary>История решений · {{ g.history|length }}</summary>
+                {% for d in g.history %}
+                <p class="ob-muted my-2">№ {{ d.version }} · {{ d.created_at|date:"d.m.Y H:i" }} · {{ d.author_name }} · {{ d.source }} {{ d.address }} · Взносы {{ d.members|join:", " }}{% if d.excluded %} · Исключены {{ d.excluded|join:", " }}{% endif %}</p>
+                {% endfor %}
+            </details>
+            {% endif %}
+        </details>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

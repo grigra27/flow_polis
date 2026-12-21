@@ -1,0 +1,20 @@
+{% if handover %}
+<section class="mgr-section" aria-labelledby="handover-title">
+  <div class="mgr-section-head">
+    <h2 class="mgr-section-head-title" id="handover-title">Проект передачи в лизинг</h2>
+    <span class="ob-tag ob-queued">Отправка закрыта</span>
+  </div>
+  <div class="mgr-section-body">
+    <p>Запрос № {{ handover.request_no }} · Прямой ответ с одним PDF · Сверка {{ handover.when }} МСК</p>
+    <p class="ob-notice">По счёту {{ handover.bill }}. Сумму и номер полиса нужно сверить по оригиналу. В Flow остался результат разбора, оригинала нет. Вложение заблокировано до отдельного допуска.</p>
+    <dl class="row mb-1">
+      <dt class="col-md-3">Кому</dt><dd class="col-md-9 text-break">{{ handover.to|default:"Уточнить адрес менеджера сделки" }}{% if handover.to %} · менеджер из полиса{% endif %}</dd>
+      <dt class="col-md-3">Копия</dt><dd class="col-md-9 text-break">Куратор страхования по PR-003. {% if handover.cc %}Резервный адрес {{ handover.cc }} требует подтверждения роли.{% else %}Адрес нужно уточнить.{% endif %}</dd>
+    </dl>
+    <details><summary>Текст проекта · {{ handover.subject }}</summary>
+      <div class="py-3 text-break">{{ handover.body|linebreaksbr }}</div>
+    </details>
+    <small>Перед передачей сверьте адреса и проверьте, не отправил ли сотрудник счёт из Flow или вне системы. Проект не добавляет письмо в очередь.</small>
+  </div>
+</section>
+{% endif %}

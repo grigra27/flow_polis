@@ -505,3 +505,27 @@ def format_money(value):
 
 def invoice_deadline_for_payment(payment):
     return payment.due_date - timedelta(weeks=2)
+
+
+class BillyAddressDecision(models.Model):
+    """Append-only address choices. No delivery or workflow authority."""
+
+    period_code = models.CharField(max_length=7, db_index=True)
+    scope = models.CharField(max_length=64)
+    revision = models.CharField(max_length=64)
+    version = models.PositiveIntegerField()
+    purpose = models.CharField(max_length=12)
+    members = models.JSONField()
+    excluded = models.JSONField()
+    address = models.EmailField(blank=True)
+    source = models.CharField(max_length=40)
+    author_id = models.PositiveBigIntegerField()
+    author_name = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["scope", "version"], name="billy_address_version"
+            )
+        ]

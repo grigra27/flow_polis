@@ -59,13 +59,13 @@
             </dl>
             <div class="book-actions">
             {% if assignable %}
-            <a class="btn-mgr-edit" href="{{ book }}?tab=route&amp;contact={{ r.pk }}{% if r.insurer_id %}&amp;insurer={{ r.insurer_id }}{% else %}&amp;purpose=forward&amp;branch={{ r.branch_id }}{% endif %}">Назначить получателем</a>
+            <a class="btn-mgr-edit" href="{{ book }}?tab=route&amp;contact={{ r.pk }}{% if r.insurer_id %}&amp;insurer={{ r.insurer_id }}{% else %}&amp;purpose=forward&amp;branch={{ r.branch_id }}{% endif %}">Открыть правила</a>
             {% elif c.insurer or c.branch %}
-            <a class="btn-mgr-back" href="{{ book }}?tab=route{% if c.insurer %}&amp;insurer={{ c.insurer.pk }}{% else %}&amp;purpose=forward{% endif %}{% if c.branch %}&amp;branch={{ c.branch.pk }}{% elif branch %}&amp;branch={{ branch.pk }}{% endif %}{% if c.manager %}&amp;manager={{ c.manager.pk }}{% endif %}">Подобрать получателей</a>
+            <a class="btn-mgr-back" href="{{ book }}?tab=route{% if c.insurer %}&amp;insurer={{ c.insurer.pk }}{% else %}&amp;purpose=forward{% endif %}{% if c.branch %}&amp;branch={{ c.branch.pk }}{% elif branch %}&amp;branch={{ branch.pk }}{% endif %}{% if c.manager %}&amp;manager={{ c.manager.pk }}{% endif %}">Правила переписки</a>
             {% endif %}
             {% if r and edit %}<a class="btn-mgr-back" href="{% url 'address_book:editor' r.pk %}{% querystring contact=r.pk %}">Исправить</a>{% endif %}
             </div>
-            {% if assignable %}<small>Выберите назначение и укажите, кому направлять письма. Отправки при выборе нет.</small>{% endif %}
+            {% if assignable %}<small>В правилах укажите, для каких писем нужен этот адрес. Письмо не отправится.</small>{% endif %}
             {% if sources %}<details><summary>Источники и история</summary>
             {% for s in sources %}<div><a href="{{ book }}?tab=review&amp;source={{ s.pk }}">{{ s.created_at|date:"d.m.Y H:i" }} · {% firstof s.data.action "" %}{% if not s.data.action %}{% include "address_book/review_origin.html" with origin=s.source %}{% endif %} {{ s.data.author }}</a></div>{% endfor %}
             </details>{% endif %}

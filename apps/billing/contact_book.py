@@ -122,7 +122,7 @@ def snapshot(request, task, payload):
                 raise ValueError()
         except (signing.BadSignature, TypeError, ValueError, KeyError):
             raise ValidationError(
-                "Подбор изменился. Заново проверьте адреса и историю взноса."
+                "Данные изменились. Ещё раз проверьте адреса и историю взноса."
             ) from None
         data.update(mode="book", rule_id=current["rule_id"], version=current["version"])
     payload["metadata"]["address_book"] = data

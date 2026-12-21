@@ -45,7 +45,7 @@
             </div>
         </form>
         {% endif %}
-        {% if confirm %}<a href="?tab=route&amp;purpose={{ source.data.purpose|default:'request' }}&amp;insurer={% firstof source.data.insurer_id source.contact.insurer_id "" %}&amp;branch={{ source.data.branch_id|default:'' }}">Подтвердить для конкретного назначения →</a>{% endif %}
+        {% if confirm %}<a href="?tab=route&amp;purpose={{ source.data.purpose|default:'request' }}&amp;insurer={% firstof source.data.insurer_id source.contact.insurer_id "" %}&amp;branch={{ source.data.branch_id|default:'' }}">Открыть правила →</a>{% endif %}
         <details><summary>Исходная запись и признаки проверки</summary><pre>{{ original }}</pre></details>
     </div>
 </section>

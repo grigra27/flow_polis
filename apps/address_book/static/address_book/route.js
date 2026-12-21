@@ -11,6 +11,7 @@
         changed.hidden = !dirty;
         panels.forEach(panel => { if (panel) panel.hidden = dirty; });
     }
+    filter.addEventListener("input", refresh);
     filter.addEventListener("change", refresh);
     window.addEventListener("pageshow", refresh);
     refresh();

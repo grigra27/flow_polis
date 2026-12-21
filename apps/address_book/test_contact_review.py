@@ -95,7 +95,7 @@ def test_queue_confirmation_and_next(client, card, reviewer):
     assert client.post(decision(card), data).status_code == 409
     text = client.get(BOOK, {"contact": card.pk}).content.decode()
     assert f"?tab=route&amp;contact={card.pk}&amp;insurer={card.insurer_id}" in text
-    assert "Назначить получателем" in text
+    assert "Открыть правила" in text
 
 
 def test_list_and_manual_review(client, card):

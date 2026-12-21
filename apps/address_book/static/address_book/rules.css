@@ -1,0 +1,61 @@
+/* Keep the current recipients next to the proposed change. */
+.book .ab-rules { line-height:1.45; color:var(--v2-title) }
+.ab-rules :is(.rules-title, .rules-bound, .rules-links, .rules-actions, #route-filter) {
+    display:flex; flex-wrap:wrap; align-items:center; gap:.65rem 1rem;
+}
+.ab-rules :is(.rules-title, .rules-actions) { justify-content:space-between }
+.ab-rules .rules-title { margin:0 0 .85rem }
+.ab-rules .rules-title a { font-weight:600 }
+.book .ab-rules .mgr-section { padding:1rem 1.15rem; border-radius:14px; box-shadow:var(--app-shadow-sm) }
+.book .ab-rules h3 { display:flex; align-items:center; gap:.55rem; font-size:1rem; margin:0 }
+.ab-rules h3 span {
+    display:inline-grid; place-items:center; flex:none; width:1.55rem; height:1.55rem;
+    border-radius:50%; font-size:.82rem; color:var(--v2-accent); background:#e7f1ff;
+}
+.ab-rules .rules-steps { display:grid; grid-template-columns:200px minmax(0,1fr); align-items:center; gap:1rem; margin-bottom:1rem }
+.ab-rules .rules-kinds { display:flex; gap:.6rem; flex-wrap:wrap }
+.ab-rules .rules-kinds a {
+    flex:1 1 170px; color:var(--v2-title); background:#f8fafd;
+    border:1px solid var(--v2-border); border-radius:10px; padding:.6rem .85rem;
+}
+.ab-rules .rules-kinds a:is([aria-current],:hover) { border-color:var(--v2-accent); color:var(--v2-accent); background:#eff6ff }
+.ab-rules .rules-kinds a[aria-current] { box-shadow:inset 0 0 0 1px var(--v2-accent) }
+.ab-rules #route-filter { align-items:end }
+.ab-rules #route-filter label { flex:1 1 180px }
+.ab-rules #route-filter a { padding:.52rem 0 }
+.ab-rules .rules-hint { grid-column:2; margin-top:-.5rem }
+.ab-rules .rules-grid { display:grid; gap:1rem; align-items:start }
+.ab-rules .rules-grid[hidden] { display:none }
+.ab-rules .rules-editable { grid-template-columns:minmax(0, 2fr) minmax(465px, 3fr) }
+.ab-rules .rules-grid p { margin:.7rem 0 0 }
+.ab-rules .rules-applies { color:#14674f; background:#e2f5eb; border-radius:8px; padding:.6rem .75rem; font-weight:600; margin:.85rem 0 }
+.ab-rules .rules-current dl { grid-template-columns:5rem minmax(0,1fr); margin:1rem 0 }
+.ab-rules .rules-current dd { user-select:all; font-size:1rem }
+.ab-rules .rules-use, .ab-rules .rules-links { border-top:1px solid var(--v2-border); padding-top:.8rem; margin-top:.85rem }
+.ab-rules .rules-current > small { margin-top:.65rem; font-size:.82rem }
+.ab-rules .rules-scope { background:#eff6ff; border-left:3px solid var(--v2-accent); padding:.55rem .75rem }
+.ab-rules .rules-list { max-height:16.5rem; overflow:auto; margin:.75rem 0 .5rem; border:1px solid var(--v2-border); border-radius:9px }
+.ab-rules .rules-list:focus-visible { outline:2px solid var(--v2-accent) }
+.book .ab-rules #route-editor table { margin:0 }
+.ab-rules .rules-list th { position:sticky; top:0; z-index:1; background:#f5f8fc }
+.book .ab-rules #route-editor .mgr-table :is(td,th):not(:first-child) { width:4.6rem; text-align:center }
+.book .ab-rules #route-editor .mgr-table :is(td,th) { padding:.45rem .6rem; white-space:normal }
+.book .ab-rules label.rules-confirm { color:var(--v2-title); font-size:.83rem; margin-top:.7rem; gap:.5rem }
+.ab-rules .rules-confirm input { flex:none }
+.ab-rules .rules-actions { margin:.8rem 0 .45rem }
+.ab-rules .rules-actions details { border:0; padding:0 }
+.ab-rules .rules-more { margin-top:.9rem; font-size:.82rem }
+.ab-rules .rules-more summary { color:var(--v2-muted) }
+.ab-rules .rules-more .book-actions { margin-top:.6rem }
+@media (max-width:1050px) {
+    .ab-rules .rules-steps { grid-template-columns:minmax(0,1fr); gap:.7rem }
+    .ab-rules .rules-hint { grid-column:1; margin:0 }
+}
+@media (max-width:850px) {
+    .ab-rules .rules-editable { grid-template-columns:minmax(0,1fr) }
+}
+@media (max-width:600px) {
+    .book .ab-rules .mgr-section { padding:.85rem }
+    .ab-rules .rules-kinds a, .ab-rules #route-filter label { flex-basis:100% }
+    .book .ab-rules #route-editor .mgr-table :is(td,th):not(:first-child) { width:3.5rem; padding:.35rem .1rem }
+}

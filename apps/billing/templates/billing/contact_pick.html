@@ -1,9 +1,9 @@
 {% if task %}
 <div class="border rounded p-2 my-2 small text-break">
     <a class="fw-semibold" href="{% url 'address_book:index' %}?tab=route&amp;purpose={{ purpose }}&amp;insurer={{ policy.insurer_id|default:'' }}&amp;branch={{ policy.branch_id|default:'' }}&amp;manager={{ policy.leasing_manager_id|default:'' }}&amp;payment={{ task.payment_schedule_id }}">
-        <i class="bi bi-person-lines-fill"></i> {% if purpose == 'request' %}Запрос счёта{% else %}Передача в лизинг{% endif %} · Подобрать получателей
+        <i class="bi bi-person-lines-fill"></i> {% if purpose == 'request' %}Запрос счёта{% else %}Передача в лизинг{% endif %} · Правила переписки
     </a>
-    <div>{{ pick.reason }}</div>
+    <div>{% if pick.reason == "Нет подтверждённого правила для этого назначения." %}Для таких писем получатели ещё не выбраны.{% else %}{{ pick.reason }}{% endif %}</div>
     {% if pick.ready %}
     <div><strong>Кому</strong> {{ pick.to|join:", " }}</div>
     {% if pick.cc %}<div><strong>Копия</strong> {{ pick.cc|join:", " }}</div>{% endif %}

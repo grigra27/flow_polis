@@ -55,6 +55,8 @@ def permissions(user):
 
 
 def page(request, **context):
+    if context.get("tab") in ("route", "help"):
+        context["can_view_digital_employees"] = False
     return render(
         request, "address_book/index.html", {**permissions(request.user), **context}
     )
@@ -280,7 +282,7 @@ def decide_route(request, ctx):
     if action == "active":
         if ctx["replace_needed"] and request.POST.get("replace") != "yes":
             return HttpResponse(
-                "Проверьте весь список и подтвердите изменение получателей.", status=400
+                "Сверьте все адреса и подтвердите изменение правила.", status=400
             )
         if until and until < timezone.localdate():
             return HttpResponse("Дата уже прошла.", status=400)
@@ -289,7 +291,8 @@ def decide_route(request, ctx):
             keys = request.POST.getlist(role)
             if not keys and (role == "to" or ctx["purpose"] == "forward"):
                 return HttpResponse(
-                    "Нужен получатель, а для передачи также копия куратору.", status=400
+                    "Заполните «Кому». Для передачи в лизинг укажите куратора в поле «Копия».",
+                    status=400,
                 )
             for key in keys:
                 channel = ctx["pool"].get(key)
@@ -315,7 +318,7 @@ def decide_route(request, ctx):
             )
     except IntegrityError:
         return stale()
-    messages.success(request, "Решение сохранено. Письма не отправлялись.")
+    messages.success(request, "Правило сохранено. Письма не отправлялись.")
     return redirect(request.get_full_path())
 
 
@@ -416,7 +419,7 @@ def resolve_group(request):
         )
     messages.success(
         request,
-        f"Обработано записей переноса — {len(ids)}. Контакты и назначения не менялись.",
+        f"Обработано записей переноса — {len(ids)}. Контакты и правила переписки не менялись.",
     )
     return home(tab="review", queue="yonote", group=group, page=pager.number)
 
@@ -729,7 +732,7 @@ def editor(request, pk=None):
                 )
                 messages.success(
                     request,
-                    "Карточка сохранена. Назначение получателей проверяется отдельно.",
+                    "Карточка сохранена. Получателей указывают отдельно в «Правилах переписки».",
                 )
                 if review_url:
                     return redirect(review_url)

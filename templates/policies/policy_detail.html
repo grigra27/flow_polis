@@ -13,7 +13,7 @@
     <header class="policy-page-header">
         <div class="policy-title-group">
             <h1>Полис {{ policy.policy_number }}</h1>
-            <a class="btn btn-sm btn-outline-secondary" href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;insurer={{ policy.insurer_id|default:'' }}&amp;branch={{ policy.branch_id|default:'' }}&amp;manager={{ policy.leasing_manager_id|default:'' }}"><i class="bi bi-person-lines-fill"></i> Подобрать получателей</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;insurer={{ policy.insurer_id|default:'' }}&amp;branch={{ policy.branch_id|default:'' }}&amp;manager={{ policy.leasing_manager_id|default:'' }}"><i class="bi bi-person-lines-fill"></i> Правила переписки</a>
             {% include "policies/includes/policy_copy_button.html" with value=policy.policy_number label="Скопировать номер полиса" only %}
             {% if policy.property_kind == "seized" %}{% include "policies/includes/seized_badge.html" %}{% endif %}
             {% if policy.is_osago %}<span class="badge bg-primary-subtle text-primary-emphasis">ОСАГО</span>{% endif %}

@@ -41,6 +41,10 @@ def test_help_permissions(guide, client):
     help_url = reverse("address_book:index") + "?tab=help"
     admin = client.get(help_url)
     assert admin.status_code == 200
+    assert 'id="letters"' in admin.content.decode()
+    for page in (admin, client.get(url)):
+        assert "Правила переписки" in page.content.decode()
+        assert "Цифровые сотрудники" not in page.content.decode()
     assert (
         "Подтвердить контакт" in admin.content.decode()
         and "filter=later" in admin.content.decode()
@@ -56,6 +60,8 @@ def test_help_permissions(guide, client):
     response = client.get(url)
     assert response.status_code == 200 and "signature" not in response.context
     assert email.value not in response.content.decode()
+    assert "Показать правило" in response.content.decode()
+    assert "Сохранить правило" not in response.content.decode()
     assert client.post(url, {"action": "active"}).status_code == 403
     c.private = True
     c.save()
@@ -67,6 +73,7 @@ def test_from_card_and_existing_assignment(guide, client):
     page = client.get(url)
     assert page.status_code == 200
     assert not Route.objects.exists()
+    assert "Сохранить правило" in page.content.decode()
     key = f"channel:{email.pk}"
     choices = page.context["route_rows"]
     assert (

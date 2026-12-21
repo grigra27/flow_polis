@@ -66,3 +66,8 @@
 @media (max-width: 600px) {
     .staff-admin .policy-fields .form-multiline { grid-template-columns: minmax(0, 1fr); }
 }
+#rate-review .rate-body { padding: .75rem 1rem; }
+#rate-review .rate-table { overflow: auto; max-height: 18rem; }
+#rate-review table { width: 100%; }
+#rate-review label:not([hidden]) { display: block; padding-top: .6rem; cursor: pointer; }
+#rate-review td strong { color: var(--link-fg); }

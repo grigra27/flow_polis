@@ -1,0 +1,42 @@
+{% load l10n %}
+<input type="hidden" name="_rate_snapshot" value="{{ adminform.form.review_stamp }}">
+<fieldset id="rate-review" class="module" hidden
+          data-pair="{{ rate_review.pair.0|unlocalize }}/{{ rate_review.pair.1|unlocalize }}"
+          data-mismatch="{{ rate_review.mismatch|yesno:'1,0' }}">
+    <h2>Проверка базовой ставки КВ</h2>
+    <div class="rate-body">
+        <input type="hidden" name="_rate_offer">
+        <p>База полиса сейчас — {% if rate_review.base %}{{ rate_review.base }}{% else %}не задана{% endif %}.</p>
+        <p role="status"></p>
+        {% if rate_review.closed %}
+            <p>Договор завершён или расторгнут. Ставки сохраняются.</p>
+        {% elif not rate_review.can_change_payments %}
+            <p>Для обновления базы взносов нужны права на изменение платежей.</p>
+        {% else %}
+            <div data-impact hidden>
+                <p>Изменится только база КВ. Премии и суммы КВ в рублях сохранятся.</p>
+                <div class="rate-table">
+                    <table>
+                        <thead><tr><th>Год / взнос</th><th>По договору</th><th>База сейчас</th><th>После обновления</th><th>КВ, ₽</th></tr></thead>
+                        <tbody>
+                        {% for row in rate_review.rows %}
+                            <tr data-pair="{% if row.rate_pair %}{{ row.rate_pair.0|unlocalize }}/{{ row.rate_pair.1|unlocalize }}{% endif %}"
+                                data-protected="{{ row.protected|yesno:'1,0' }}">
+                                <td>{{ row.year_number }} / {{ row.installment_number }}</td>
+                                <td>{{ row.due_date|date:"d.m.Y" }}</td>
+                                <td>{% if row.commission_rate_id %}{{ row.commission_rate.kv_percent|floatformat:"-2" }}%{% else %}Не задана{% endif %}</td>
+                                <td>{% if row.paid_date %}Без изменений · оплачен{% elif row.insurer_date %}Без изменений · акт с СК{% elif row.alliance_paid %}Без изменений · оплатил Альянс{% endif %}</td>
+                                <td>{{ row.kv_rub|floatformat:2 }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="5">Сохранённых взносов нет.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <label><input type="radio" name="_rate_choice" value="apply"> Обновить базу полиса и указанных открытых взносов</label>
+            </div>
+        {% endif %}
+        <label hidden><input type="radio" name="_rate_choice" value="keep"> Сохранить без обновления ставок. <span></span></label>
+    </div>
+</fieldset>

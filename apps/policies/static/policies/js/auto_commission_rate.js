@@ -9,6 +9,10 @@
         const start = document.getElementById('id_start_date');
         const policy = document.getElementById('id_policy');
         const selectedRate = document.getElementById('id_commission_rate');
+        const review = document.getElementById('rate-review');
+        const offer = review?.querySelector('[name="_rate_offer"]');
+        const apply = review?.querySelector('[value="apply"]');
+        const keep = review?.querySelector('[value="keep"]');
         const separate = !insurer && Boolean(policy);
         const state = new WeakMap();
         let currentRate = null;
@@ -78,46 +82,105 @@
             const match = value.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
             return match ? match[3] + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0') : '';
         }
+        function resetReview(changed) {
+            offer.value = '';
+            keep.checked = keep.required = false;
+            keep.disabled = keep.parentElement.hidden = true;
+            if (apply) {
+                apply.checked = false;
+                apply.disabled = apply.closest('[data-impact]').hidden = true;
+            }
+            selectedRate.disabled = changed;
+            selectedRate.closest('.field-commission_rate').hidden = changed;
+            review.hidden = !changed && review.dataset.mismatch !== '1';
+        }
+        function showOffer(result, pair, changed) {
+            offer.value = result.selection;
+            keep.disabled = keep.parentElement.hidden = false;
+            keep.required = changed;
+            keep.nextElementSibling.textContent = changed
+                ? 'Новые условия договора сохранятся. Для новых взносов КВ нужно будет указать вручную.'
+                : 'База полиса и график останутся прежними.';
+            const status = review.querySelector('[role="status"]');
+            status.textContent = result.success
+                ? 'По дате начала ' + start.value + ' — ' + result.display_name
+                : 'На дату начала нет подходящей ставки. Ставки взносов не изменятся.';
+            if (!apply || !result.success) return;
+            apply.disabled = apply.closest('[data-impact]').hidden = false;
+            review.querySelectorAll('tr[data-protected="0"]').forEach(row => {
+                const target = row.dataset.pair !== pair && (changed || row.dataset.pair);
+                const cell = row.cells[3];
+                cell.textContent = 'Без изменений';
+                if (target) {
+                    const rate = document.createElement('strong');
+                    rate.textContent = Number(result.kv_percent).toLocaleString('ru-RU') + '%';
+                    cell.replaceChildren(rate);
+                }
+            });
+            apply.onchange = () => {
+                selectedRate.disabled = true;
+                selectedRate.closest('.field-commission_rate').hidden = true;
+                currentRate = result.kv_percent;
+                context.textContent = 'База новых взносов после сохранения: ' + currentRate + '%.';
+                refreshRows();
+            };
+        }
         async function update() {
             const version = ++requestVersion;
+            const pair = insurer && kind && insurer.value + '/' + kind.value;
+            const changed = review && pair !== review.dataset.pair;
+            if (review) resetReview(changed);
             currentRate = null;
-            if (selectedRate) {
-                const option = selectedRate.selectedOptions[0];
-                currentRate = option && option.dataset.percent || null;
+            if (selectedRate && !changed) {
+                currentRate = selectedRate.selectedOptions[0]?.dataset.percent || null;
                 context.textContent = currentRate === null ? 'Базовая ставка новых взносов не задана.' : 'Базовая ставка новых взносов: ' + currentRate + '%. Сохранённые платежи не пересчитываются.';
                 refreshRows();
-                return;
+                if (!review || review.hidden) return;
+            }
+            const status = review ? review.querySelector('[role="status"]') : context;
+            if (review) {
+                const base = currentRate;
+                if (changed) context.textContent = 'Выберите действие в разделе «Проверка базовой ставки КВ».';
+                const message = context.textContent;
+                keep.onchange = () => {
+                    selectedRate.disabled = true;
+                    selectedRate.closest('.field-commission_rate').hidden = true;
+                    currentRate = base;
+                    context.textContent = changed ? 'База новых взносов не задана.' : message;
+                    refreshRows();
+                };
             }
             const params = new URLSearchParams();
-            const policyId = context.dataset.policyId || (policy && policy.value);
+            const policyId = !review && (context.dataset.policyId || (policy && policy.value));
             if (policyId) params.set('policy_id', policyId);
             else if (insurer && kind && start && insurer.value && kind.value && isoDate(start.value)) {
                 params.set('insurer_id', insurer.value); params.set('insurance_type_id', kind.value); params.set('start_date', isoDate(start.value));
             } else {
-                context.textContent = separate ? 'Выберите полис для подбора ставки.' : 'Укажите страховщика, вид и дату начала страхования для подбора КВ.';
+                status.textContent = separate ? 'Выберите полис для подбора ставки.' : 'Укажите страховщика, вид и дату начала страхования для подбора КВ.';
                 refreshRows(); return;
             }
-            context.textContent = 'Подбор базовой ставки…';
+            status.textContent = 'Подбор базовой ставки…';
             refreshRows();
             try {
-                const response = await fetch('/insurers/api/commission-rate/?' + params, {credentials: 'same-origin'});
+                const response = await fetch('/insurers/api/commission-rate/?' + params, {cache: 'no-store'});
                 const result = await response.json();
                 if (version !== requestVersion) return;
-                if (response.ok && result.success) {
+                if (review && response.ok && result.selection) showOffer(result, pair, changed);
+                else if (!review && response.ok && result.success) {
                     currentRate = result.kv_percent;
                     context.textContent = result.display_name + ' · ' + result.source;
-                } else context.textContent = result.error || 'Не удалось получить ставку. Проверьте КВ.';
+                } else status.textContent = result.error || 'Не удалось получить ставку. Проверьте КВ.';
             } catch (_) {
                 if (version !== requestVersion) return;
-                context.textContent = 'Не удалось получить ставку. Проверьте КВ перед сохранением.';
+                status.textContent = 'Не удалось получить ставку. Проверьте КВ перед сохранением.';
             }
             refreshRows();
         }
         [insurer, kind, start, policy, selectedRate].filter(Boolean).forEach(input => {
-            input.addEventListener('change', update);
-            if (input === start) input.addEventListener('input', update);
             // Django Select2 сообщает об изменениях через jQuery.
             if (input.tagName === 'SELECT' && window.django && django.jQuery) django.jQuery(input).on('change.commission', update);
+            else input.addEventListener('change', update);
+            if (input === start) input.addEventListener('input', update);
         });
         document.addEventListener('formset:added', event => {
             if (event.detail && event.detail.formsetName === 'payment_schedule') { prepare(event.target); refreshRows(); }

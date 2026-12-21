@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from .models import CommissionRate
 
@@ -11,6 +12,13 @@ def resolve_commission_rate(insurer_id, insurance_type_id, start_date):
     return CommissionRate.objects.for_policy(
         insurer_id, insurance_type_id, start_date
     ).first()
+
+
+def rate_selection(insurer_id, insurance_type_id, start_date, rate):
+    """Связать выбор в форме с показанной версией, включая отсутствие ставки."""
+    version = (rate.pk, rate.effective_from, rate.kv_percent) if rate else None
+    key = (int(insurer_id), int(insurance_type_id), start_date, version)
+    return salted_hmac("insurers.rate-selection", repr(key)).hexdigest()
 
 
 def rate_history(rates, *, on_date=None):

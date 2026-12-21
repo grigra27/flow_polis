@@ -7,7 +7,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_GET
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from .commissions import rate_history, resolve_commission_rate
+from .commissions import rate_history, rate_selection, resolve_commission_rate
 from django.contrib.admin.views.decorators import staff_member_required
 from django.db.models import Avg, Count, DecimalField, Q, Subquery
 from apps.clients.models import Client as LeasingClient
@@ -536,6 +536,7 @@ class LeasingManagerDetailView(LoginRequiredMixin, DetailView):
 def get_commission_rate(request):
     """Новый полис — по дате начала; новый взнос — по закреплённым условиям."""
     try:
+        selection = {}
         policy_id = request.GET.get("policy_id")
         if policy_id:
             if (
@@ -570,9 +571,13 @@ def get_commission_rate(request):
                 insurer_id, insurance_type_id, start_date
             )
             source = "По дате начала"
+            selection["selection"] = rate_selection(
+                insurer_id, insurance_type_id, start_date, commission_rate
+            )
         if commission_rate is None:
             return JsonResponse(
                 {
+                    **selection,
                     "success": False,
                     "error": "Базовая ставка не задана. Укажите комиссию вручную.",
                 }
@@ -580,6 +585,7 @@ def get_commission_rate(request):
         return JsonResponse(
             {
                 "success": True,
+                **selection,
                 "commission_rate_id": commission_rate.id,
                 "kv_percent": str(commission_rate.kv_percent),
                 "display_name": str(commission_rate),

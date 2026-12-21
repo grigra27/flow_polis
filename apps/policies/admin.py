@@ -5,7 +5,7 @@ from django.contrib.admin.options import IS_POPUP_VAR
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.forms.models import BaseInlineFormSet
 from django.template.response import TemplateResponse
 from django.utils.html import format_html, format_html_join
@@ -20,6 +20,7 @@ from uuid import uuid4
 from apps.insurers.models import InsuranceType, CommissionRate, get_osago_insurance_type
 
 from . import flow_views
+from .commission_review import CommissionReviewMixin
 from .forms import AcceptUploadForm, PolicyForm
 from .property_kinds import summary_kind
 from .models import (
@@ -45,6 +46,10 @@ from .services.accept_resolver import (
 
 
 class CommissionRateSelect(forms.Select):
+    def __init__(self, policy):
+        super().__init__()
+        self.pair = (policy.insurer_id, policy.insurance_type_id)
+
     def create_option(
         self, name, value, label, selected, index, subindex=None, attrs=None
     ):
@@ -52,7 +57,11 @@ class CommissionRateSelect(forms.Select):
             name, value, label, selected, index, subindex, attrs
         )
         if hasattr(value, "instance"):
-            option["attrs"]["data-percent"] = str(value.instance.kv_percent)
+            rate = value.instance
+            if (rate.insurer_id, rate.insurance_type_id) == self.pair:
+                option["attrs"]["data-percent"] = str(rate.kv_percent)
+            else:
+                option["label"] = f"{label} — не применяется"
         return option
 
 
@@ -151,6 +160,14 @@ class PaymentScheduleInlineFormSet(BaseInlineFormSet):
         super().clean()
         if any(self.errors):
             return
+
+        if getattr(self.instance, "_reviewing_commission", False) and any(
+            set(form.changed_data) - {"payment_info"} for form in self.initial_forms
+        ):
+            raise ValidationError(
+                "График отличается от показанного при выборе ставки. "
+                "Сохраните изменения взносов отдельно от обновления базы КВ."
+            )
 
         if self._add_insurance_kind_errors():
             return
@@ -278,7 +295,7 @@ class PaymentScheduleInlineFormSet(BaseInlineFormSet):
 # скрипта меняйте версию, иначе браузеры сотрудников возьмут старый файл.
 # Полный путь: static() закодировал бы «?» в %3F.
 AUTO_COMMISSION_RATE_JS = (
-    f"{settings.STATIC_URL}policies/js/auto_commission_rate.js?v=2026-11-14-rates.2"
+    f"{settings.STATIC_URL}policies/js/auto_commission_rate.js?v=2026-12-21.1"
 )
 
 
@@ -310,7 +327,6 @@ class PaymentScheduleInline(admin.TabularInline):
         "alliance_paid",
         "payment_info",
     ]
-    # commission_rate is excluded from visible fields but still saved via JavaScript
 
     def get_extra(self, request, obj=None, **kwargs):
         if hasattr(request, "flow_initial"):
@@ -543,21 +559,45 @@ class PolicyAdmin(admin.ModelAdmin):
             field.initial = summary_kind(request.flow_source)
             field.disabled = True
         if obj and "commission_rate" in form.base_fields:
-            insurer_id = request.POST.get("insurer", str(obj.insurer_id))
-            kind_id = request.POST.get("insurance_type", str(obj.insurance_type_id))
-            rates = CommissionRate.objects.none()
-            if insurer_id.isdecimal() and kind_id.isdecimal():
-                rates = CommissionRate.objects.filter(
-                    insurer_id=insurer_id, insurance_type_id=kind_id
+
+            class ReviewForm(CommissionReviewMixin, form):
+                can_change_payments = request.user.has_perm(
+                    "policies.change_paymentschedule"
                 )
-            form.base_fields["commission_rate"].queryset = rates
-            form.base_fields["commission_rate"].widget = CommissionRateSelect()
+
+            form = ReviewForm
+            # До выбора сотрудника сохраняем даже старую несовместимую ссылку.
+            # Для расчёта новых взносов модель допускает только совпадающую пару.
+            form.base_fields[
+                "commission_rate"
+            ].queryset = CommissionRate.objects.filter(
+                Q(insurer_id=obj.insurer_id, insurance_type_id=obj.insurance_type_id)
+                | Q(pk=obj.commission_rate_id)
+            ).select_related(
+                "insurer", "insurance_type"
+            )
+            form.base_fields["commission_rate"].widget = CommissionRateSelect(obj)
         return form
 
     def save_model(self, request, obj, form, change):
-        if change and "commission_rate" in form.changed_data:
+        if change and form.decision == "apply":
+            obj.commission_rate_origin = "date"
+        elif change and form.decision == "keep":
+            if (
+                form.review.pair != (obj.insurer_id, obj.insurance_type_id)
+                and not obj.default_commission_rate
+            ):
+                obj.commission_rate_origin = "review"
+        elif change and "commission_rate" in form.changed_data:
             obj.commission_rate_origin = "manual"
         super().save_model(request, obj, form, change)
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        if change and form.decision == "apply":
+            for payment in form.rate_targets:
+                payment.commission_rate = form.instance.commission_rate
+                payment.save(update_fields=["commission_rate", "updated_at"])
 
     @admin.display(description="Источник оформления")
     def flow_provenance(self, obj):
@@ -574,6 +614,7 @@ class PolicyAdmin(admin.ModelAdmin):
 
     class Media:
         js = (
+            AUTO_COMMISSION_RATE_JS,
             f"{settings.STATIC_URL}policies/js/auto_copy_policyholder.js?v=2026-11-13",
         )
         css = {"all": ("policies/css/auto_copy_policyholder.css",)}
@@ -737,6 +778,8 @@ class PolicyAdmin(admin.ModelAdmin):
         context[
             "save_and_open_front_button_name"
         ] = self.save_and_open_front_button_name
+        if change:
+            context["rate_review"] = getattr(context["adminform"].form, "review", None)
         context["show_schedule_shortcut"] = any(
             inline.opts.model is PaymentSchedule
             for inline in context["inline_admin_formsets"]

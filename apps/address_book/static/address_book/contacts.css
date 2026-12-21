@@ -1,0 +1,98 @@
+/* Вкладка «Контакты» */
+.book .contacts-search {
+    display:grid; grid-template-columns:minmax(285px,2.25fr) minmax(135px,1.1fr) minmax(125px,1fr) minmax(115px,.9fr) auto auto;
+    align-items:center; gap:.75rem; padding:.85rem 1rem; margin-bottom:1rem;
+}
+.contacts-query { position:relative }
+.contacts-query i { position:absolute; left:.95rem; align-self:center; font-size:1rem; color:var(--v2-accent) }
+.book .contacts-query input[type=search] { font-size:1rem; height:44px; padding-left:2.65rem; background:#f7faff; border-color:#b8cde4 }
+.book .contacts-search select { height:40px; font-size:.875rem; text-overflow:ellipsis }
+.contacts-search select:has(option:checked:not([value=""])) { border-color:#86b0e1; color:var(--v2-accent); font-weight:600 }
+.book .contacts-search button { min-height:40px; padding-inline:1.35rem; font-size:.9rem }
+.contacts-reset { font-weight:600; color:var(--v2-muted); padding:.45rem .2rem; white-space:nowrap }
+.contacts-applied { grid-column:1/-1; gap:.45rem }
+.contacts-applied a { font-size:.82rem; border-radius:7px; background:#ebf3fe; color:var(--v2-accent); padding:.3rem .65rem }
+.contacts-applied i { font-size:.72rem; margin-left:.3rem }
+.contacts-layout { display:grid; grid-template-columns:minmax(0,36%) minmax(0,1fr); align-items:start; gap:1.15rem }
+.contacts-layout:not(:has(#profile)) { grid-template-columns:1fr }
+.contacts-list, .contacts-card { scroll-margin-top:145px }
+.contacts-list { position:sticky; top:135px; display:flex; flex-direction:column; max-height:max(380px,calc(100dvh - 365px)) }
+.contacts-list > :not(.contacts-scroll) { flex:none }
+.contacts-tools h2 { font-size:1.03rem; display:flex; align-items:center; gap:.55rem }
+.contacts-tools .mgr-section-head-badge { padding:.17rem .5rem; font-size:.81rem }
+.contacts-tools a { font-size:.84rem; font-weight:550; color:var(--v2-muted) }
+.contacts-tools a:hover { color:var(--v2-accent) }
+.contacts-scroll { overflow-y:auto; scrollbar-width:thin; scrollbar-color:#b7c9db transparent }
+.contacts-row { display:grid; grid-template-columns:32px minmax(0,1fr) 14px; column-gap:.85rem; row-gap:.13rem; align-items:center; padding:.78rem 1rem; color:var(--v2-title); line-height:1.35 }
+.contacts-row + .contacts-row, .contacts-list > nav:last-child:not(.contacts-scroll) { border-top:1px solid var(--v2-border) }
+.contacts-row:hover { background:#f4f8fd; color:var(--v2-accent) }
+.contacts-row[aria-current] { background:#e8f2ff; box-shadow:inset 4px 0 var(--v2-accent); color:#0d539f }
+.book .contacts-row:focus-visible { outline-offset:-3px }
+.contacts-row > strong { font-weight:650; font-size:1rem; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.contacts-row > strong, .contacts-org, .contacts-extra, .contacts-identity > h2, .contacts-job { grid-column:2 }
+.contacts-row .contacts-org, .contacts-row :is(.branch-with-logo,.insurer-with-logo) > span:last-child,
+.contacts-extra > span:last-child:not(.book-state) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.contacts-extra { display:flex; align-items:center; gap:.45rem; color:var(--v2-muted); font-size:.81rem }
+.contacts-extra .book-state { flex:none }
+.contacts-arrow { grid-column:3; grid-row:1/4; opacity:0 }
+.contacts-row:is([aria-current],:hover,:focus-visible) .contacts-arrow { opacity:1 }
+.contacts-layout :is(.insurer-with-logo,.branch-with-logo), .contacts-company { display:contents!important }
+.contacts-layout :is(.insurer-with-logo,.branch-with-logo) > :first-child, .contacts-avatar {
+    grid-row:1/4; grid-column:1; align-self:center; margin:0!important;
+}
+.contacts-avatar { display:grid; place-items:center; aspect-ratio:1; border-radius:10px; font-size:1.15rem; color:var(--v2-accent); background:#ecf3fb }
+.contacts-layout :is(.insurer-with-logo,.branch-with-logo) > span:last-child { grid-column:2; min-width:0; font-size:.875rem; color:var(--v2-muted) }
+.contacts-card { padding:1.25rem clamp(1rem,2vw,2rem); display:grid; gap:1.15rem }
+.contacts-status { color:var(--v2-muted); font-size:.86rem; font-weight:550; gap:.5rem }
+.contacts-back { display:none }
+.contacts-identity { display:grid; grid-template-columns:48px minmax(0,1fr); column-gap:1.1rem; row-gap:.22rem; margin-top:.85rem; align-items:center }
+.contacts-identity .contacts-avatar { font-size:1.65rem }
+.contacts-identity h2 { font-weight:700; font-size:clamp(1.38rem,1.85vw,1.95rem); line-height:1.2; letter-spacing:-.035em }
+.contacts-job { font-size:1rem; color:var(--v2-muted) }
+.contacts-company :is(.insurer-with-logo,.branch-with-logo) > span:last-child { color:var(--v2-accent); font-size:.96rem; font-weight:550; justify-self:start }
+.contacts-company:hover span:last-child { text-decoration:underline }
+.contacts-company:focus-visible span:last-child { outline:2px solid var(--v2-accent) }
+.contacts-actions:not(:empty) { margin-top:1rem; gap:.55rem }
+.contacts-actions form { margin:0 }
+.contacts-card header > small { margin-top:.55rem }
+.contacts-channels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; position:relative }
+.contacts-channel { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.7rem; background:#f5f8fc; border:1px solid #e3ebf4; border-radius:12px; padding:.85rem }
+.contacts-channel:only-of-type, .contacts-channel-wide, .contacts-channels > p { grid-column:1/-1 }
+.contacts-channel > i { color:var(--v2-accent); font-size:1.07rem }
+.contacts-channel small { margin:0 0 .25rem; font-size:.8rem }
+.contacts-channel strong,.contacts-channel a { color:var(--v2-title); font-size:1rem; font-weight:600; user-select:text }
+.contacts-channel a:hover { text-decoration:underline }
+.contacts-channel a span { white-space:nowrap; font-size:.91rem; font-weight:500; color:var(--v2-muted) }
+.contacts-channel .btn-mgr-back { padding:.4rem; width:36px; color:var(--v2-accent); font-size:1rem }
+.contacts-channels #copied { position:absolute; bottom:100%; right:0; background:white; font-size:.8rem; color:var(--v2-accent) }
+.contacts-card dl { margin:0; padding-top:1rem; grid-template-columns:minmax(130px,23%) minmax(0,1fr); border-top:1px solid var(--v2-border); font-size:.94rem; gap:.65rem 1rem }
+.contacts-card dt { font-size:.86rem }
+.contacts-card details { padding-top:.9rem }
+.contacts-card details div { padding:.25rem 0 }
+@media(max-width:1199px) {
+    .book .contacts-search { grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,1fr)) auto auto; gap:.55rem }
+    .book .contacts-query { grid-column:1/4; grid-row:1 }
+    .contacts-search button,.contacts-reset { grid-row:1 }
+    .contacts-search label:nth-of-type(4) { grid-column:3/-1 }
+    .contacts-channels { grid-template-columns:minmax(0,1fr) }
+    .contacts-list { max-height:max(350px,calc(100dvh - 415px)) }
+}
+@media(max-width:850px) {
+    .contacts-layout { grid-template-columns:minmax(0,1fr) }
+    .contacts-list { position:static; max-height:clamp(315px,52dvh,490px) }
+    .contacts-back { display:inline-block }
+    .contacts-card { padding:1rem; gap:1rem }
+}
+@media(max-width:600px) {
+    .book .contacts-search { grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding:.75rem }
+    .book .contacts-query, .contacts-search label:nth-of-type(4) { grid-column:1/-1 }
+    .contacts-search button, .contacts-reset { grid-row:auto; text-align:center }
+    .book .contacts-search select { font-size:.82rem }
+    .contacts-identity { column-gap:.75rem }
+    .contacts-card dl { grid-template-columns:minmax(0,1fr); gap:.15rem }
+    .contacts-card dd + dt { margin-top:.45rem }
+    .contacts-channel { padding:.7rem; gap:.5rem }
+    .contacts-card .contacts-actions { gap:.5rem }
+}
+.contacts-office :is(.branch-with-logo,.insurer-with-logo) > span:last-child { display:none }
+.contacts-channel:has(+ .contacts-channel-wide):first-child { grid-column:1/-1 }

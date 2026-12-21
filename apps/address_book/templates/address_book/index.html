@@ -6,6 +6,9 @@
 <link rel="stylesheet" href="{% static 'ecosystem/css/ecosystem.css' %}">
 <link rel="stylesheet" href="{% static 'address_book/book.css' %}?v=17f">
 <link rel="stylesheet" href="{% static 'address_book/guide.css' %}?v=17f">
+{% if tab == 'contacts' %}
+<link rel="stylesheet" href="{% static 'address_book/contacts.css' %}?v=17h1">
+{% endif %}
 {% endblock %}
 {% block content %}
 <div class="ecosystem-page ins-root book">
@@ -24,13 +27,33 @@
         {% if create and tab != "editor" %}<a class="btn-mgr-edit" href="{% url 'address_book:new' %}"><i class="bi bi-plus-lg"></i> Добавить контакт</a>{% endif %}
     </header>
     {% if tab == 'contacts' %}
-    <form method="post" action="{{ book }}" class="ins-search-panel book-search">
-        {% csrf_token %}<label>Поиск<input class="form-control" type="search" name="q" value="{{ search_text }}" placeholder="Имя, отдел, вопрос, почта или телефон" maxlength="200"></label>
-        <label>Страховщик<select class="form-select" name="insurer"><option value="">Все страховщики</option>{% for i in companies.values %}<option value="{{ i.pk }}" {% if i == insurer %}selected{% endif %}>{{ i }}</option>{% endfor %}</select></label>
-        <label>Филиал сделки<select class="form-select" name="branch"><option value="">Все филиалы</option>{% for b in offices.values %}<option value="{{ b.pk }}" {% if b == branch %}selected{% endif %}>{{ b }}</option>{% endfor %}</select></label>
-        <label>Тип контакта<select class="form-select" name="kind"><option value="">Все типы</option>{% for k,v in kinds.items %}<option value="{{ k }}" {% if k == request.GET.kind %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <form method="post" action="{{ book }}" class="ins-search-panel contacts-search" role="search">
+        {% csrf_token %}
+        <label class="contacts-query">
+            <span class="visually-hidden">Поиск по контактам</span>
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input class="form-control" type="search" name="q" value="{{ search_text }}" placeholder="Имя, вопрос, телефон или почта" maxlength="200">
+        </label>
+        <label><span class="visually-hidden">Страховщик</span>
+            <select class="form-select" name="insurer" aria-label="Страховщик"><option value="">Все страховщики</option>{% for i in companies.values %}<option value="{{ i.pk }}" {% if i == insurer %}selected{% endif %}>{{ i }}</option>{% endfor %}</select>
+        </label>
+        <label><span class="visually-hidden">Филиал сделки</span>
+            <select class="form-select" name="branch" aria-label="Филиал сделки"><option value="">Все филиалы</option>{% for b in offices.values %}<option value="{{ b.pk }}" {% if b == branch %}selected{% endif %}>{{ b }}</option>{% endfor %}</select>
+        </label>
+        <label><span class="visually-hidden">Тип контакта</span>
+            <select class="form-select" name="kind" aria-label="Тип контакта"><option value="">Все типы</option>{% for k,v in kinds.items %}<option value="{{ k }}" {% if k == request.GET.kind %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+        </label>
+        {% if manager %}<input type="hidden" name="manager" value="{{ manager.pk }}">{% endif %}
         <button class="btn-ins-search">Найти</button>
-        <a class="btn-mgr-back" href="{{ book }}">Сбросить</a>
+        <a class="contacts-reset" href="{{ book }}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Сбросить</a>
+        {% if insurer or branch or manager or request.GET.kind %}
+        <div class="contacts-applied book-actions" aria-label="Применённые фильтры">
+            {% if insurer %}<a href="{% querystring insurer=None contact=None page=None %}" aria-label="Убрать фильтр страховщика {{ insurer }}">{{ insurer }} <i class="bi bi-x-lg"></i></a>{% endif %}
+            {% if branch %}<a href="{% querystring branch=None contact=None page=None %}" aria-label="Убрать фильтр филиала {{ branch }}">{{ branch }} <i class="bi bi-x-lg"></i></a>{% endif %}
+            {% if manager %}<a href="{% querystring manager=None contact=None page=None %}" aria-label="Убрать фильтр менеджера {{ manager }}">{{ manager }} <i class="bi bi-x-lg"></i></a>{% endif %}
+            {% for k,v in kinds.items %}{% if k == request.GET.kind %}<a href="{% querystring kind=None contact=None page=None %}" aria-label="Убрать фильтр типа {{ v }}">{{ v }} <i class="bi bi-x-lg"></i></a>{% endif %}{% endfor %}
+        </div>
+        {% endif %}
     </form>
     {% endif %}
     {% if tab == 'contacts' %}{% include "address_book/contacts.html" %}
@@ -40,5 +63,6 @@
     {% else %}{% include "address_book/editor.html" %}{% endif %}
 </div>
 <script defer src="{% static 'address_book/book.js' %}?v=17f"></script>
+{% if tab == 'contacts' %}<script defer src="{% static 'address_book/contacts.js' %}?v=17h1"></script>{% endif %}
 {% if tab == 'route' %}<script defer src="{% static 'address_book/route.js' %}?v=17g"></script>{% endif %}
 {% endblock %}

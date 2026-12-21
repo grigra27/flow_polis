@@ -1,0 +1,3 @@
+{% if edit and record.pk and record.status != 'archived' %}
+<a class="btn-mgr-back text-danger" href="{% url 'address_book:remove' record.pk %}{% if people %}?origin=review{% endif %}"><i class="bi bi-trash" aria-hidden="true"></i> Удалить</a>
+{% endif %}

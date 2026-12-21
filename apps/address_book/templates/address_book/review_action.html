@@ -27,6 +27,7 @@
         {% if people %}
         <a class="btn-mgr-back" href="{% url 'address_book:editor' check.pk %}{% querystring review=1 contact=check.pk tab=None %}">Исправить</a>
         {% if not check.later %}<button class="btn-mgr-back" name="action" value="later" formnovalidate>Уточнить позже</button>{% endif %}
+        {% include "address_book/remove_action.html" with record=check %}
         {% if following %}<a class="ms-auto" href="{% querystring contact=following.pk %}">Пропустить →</a>{% endif %}
         {% endif %}
     </div>

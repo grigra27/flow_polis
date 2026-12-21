@@ -15,6 +15,18 @@ class Versioned(models.Model):
 
 
 class Contact(Versioned):
+    REMOVED = "Удаление контакта"
+
+    @classmethod
+    def removed(cls):
+        # Import rollback also archives rows. Only staff actions allow restoration.
+        actions = SourceRecord.objects.filter(
+            source="audit", data__action__in=[cls.REMOVED, "Изменение", "Создание"]
+        )
+        return cls.objects.filter(
+            status="archived", pk__in=actions.values("contact_id")
+        )
+
     name = models.TextField(blank=True)
     organization = models.TextField(blank=True)
     department = models.TextField(blank=True)

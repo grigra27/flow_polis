@@ -42,6 +42,9 @@ def test_help_permissions(guide, client):
     admin = client.get(help_url)
     assert admin.status_code == 200
     assert 'id="letters"' in admin.content.decode()
+    removed = reverse("address_book:removed")
+    assert removed in admin.content.decode()
+    assert "Как удалить контакт или вернуть его?" in admin.content.decode()
     for page in (admin, client.get(url)):
         assert "Правила переписки" in page.content.decode()
         assert "Цифровые сотрудники" not in page.content.decode()
@@ -56,6 +59,8 @@ def test_help_permissions(guide, client):
         and "Подставить в пустое поле" in help_page.content.decode()
     )
     assert "?tab=review" not in help_page.content.decode()
+    assert removed not in help_page.content.decode()
+    assert "Как удалить контакт или вернуть его?" not in help_page.content.decode()
     assert client.post(help_url).status_code == 405
     response = client.get(url)
     assert response.status_code == 200 and "signature" not in response.context

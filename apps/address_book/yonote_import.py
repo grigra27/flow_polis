@@ -94,9 +94,14 @@ class Directory:
                 self.history[norm(data["email"])].append(pk)
         self.known = {}
         self.prior = defaultdict(set)
+        self.archived = (
+            Contact.removed().prefetch_related("channels", "branches").in_bulk()
+        )
         for record in SourceRecord.objects.filter(source=SOURCE).order_by("pk"):
             self.known[record.key] = record
-            if record.contact_id and record.status != "archived":
+            if record.contact_id and (
+                record.status != "archived" or record.contact_id in self.archived
+            ):
                 self.prior[record.data["identity"]].add(record.contact_id)
         self.repeats = Counter(e for r in rows for e in r["data"].get("emails", []))
         self.contacts = {}
@@ -216,6 +221,13 @@ class Directory:
         )
         prior = self.prior[d["identity"]]
         d["candidate_ids"] = sorted(prior | addresses | numbers)
+        # Preserve a revision of a deleted source without reviving its card or
+        # importing new addresses. Never infer a deletion from shared email alone.
+        if prior & self.archived.keys():
+            require(len(prior) == 1)
+            flags.append("Сверить новую версию с карточкой")
+            d["outcome"] = "addition"
+            return self.archived[next(iter(prior))], None, []
         # An unchanged source identity is evidence only with the same name and company.
         candidates = (
             prior

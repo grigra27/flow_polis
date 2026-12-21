@@ -151,6 +151,10 @@ def suggest(
     for t in rule.targets:
         channel = pool.get(t["key"])
         if not channel or channel["stamp"] != t["stamp"]:
+            if t["key"].startswith("channel:"):
+                return stop(
+                    "Контакт изменён или удалён. Проверьте получателей и сохраните правило заново."
+                )
             return stop("Канал, контакт или менеджер изменился. Перепроверьте правило.")
         value = channel["value"]
         if value.casefold() in used:

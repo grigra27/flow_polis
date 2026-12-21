@@ -21,7 +21,9 @@ class ContactForm(forms.ModelForm):
         label="Тип",
         choices=[(k, v) for k, v in KINDS.items() if k not in ("insurer", "branch")],
     )
-    status = forms.ChoiceField(label="Статус контакта", choices=statuses)
+    status = forms.ChoiceField(
+        label="Статус контакта", choices=[s for s in statuses if s[0] != "archived"]
+    )
     roles = TextList(
         label="Роли · по одной в строке",
         required=False,

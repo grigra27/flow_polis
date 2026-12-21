@@ -124,6 +124,9 @@ def listing(request, ctx):
     )
     chosen = params.get("contact")
     position = next((n for n, r in enumerate(rows) if r["key"] == chosen), None)
+    if position is None and chosen and chosen.isdecimal() and len(chosen) <= 18:
+        if Contact.objects.filter(pk=chosen, status="archived").exists():
+            raise Http404
     pagination = Paginator(rows, 18)
     current = pagination.get_page(
         position // 18 + 1 if position is not None else params.get("page")
@@ -331,6 +334,13 @@ TRANSFER_GROUPS = {
 }
 
 
+def working_sources():
+    # A subquery leaves nullable contact rows lockable on PostgreSQL.
+    return SourceRecord.objects.exclude(
+        contact_id__in=Contact.objects.filter(status="archived").values("pk")
+    )
+
+
 def transfer_page(user, group, page_number, *, lock=False):
     from .yonote import digest
     from .yonote_import import mark
@@ -338,9 +348,11 @@ def transfer_page(user, group, page_number, *, lock=False):
     if group not in TRANSFER_GROUPS:
         raise Http404
     flag = TRANSFER_GROUPS[group][1]
-    pending = SourceRecord.objects.filter(
-        source="yonote", status__in=["review", "clarify"]
-    ).order_by("pk")
+    pending = (
+        working_sources()
+        .filter(source="yonote", status__in=["review", "clarify"])
+        .order_by("pk")
+    )
     ids = [pk for pk, flags in pending.values_list("pk", "flags") if flag in flags]
     pager = Paginator(ids, 30).get_page(page_number)
     rows = pending.filter(pk__in=pager.object_list)
@@ -433,7 +445,7 @@ def review(request, ctx):
         return queue_context(request, ctx)
     if request.GET.get("source"):
         source = get_object_or_404(
-            SourceRecord.objects.select_related("contact"),
+            working_sources().select_related("contact"),
             pk=number(request.GET["source"]),
         )
         ctx.update(
@@ -445,10 +457,14 @@ def review(request, ctx):
             ),
         )
         if source.source == "history":
-            ctx["related"] = Contact.objects.filter(
-                channels__kind="email",
-                channels__value__iexact=source.data.get("email", ""),
-            ).distinct()
+            ctx["related"] = (
+                Contact.objects.exclude(status="archived")
+                .filter(
+                    channels__kind="email",
+                    channels__value__iexact=source.data.get("email", ""),
+                )
+                .distinct()
+            )
             if request.user.has_perm("billing.view_billingtask"):
                 from apps.billing.models import BillingTask
 
@@ -457,14 +473,17 @@ def review(request, ctx):
                 )
         return
     candidates = (
-        SourceRecord.objects.filter(status__in=["review", "clarify"])
+        working_sources()
+        .filter(status__in=["review", "clarify"])
         .exclude(source="audit")
         .select_related("contact")
         .defer("raw")
     )
     lookup = defaultdict(list)
-    for address, cid in Channel.objects.filter(kind="email").values_list(
-        "value", "contact_id"
+    for address, cid in (
+        Channel.objects.filter(kind="email")
+        .exclude(contact__status="archived")
+        .values_list("value", "contact_id")
     ):
         lookup[address.strip().casefold()].append(cid)
     queue = []
@@ -590,7 +609,7 @@ def index(request):
 def resolve(request, pk):
     if not can_create_from_policy(request.user):
         raise PermissionDenied
-    source = get_object_or_404(SourceRecord.objects.select_for_update(), pk=pk)
+    source = get_object_or_404(working_sources().select_for_update(), pk=pk)
     status = request.POST.get("status")
     if source.status not in ("review", "clarify") or status not in (
         "accepted",
@@ -640,6 +659,10 @@ def editor(request, pk=None):
         if pk
         else Contact()
     )
+    if contact.status == "archived":
+        if request.method == "POST":
+            return stale()
+        raise Http404
     if (
         pk
         and not rights["reviewer"]
@@ -658,7 +681,7 @@ def editor(request, pk=None):
     src = None
     if not pk and request.GET.get("source") and rights["reviewer"]:
         src = get_object_or_404(
-            SourceRecord, pk=number(request.GET["source"]), source="history"
+            working_sources(), pk=number(request.GET["source"]), source="history"
         )
         initial = {
             "insurer": src.data.get("insurer_id"),
@@ -696,7 +719,7 @@ def editor(request, pk=None):
                 for f in channels.forms
                 if f.cleaned_data and f.instance.status != "archived"
             ]
-            if not active and contact.status != "archived":
+            if not active:
                 form.add_error(None, "Нужен хотя бы один действующий способ связи.")
             values = [ch.value for ch in active]
             if values and not data.get("separate"):
@@ -706,6 +729,7 @@ def editor(request, pk=None):
                         channels__private=False,
                         channels__value__in=values,
                     )
+                    .exclude(status="archived")
                     .exclude(pk=pk)
                     .distinct()[:8]
                 )

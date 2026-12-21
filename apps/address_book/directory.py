@@ -168,8 +168,9 @@ def directory(
     if insurer:
         people = people.filter(insurer_id=insurer)
     channels = Channel.objects.order_by("pk")
+    people = people.exclude(status="archived")
     if not reviewer:
-        people = people.filter(private=False).exclude(status="archived")
+        people = people.filter(private=False)
         channels = channels.filter(private=False).exclude(status="archived")
     for c in people.prefetch_related(
         "branches", Prefetch("channels", queryset=channels)

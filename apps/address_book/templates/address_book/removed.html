@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Удалённые контакты · Адресная книга{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'ecosystem/css/insurer_list.css' %}">
+<link rel="stylesheet" href="{% static 'ecosystem/css/ecosystem.css' %}">
+<link rel="stylesheet" href="{% static 'address_book/book.css' %}?v=17f">
+{% endblock %}
+{% block content %}
+{% url 'address_book:index' as book %}
+<div class="ecosystem-page ins-root book">
+    <header class="ins-page-header book-line">
+        <a class="btn-mgr-back" href="{{ book }}">← Контакты</a>
+    </header>
+    <section class="mgr-section book-body mx-auto col-xl-8">
+        {% block removal %}
+        <h1 class="ins-page-title">Удалённые контакты</h1>
+        {% if cards %}<p>После восстановления контакт вернётся на проверку. Старые правила переписки не включатся.</p>{% endif %}
+        {% for card in cards %}
+        <div class="book-channel">
+            <div class="text-break">
+                <strong>{% firstof card.name card.department card.organization "Без имени" %}</strong>
+                <div>{% firstof card.insurer card.branch card.organization %} · {{ card.updated_at|date:"d.m.Y H:i" }}</div>
+            </div>
+            <a class="btn-mgr-back" href="{% url 'address_book:restore' card.pk %}">Восстановить</a>
+        </div>
+        {% empty %}<p>Удалённых контактов нет.</p>{% endfor %}
+        {% if cards.has_other_pages %}
+        <nav class="book-line" aria-label="Страницы">
+            {% if cards.has_previous %}<a href="?page={{ cards.previous_page_number }}">← Назад</a>{% endif %}
+            <span>{{ cards.number }} из {{ cards.paginator.num_pages }}</span>
+            {% if cards.has_next %}<a href="?page={{ cards.next_page_number }}">Дальше →</a>{% endif %}
+        </nav>
+        {% endif %}
+        {% endblock %}
+    </section>
+</div>
+{% endblock %}

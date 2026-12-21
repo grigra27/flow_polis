@@ -1,0 +1,32 @@
+{% extends "address_book/removed.html" %}
+{% block title %}{% if restore %}Восстановить{% else %}Удалить{% endif %} контакт · Адресная книга{% endblock %}
+{% block removal %}
+<h1 class="ins-page-title">{% if restore %}Восстановить{% else %}Удалить{% endif %} контакт?</h1>
+<div class="text-break">
+    <strong>{% firstof card.name card.department card.organization "Без имени" %}</strong>
+    <div>{% firstof card.insurer card.branch card.organization %}</div>
+    {% for ch in card.channels.all %}{% if ch.status != "archived" %}
+    <div>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}{% if ch.private %} · Закрытый{% endif %}</div>
+    {% endif %}{% endfor %}
+</div>
+{% if restore %}
+<p>Контакт вернётся в книгу со статусом «На проверке». Закрытые сведения останутся закрытыми. Старые правила не включатся.</p>
+{% else %}
+<p>Карточка исчезнет из контактов и очереди проверки. История сохранится. Администратор сможет вернуть карточку из раздела «Удалённые».</p>
+{% endif %}
+{% if rule_count %}
+<div class="book-alert">
+    <strong>Правил переписки с этим контактом — {{ rule_count }}.</strong>
+    Подстановка по этим правилам {% if restore %}останется недоступной{% else %}остановится{% endif %}, даже если адрес стоит в копии.
+    Проверьте получателей и сохраните правила заново.
+</div>
+{% endif %}
+<form method="post" class="book-actions">
+    {% csrf_token %}
+    <input type="hidden" name="version" value="{{ card.version }}">
+    <input type="hidden" name="signature" value="{{ signature }}">
+    <a class="btn-mgr-back" href="{% if restore %}{% url 'address_book:removed' %}{% else %}{{ book }}?{% if review %}tab=review&amp;{% endif %}contact={{ card.pk }}{% endif %}">Отмена</a>
+    {% if restore %}<button class="btn-mgr-edit" type="submit">Восстановить контакт</button>
+    {% else %}<button class="btn btn-danger" type="submit">Удалить контакт</button>{% endif %}
+</form>
+{% endblock %}

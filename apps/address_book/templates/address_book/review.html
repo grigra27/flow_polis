@@ -1,7 +1,7 @@
 {% load insurer_tags %}
 {% if source %}
 <section class="mgr-section">
-    <div class="mgr-section-head book-line"><h2 class="mgr-section-head-title">Закрытая запись № {{ source.pk }} · {{ source.source }} · {{ source.status }}</h2><a href="?tab=review">← На проверке</a></div>
+    <div class="mgr-section-head book-line"><h2 class="mgr-section-head-title">Закрытая запись № {{ source.pk }} · {{ source.source }} · {{ source.status }}</h2><a href="{% querystring source=None %}">← На проверке</a></div>
     <div class="book-body">
         {% if source.contact %}<a href="{{ book }}?contact={{ source.contact_id }}">Открыть контакт · {{ source.contact.name|default:"Без имени" }}</a>{% endif %}
         {% if source.source == "history" %}
@@ -60,11 +60,40 @@
 {% endif %}
 {% if reviewer %}
 <section class="mgr-section">
-    <div class="mgr-section-head book-line"><strong>На проверке · {{ queue.paginator.count }} записей · {{ history_count }} адресов из истории</strong>
-        <div class="book-actions"><a href="{% querystring queue=None page=None %}">Все</a><a href="{% querystring queue='yonote' page=None %}">Перенос</a><a href="{% querystring queue='history' page=None %}">Исходящие</a><a href="{% querystring queue='staff' page=None %}">Правки</a></div></div>
+    <div class="mgr-section-head book-line"><strong>На проверке · {{ queue.paginator.count }} записей{% if not transfer_groups %} · {{ history_count }} адресов из истории{% endif %}</strong>
+        <div class="book-actions"><a href="{% querystring queue=None group=None page=None %}">Все</a><a href="{% querystring queue='yonote' group=None page=None %}">Перенос</a><a href="{% querystring queue='history' group=None page=None %}">Исходящие</a><a href="{% querystring queue='staff' group=None page=None %}">Правки</a></div></div>
+    {% if transfer_groups %}
+    <nav class="book-actions p-3" aria-label="Группы переноса">
+        <a class="book-state{% if not group %} active{% endif %}" href="{% querystring group=None page=None %}">Весь перенос</a>
+        {% for code, item in transfer_groups.items %}
+        <a class="book-state{% if group == code %} active{% endif %}" {% if group == code %}aria-current="page"{% endif %} href="{% querystring group=code page=None %}">{{ item.0 }}</a>
+        {% endfor %}
+    </nav>
+    {% endif %}
+    {% if group and queue %}
+    <form method="post" action="{% url 'address_book:resolve_group' %}" id="transfer-review">{% csrf_token %}
+        <input type="hidden" name="group" value="{{ group }}">
+        <input type="hidden" name="page" value="{{ queue.number }}">
+        <input type="hidden" name="signature" value="{{ transfer_signature }}">
+        <div class="px-3 pb-3">
+            {% if available %}
+            <div class="book-line">
+                <label><input type="checkbox" data-all> Выбрать все доступные на странице <span aria-live="polite" data-count></span></label>
+                <div class="book-actions">
+                    <button class="btn-mgr-edit" name="status" value="accepted">Проверено</button>
+                    <button class="btn-mgr-back" name="status" value="clarify">Нужно уточнить</button>
+                </div>
+            </div>
+            {% endif %}
+            <small>Меняется только отметка разбора источника. Строки без флажка проверьте по отдельности.</small>
+        </div>
+    </form>
+    {% endif %}
     <table class="mgr-table"><thead><tr><th>Источник и контакт</th><th>Организация</th><th>Основание</th></tr></thead><tbody>
     {% for s in queue %}
-    <tr><td><a href="{% querystring source=s.pk %}">{{ s.title }}</a><small>{{ s.source }}{% if s.status == "clarify" %} · Нужно уточнить{% endif %}{% if s.linked %} · Уже в книге{% endif %}</small></td>
+    <tr><td><div class="book-actions">
+        {% if group and s.selectable %}<input type="checkbox" form="transfer-review" name="rows" value="{{ s.pk }}" aria-label="Выбрать запись № {{ s.pk }}">{% endif %}
+        <a href="{% querystring source=s.pk %}">{{ s.title }}</a></div><small>{{ s.source }}{% if s.status == "clarify" %} · Нужно уточнить{% endif %}{% if s.linked %} · Уже в книге{% endif %}</small></td>
     <td>{% if s.company %}{% insurer_logo s.company size='small' %}{% else %}{{ s.contact.organization }}{% endif %}{% if s.office %}<small>{% branch_logo s.office size='small' %}</small>{% endif %}</td>
     <td>{% if s.source == "history" %}{% if s.data.purpose == "forward" %}Передача{% else %}Запрос{% endif %} · {{ s.data.role }} · {{ s.data.count }} раз · {{ s.data.last }}{% endif %} {{ s.flags|join:", "|truncatechars:100 }}</td></tr>
     {% empty %}<tr><td colspan="3">Нет открытых вопросов.</td></tr>{% endfor %}

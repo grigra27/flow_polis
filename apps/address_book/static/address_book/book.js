@@ -26,3 +26,24 @@
         else image.addEventListener("error", () => missing(image), {once:true});
     });
 })();
+
+(() => {
+    const form = document.getElementById("transfer-review");
+    const all = form?.querySelector("[data-all]");
+    if (!all) return;
+    const rows = Array.from(form.elements).filter(el => el.name === "rows");
+    const refresh = () => {
+        const count = rows.filter(el => el.checked).length;
+        all.checked = count === rows.length;
+        all.indeterminate = count > 0 && !all.checked;
+        form.querySelector("[data-count]").textContent = `(${count} из ${rows.length})`;
+        form.querySelectorAll("button").forEach(button => button.disabled = count === 0);
+    };
+    all.addEventListener("change", () => {
+        rows.forEach(el => el.checked = all.checked);
+        refresh();
+    });
+    rows.forEach(el => el.addEventListener("change", refresh));
+    window.addEventListener("pageshow", refresh);
+    refresh();
+})();

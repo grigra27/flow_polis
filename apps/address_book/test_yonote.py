@@ -253,3 +253,28 @@ def test_prior_contact_supplement_and_private_integrity(source):
     old.save()
     with pytest.raises(ValueError):
         run(folder)
+
+
+@pytest.mark.parametrize("wrap", ["", "_", "__", "**", "***", "~~", "`"])
+@pytest.mark.parametrize("address", ["name@example.test", "__name_a_@example.test"])
+def test_markdown_mail_boundaries(wrap, address):
+    from .yonote import markdown
+
+    link = f"{wrap}[{address}](mailto:{address}){wrap}"
+    text = f"Тест, отдел, {link}\n"
+    (row,) = markdown("### Компания\n" + text, "fixture.md")
+    assert row["data"]["emails"] == [address]
+    assert row["data"]["extra_emails"] == []
+    assert row["raw"]["text"] == text
+    assert row["data"]["links"] == [[address, "mailto:" + address]]
+
+
+def test_visible_mail_never_uses_hidden_target():
+    from .yonote import markdown
+
+    text = "Тест, __[shown@example.test](mailto:hidden@example.test)__\n"
+    plain = "Второй, __real@example.test\n"
+    row, second = markdown("### Компания\n" + text + plain, "fixture.md")
+    assert row["data"]["emails"] == ["shown@example.test"]
+    assert "Расхождение или ошибка mailto" in row["flags"]
+    assert second["data"]["emails"] == ["__real@example.test"]

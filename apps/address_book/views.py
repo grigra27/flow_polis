@@ -246,6 +246,108 @@ def decide_route(request, ctx):
     return redirect(request.get_full_path())
 
 
+TRANSFER_GROUPS = {
+    "invoices": ("Счета и взносы", "Проверить работу со счетами или взносами"),
+    "all": ("Все территории", "Все территории без уточнения"),
+    "mixed": ("Все и отдельные", "Все и отдельные территории"),
+    "phones": ("Телефоны", "Разобрать телефон или добавочный"),
+    "current": ("Актуальность", "Проверить актуальность или замену"),
+}
+
+
+def transfer_page(user, group, page_number, *, lock=False):
+    from .yonote import digest
+    from .yonote_import import mark
+
+    if group not in TRANSFER_GROUPS:
+        raise Http404
+    flag = TRANSFER_GROUPS[group][1]
+    pending = SourceRecord.objects.filter(
+        source="yonote", status__in=["review", "clarify"]
+    ).order_by("pk")
+    ids = [pk for pk, flags in pending.values_list("pk", "flags") if flag in flags]
+    pager = Paginator(ids, 30).get_page(page_number)
+    rows = pending.filter(pk__in=pager.object_list)
+    if lock:
+        rows = rows.select_for_update()
+    rows = list(rows)
+    contacts = (
+        Contact.objects.filter(pk__in=[r.contact_id for r in rows])
+        .order_by("pk")
+        .prefetch_related("channels", "branches")
+    )
+    if lock:
+        contacts = contacts.select_for_update()
+    contacts = {c.pk: c for c in contacts}
+    state = []
+    for row in rows:
+        row.contact = contacts.get(row.contact_id)
+        revision = mark(row.contact) if row.contact else None
+        raw_digest = digest(row.raw)
+        row.selectable = (
+            row.status == "review"
+            and flag in row.flags
+            and row.contact is not None
+            and row.contact.status != "archived"
+            and row.data.get("outcome") in (None, "new", "matched")
+            and row.data.get("created_contact", revision) == revision
+            and row.data.get("raw_digest", raw_digest) == raw_digest
+        )
+        state.append([model_to_dict(row), row.pk, revision])
+    pager.object_list = rows
+    return pager, token(["transfer", user.pk, group, pager.number, state])
+
+
+@never_cache
+@login_required
+@require_POST
+@transaction.atomic
+def resolve_group(request):
+    if not request.user.has_perm("address_book.review_sources"):
+        raise PermissionDenied
+    group = request.POST.get("group")
+    status = request.POST.get("status")
+    ids = request.POST.getlist("rows")
+    if (
+        group not in TRANSFER_GROUPS
+        or status not in ("accepted", "clarify")
+        or not 1 <= len(ids) <= 30
+        or len(set(ids)) != len(ids)
+    ):
+        return HttpResponse("Проверьте выбор строк и действие.", status=400)
+    page_number = number(request.POST.get("page"))
+    pager, signature = transfer_page(request.user, group, page_number, lock=True)
+    eligible = {str(r.pk): r for r in pager if r.selectable}
+    if (
+        page_number != pager.number
+        or request.POST.get("signature") != signature
+        or not set(ids) <= eligible.keys()
+    ):
+        return stale()
+    batch_id = uuid4().hex
+    for pk in ids:
+        row = eligible[pk]
+        row.status = status
+        row.save(update_fields=["status"])
+        audit(
+            request.user,
+            "Групповой разбор переноса",
+            dict(
+                pk=row.pk,
+                group=group,
+                batch_id=batch_id,
+                previous="review",
+                status=status,
+            ),
+            row.contact,
+        )
+    messages.success(
+        request,
+        f"Обработано записей переноса — {len(ids)}. Контакты и назначения не менялись.",
+    )
+    return home(tab="review", queue="yonote", group=group, page=pager.number)
+
+
 def review(request, ctx):
     from apps.billing.observer import addresses
     from apps.billing.services import add_months
@@ -309,7 +411,19 @@ def review(request, ctx):
         lookup[address.strip().casefold()].append(cid)
     queue = []
     selected = request.GET.get("queue", "")
-    for s in candidates.order_by("pk"):
+    group = request.GET.get("group") if selected == "yonote" else None
+    if selected == "yonote":
+        ctx["transfer_groups"] = TRANSFER_GROUPS
+    if group:
+        pager, signature = transfer_page(request.user, group, request.GET.get("page"))
+        ctx.update(
+            group=group,
+            queue=pager,
+            transfer_signature=signature,
+            available=sum(row.selectable for row in pager),
+        )
+    rows = pager if group else candidates.order_by("pk")
+    for s in rows:
         email = s.data.get("email", "") or ""
         s.linked = lookup[email.strip().casefold()]
         if selected and s.source != selected:
@@ -323,6 +437,8 @@ def review(request, ctx):
             ctx["companies"].get(s.contact.insurer_id) if s.contact_id else None
         )
         s.office = ctx["offices"].get(s.data.get("branch_id"))
+        if group:
+            continue
         hints = normalize(" ".join(map(str, s.flags)))
         s.rank = (
             0
@@ -334,6 +450,8 @@ def review(request, ctx):
             else 3
         )
         queue.append(s)
+    if group:
+        return
     queue.sort(key=lambda s: s.rank)
     ctx["queue"] = Paginator(queue, 30).get_page(request.GET.get("page"))
     ctx["history_count"] = len(

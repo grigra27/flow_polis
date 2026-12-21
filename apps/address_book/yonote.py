@@ -323,7 +323,9 @@ def markdown(body, filename):
             continue
         pending.append(line)
         raw = "".join(pending)
-        visible = LINK.sub(r"\1", raw)
+        # Keep the label separate from surrounding Markdown, including "__".
+        # Underscores inside the label are part of the address.
+        visible = LINK.sub(r" \1 ", raw)
         addrs = emails(visible)
         if not addrs:
             continue

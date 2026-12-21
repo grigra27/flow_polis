@@ -210,3 +210,88 @@ def test_edit_and_return_to_review(client, card):
     assert client.post(decision(card), old).status_code == 409
     assert client.post(decision(card), submit(client, card)).status_code == 302
     assert not client.get(REVIEW).context["total"]
+
+
+def test_quick_queue_order_navigation_and_later(client, reviewer):
+    from .review_contacts import INVOICES
+
+    company = Insurer.objects.create(insurer_name="Образец")
+
+    def add(name, *, bills=False, private=False, warn=False):
+        flags = ([INVOICES] if bills else []) + (["Проверить почту"] if warn else [])
+        c = Contact.objects.create(
+            name=name, insurer=company, private=private, flags=flags
+        )
+        Channel.objects.create(
+            contact=c, kind="email", value=f"sample{c.pk}@example.test"
+        )
+        return c
+
+    blocked = add("А", bills=True, private=True)
+    warning = add("Б", bills=True, warn=True)
+    first = add("Я", bills=True)
+    first.territories = ["all", "Север <учебный>"]
+    first.save()
+    other_blocked = add("А", private=True)
+    other_warning = add("Б", warn=True)
+    second = add("В")
+    last = add("Г")
+    page = client.get(REVIEW)
+    assert list(page.context["nearby"]) == [
+        first,
+        warning,
+        blocked,
+        second,
+        last,
+        other_warning,
+        other_blocked,
+    ]
+    html = page.content.decode()
+    assert (
+        page.context["card"] == first
+        and 'value="confirm"' in html
+        and 'name="checked"' not in html
+    )
+    assert (
+        "Все территории (без назначения получателей)" in html
+        and "Север &lt;учебный&gt;" in html
+    )
+    assert {k: n for k, _, n in page.context["filters"]} == dict(
+        all=7, invoices=3, quick=3, attention=4, later=0
+    )
+    query = f"filter=quick&insurer={company.pk}"
+    quick = REVIEW + "&" + query
+    page = client.get(quick)
+    assert page.context["card"] == first and page.context["following"] == second
+    assert "Без замечаний" in page.content.decode()
+    editor = reverse("address_book:editor", args=[first.pk]) + "?review=1&" + query
+    assert client.get(editor).context["review_url"] == quick + f"&contact={first.pk}"
+    response = client.post(
+        decision(first) + "?" + query,
+        dict(
+            action="confirm", signature=page.context["review_signature"], next=second.pk
+        ),
+        follow=True,
+    )
+    assert (
+        response.context["card"] == second
+        and response.context["active_filter"] == "quick"
+    )
+    assert (
+        response.context["insurer"] == company
+        and "Обслуживает" not in response.content.decode()
+    )
+    response = client.post(
+        decision(second) + "?" + query,
+        dict(
+            action="later", signature=response.context["review_signature"], next=last.pk
+        ),
+        follow=True,
+    )
+    assert response.context["card"] == last and response.context["total"] == 1
+    assert client.get(REVIEW + "&filter=later").context["card"] == second
+    assert client.get(REVIEW).context["nearby"][-1] == second
+    assert client.get(REVIEW + "&filter=invoices").context["card"] == warning
+    assert client.get(REVIEW + "&filter=attention").context["total"] == 4
+    assert "filter=quick" in client.get(BOOK + "?tab=help").content.decode()
+    assert not Route.objects.exists()

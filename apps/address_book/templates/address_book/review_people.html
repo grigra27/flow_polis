@@ -1,6 +1,6 @@
 {% load insurer_tags %}
 <section class="mgr-section rv-filters">
-    <nav class="book-actions" aria-label="Фильтры проверки">
+    <nav class="book-actions mw-100" aria-label="Фильтры проверки">
         {% for key, title, count in filters %}<a href="{% querystring filter=key contact=None %}" {% if key == active_filter %}aria-current="page"{% endif %}>{{ title }} <b>{{ count }}</b></a>{% endfor %}
     </nav>
     <form class="book-actions">
@@ -36,6 +36,7 @@
                 <a href="{{ book }}?contact={{ card.pk }}">Открыть карточку ↗</a>
             </div>
             <div class="rv-org">{% include "address_book/logo.html" with c=card size="medium" %}{% if card.workplace %}<span> · {{ card.workplace }}</span>{% endif %}</div>
+            {% if areas %}<div><strong>Обслуживает</strong> · {{ areas|join:", " }}</div>{% endif %}
             <div class="rv-channels">
                 {% for ch in card.visible_channels %}
                 <div>

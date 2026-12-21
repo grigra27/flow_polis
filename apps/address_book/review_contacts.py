@@ -27,6 +27,7 @@ CONFIRMED = "Подтверждение контакта"
 FILTERS = {
     "all": "Все",
     "invoices": "Счета и взносы",
+    "quick": "Без замечаний",
     "attention": "Требуют внимания",
     "later": LATER,
 }
@@ -132,10 +133,20 @@ def queue_context(request, ctx):
         check_card(contact)
         contact.later = contact.last_action == LATER
         cards.append(contact)
-    cards.sort(key=lambda c: (c.later, not c.invoices, c.name.casefold(), c.pk))
+    cards.sort(
+        key=lambda c: (
+            c.later,
+            not c.invoices,
+            c.attention,
+            bool(c.blocked),
+            c.name.casefold(),
+            c.pk,
+        )
+    )
     groups = dict(
         all=cards,
         invoices=[c for c in cards if c.invoices],
+        quick=[c for c in cards if not c.later and not c.attention],
         attention=[c for c in cards if c.attention],
         later=[c for c in cards if c.later],
     )
@@ -155,8 +166,16 @@ def queue_context(request, ctx):
     index = next((i for i, c in enumerate(cards) if c.pk == pk), 0)
     start = max(0, min(index - 3, len(cards) - 7))
     current = cards[index]
+    territories = [
+        "Все территории (без назначения получателей)"
+        if area.strip().casefold() == "all"
+        else area.strip()
+        for area in current.territories
+        if isinstance(area, str) and area.strip()
+    ]
     ctx.update(
         card=current,
+        areas=list(dict.fromkeys(territories)),
         position=index + 1,
         nearby=cards[start : start + 7],
         previous=cards[index - 1] if len(cards) > 1 else None,

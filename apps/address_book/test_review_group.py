@@ -1,8 +1,10 @@
 from unittest.mock import patch
 
 import pytest
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth.models import User
 from django.urls import reverse
+
+from .test_book import grant
 
 from .models import Channel, Contact, Route, SourceRecord
 from .yonote_import import mark
@@ -24,7 +26,7 @@ FLAGS = {
 @pytest.fixture
 def reviewer(client):
     user = User.objects.create_user("reviewer")
-    user.user_permissions.add(Permission.objects.get(codename="review_sources"))
+    grant(user)
     client.force_login(user)
     return user
 
@@ -121,7 +123,7 @@ def test_scope_and_stale_page(client, reviewer):
     for change in [dict(page=2), dict(signature="forged"), dict(group="mixed")]:
         assert client.post(BULK, dict(data, **change)).status_code == 409
     reviewer2 = User.objects.create_user("other")
-    reviewer2.user_permissions.add(Permission.objects.get(codename="review_sources"))
+    grant(reviewer2)
     client.force_login(reviewer2)
     assert client.post(BULK, data).status_code == 409
     client.force_login(reviewer)

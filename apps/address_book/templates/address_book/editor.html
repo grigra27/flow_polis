@@ -14,6 +14,6 @@
         {% if matches %}<div class="book-alert">Возможное совпадение.
         {% for c in matches %}<a href="{{ book }}?contact={{ c.pk }}">{{ c.name }}</a> {% endfor %}
         <label><input type="checkbox" name="separate" required> Сохранить отдельно</label></div>{% endif %}
-        <div class="book-actions"><button class="btn-mgr-edit">Сохранить контакт</button><a class="btn-mgr-back" href="{{ book }}{% querystring source=None %}">Отмена</a></div>
+        <div class="book-actions"><button class="btn-mgr-edit">{% if review_url %}Сохранить и вернуться к проверке{% else %}Сохранить контакт{% endif %}</button><a class="btn-mgr-back" href="{% if review_url %}{{ review_url }}{% else %}{{ book }}{% querystring source=None %}{% endif %}">Отмена</a></div>
     </form>
 </section>

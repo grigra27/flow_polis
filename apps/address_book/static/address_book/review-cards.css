@@ -1,0 +1,33 @@
+.book .rv-filters { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.8rem; margin-bottom:1rem; padding:.8rem 1rem }
+.rv-filters nav { gap:.25rem }
+.rv-filters nav a { padding:.5rem .7rem; border-radius:8px; font-weight:600; color:var(--v2-muted) }
+.rv-filters b { margin-left:.2rem; font-variant-numeric:tabular-nums }
+.rv-filters form { flex-wrap:nowrap; min-width:0 }
+.book .rv-filters select { max-width:16rem }
+.rv-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(285px,29%); gap:1rem; align-items:start }
+.rv-layout .rv-current h2 { font-size:1.38rem }
+.rv-current .book-body { padding:1.2rem 1.4rem }
+.rv-current nav a { padding:.35rem .5rem; border-radius:7px }
+.rv-current .book-line > div { min-width:0 }
+.rv-job, .rv-org > span { color:var(--v2-muted) }
+.rv-job { margin-top:.3rem }
+.rv-item { display:block; color:var(--v2-title); padding:.7rem 1rem; border-top:1px solid var(--v2-border) }
+.rv-item[aria-current] { box-shadow:inset 3px 0 var(--v2-accent) }
+.rv-item:is([aria-current],:hover),.rv-filters nav a:is([aria-current],:hover),.rv-current nav a:hover { color:var(--v2-accent); background:#edf5ff }
+.rv-channels { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:1rem; padding:.8rem 0; border-block:1px solid var(--v2-border) }
+.rv-channels strong { font-size:1rem; display:block; margin-block:.25rem }
+.rv-action { display:grid; gap:.85rem }
+.rv-effect { padding:.8rem 1rem; border-radius:10px; background:#f2f6fb }
+.rv-targets { display:flex; flex-wrap:wrap; gap:.2rem 1rem; margin:.25rem 0; color:var(--v2-title) }
+.rv-action label input { flex:none }
+@media(max-width:920px){
+    .rv-layout { grid-template-columns:minmax(0,1fr) }
+    .rv-current .book-body { padding:1rem }
+    .rv-filters form { width:100% }
+    .rv-filters nav a { font-size:.8rem }
+}
+.rv-filters button { flex:none; white-space:nowrap }
+.rv-current .book-body > * + * { margin-top:.65rem }
+.rv-current .rv-effect { padding:.6rem .85rem }
+.rv-current .rv-action { gap:.65rem }
+.rv-channels .bi-check-circle { color:var(--v2-accent); margin-right:.25rem }

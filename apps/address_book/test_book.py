@@ -35,10 +35,13 @@ def sample(client):
     return user, i, a, b, m, c
 
 
-def grant(user, *codes):
+def grant(user):
+    user.is_staff = True
+    user.save(update_fields=["is_staff"])
     user.user_permissions.add(
         *Permission.objects.filter(
-            content_type__app_label="address_book", codename__in=codes
+            content_type__app_label="policies",
+            codename__in=("add_policy", "add_paymentschedule"),
         )
     )
 
@@ -73,10 +76,10 @@ def test_directory_privacy(sample, client):
         client.post(
             URL + "propose/", {"key": str(c.pk), "text": "Проверить должность"}
         ).status_code
-        == 302
+        == 404
     )
-    assert SourceRecord.objects.filter(source="staff").count() == 1
-    grant(u, "review_sources")
+    assert not SourceRecord.objects.filter(source="staff").exists()
+    grant(u)
     assert (
         "secret-note"
         in client.get(URL, {"tab": "review", "source": record.pk}).content.decode()
@@ -117,8 +120,11 @@ def test_rule(sample, client):
     params = dict(purpose="request", insurer_id=i.pk, branch_id=a.pk)
     url = f"{URL}?tab=route&insurer={i.pk}&branch={a.pk}"
     assert not suggest(**params)["ready"]
+    assert (
+        "Для таких писем получатели ещё не выбраны." in client.get(url).content.decode()
+    )
     assert client.post(url, {"action": "active"}).status_code == 403
-    grant(u, "confirm_routes")
+    grant(u)
     c.status = "active"
     c.save()
     ch = c.channels.first()
@@ -143,7 +149,7 @@ def test_rule(sample, client):
 
 def test_delivery(sample, client):
     u, i, a, b, m, c = sample
-    grant(u, "confirm_routes")
+    grant(u)
     contact = Contact.objects.create(branch=b, name="Куратор", status="active")
     cc = Channel.objects.create(
         contact=contact, value="copy@example.org", kind="email", status="active"
@@ -166,7 +172,7 @@ def test_delivery(sample, client):
 
 def test_editor(sample, client):
     u, i, a, b, m, c = sample
-    grant(u, "add_contact", "change_contact")
+    grant(u)
     resp = client.get(URL + "new/")
     assert resp.status_code == 200
     data = {
@@ -214,7 +220,7 @@ def test_history_and_protection(sample, client):
             "count": 3,
         },
     )
-    grant(user, "review_sources")
+    grant(user)
     assert (
         client.get(URL, {"tab": "review", "source": rec.pk}).context["related"].get()
         == c
@@ -225,7 +231,10 @@ def test_history_and_protection(sample, client):
         ).status_code
         == 302
     )
-    assert "Нужно уточнить" in client.get(URL, {"tab": "review"}).content.decode()
+    assert (
+        "Нужно уточнить"
+        in client.get(URL, {"tab": "review", "queue": "history"}).content.decode()
+    )
     assert (
         client.post(
             reverse("address_book:resolve", args=[rec.pk]), {"status": "accepted"}
@@ -238,7 +247,7 @@ def test_history_and_protection(sample, client):
 
 def test_no_fallback(sample, client):
     user, i, a, b, m, c = sample
-    grant(user, "confirm_routes")
+    grant(user)
     common = f"{URL}?tab=route&insurer={i.pk}"
     specific = common + f"&branch={a.pk}"
     assert (
@@ -268,7 +277,7 @@ def test_no_fallback(sample, client):
 
 def test_editor_empty_extra(sample, client):
     u, i, a, b, m, c = sample
-    grant(u, "add_contact")
+    grant(u)
     resp = client.get(URL + "new/")
     data = {
         "signature": resp.context["signature"],
@@ -326,7 +335,7 @@ def test_private_review_readable_and_escaped(sample, client):
         args = {"tab": "review", "source": record.pk}
         if kind == "json":
             assert client.get(URL, args).status_code == 403
-            grant(user, "review_sources")
+            grant(user)
         response = client.get(URL, args)
         assert response.status_code == 200
         before = response.content.decode().split("<summary>Исходная запись")[0]

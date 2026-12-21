@@ -1,7 +1,12 @@
-{% load insurer_tags %}
+{% load insurer_tags static %}
+<link rel="stylesheet" href="{% static 'address_book/review-cards.css' %}?v=17f1">
+{% if people %}
+{% include "address_book/review_people.html" %}
+{% else %}
+<div class="book-line mb-3"><h2>Разбор источников</h2><a class="btn-mgr-back" href="{{ book }}?tab=review">← К проверке контактов</a></div>
 {% if source %}
 <section class="mgr-section">
-    <div class="mgr-section-head book-line"><h2 class="mgr-section-head-title">Закрытая запись № {{ source.pk }} · {{ source.source }} · {{ source.status }}</h2><a href="{% querystring source=None %}">← На проверке</a></div>
+    <div class="mgr-section-head book-line"><h2 class="mgr-section-head-title">{% include "address_book/review_origin.html" with origin=source.source %} · {% if source.status == "review" %}На проверке{% elif source.status == "clarify" %}Нужно уточнить{% elif source.status == "accepted" %}Проверено{% elif source.status == "once" %}Разовый случай{% elif source.status == "archived" %}Устарело{% else %}Закрытая запись{% endif %}</h2><a href="{% querystring source=None %}">← На проверке</a></div>
     <div class="book-body">
         {% if source.contact %}<a href="{{ book }}?contact={{ source.contact_id }}">Открыть контакт · {{ source.contact.name|default:"Без имени" }}</a>{% endif %}
         {% if source.source == "history" %}
@@ -45,23 +50,10 @@
     </div>
 </section>
 {% else %}
-{% if month %}
-<section class="mgr-section mb-3">
-    <form class="mgr-section-head book-line"><strong>Билли · {{ groups|length }} групп · {{ pending }} незавершённых дел · {{ unique }} уникальных адресов</strong>
-        <input type="hidden" name="tab" value="review"><input type="month" name="month" value="{{ month }}" aria-label="Месяц"><button class="btn-mgr-back">Показать</button></form>
-    <div class="book-body">
-        {% for g in groups %}
-        <a class="book-line py-2 border-bottom" href="{% url 'digital_employees:index' %}?period={{ month }}#addresses">
-            <span>{% if g.purpose == "used" %}Уже отправлено{% else %}До запроса{% endif %} · {{ g.insurer }} · {{ g.branch }}</span>
-            <span>{% if g.decision %}Решение № {{ g.version }}{% else %}Проверить{% endif %} · {{ g.items|length }} →</span></a>
-        {% empty %}Нет групп за выбранный месяц.{% endfor %}
-    </div>
-</section>
-{% endif %}
 {% if reviewer %}
 <section class="mgr-section">
     <div class="mgr-section-head book-line"><strong>На проверке · {{ queue.paginator.count }} записей{% if not transfer_groups %} · {{ history_count }} адресов из истории{% endif %}</strong>
-        <div class="book-actions"><a href="{% querystring queue=None group=None page=None %}">Все</a><a href="{% querystring queue='yonote' group=None page=None %}">Перенос</a><a href="{% querystring queue='history' group=None page=None %}">Исходящие</a><a href="{% querystring queue='staff' group=None page=None %}">Правки</a></div></div>
+        <div class="book-actions"><a href="{% querystring queue="all" group=None page=None %}">Все</a><a href="{% querystring queue='yonote' group=None page=None %}">Перенос</a><a href="{% querystring queue='history' group=None page=None %}">История писем</a><a href="{% querystring queue='staff' group=None page=None %}">Правки</a></div></div>
     {% if transfer_groups %}
     <nav class="book-actions p-3" aria-label="Группы переноса">
         <a class="book-state{% if not group %} active{% endif %}" href="{% querystring group=None page=None %}">Весь перенос</a>
@@ -93,12 +85,13 @@
     {% for s in queue %}
     <tr><td><div class="book-actions">
         {% if group and s.selectable %}<input type="checkbox" form="transfer-review" name="rows" value="{{ s.pk }}" aria-label="Выбрать запись № {{ s.pk }}">{% endif %}
-        <a href="{% querystring source=s.pk %}">{{ s.title }}</a></div><small>{{ s.source }}{% if s.status == "clarify" %} · Нужно уточнить{% endif %}{% if s.linked %} · Уже в книге{% endif %}</small></td>
+        <a href="{% querystring source=s.pk %}">{{ s.title }}</a></div><small>{% include "address_book/review_origin.html" with origin=s.source %}{% if s.status == "clarify" %} · Нужно уточнить{% endif %}{% if s.linked %} · Уже в книге{% endif %}</small></td>
     <td>{% if s.company %}{% insurer_logo s.company size='small' %}{% else %}{{ s.contact.organization }}{% endif %}{% if s.office %}<small>{% branch_logo s.office size='small' %}</small>{% endif %}</td>
-    <td>{% if s.source == "history" %}{% if s.data.purpose == "forward" %}Передача{% else %}Запрос{% endif %} · {{ s.data.role }} · {{ s.data.count }} раз · {{ s.data.last }}{% endif %} {{ s.flags|join:", "|truncatechars:100 }}</td></tr>
+    <td>{% if s.source == "history" %}{% if s.data.purpose == "forward" %}Передача{% else %}Запрос{% endif %} · {% if s.data.role == "cc" %}Копия{% else %}Кому{% endif %} · {{ s.data.count }} раз · {{ s.data.last }}{% endif %} {{ s.flags|join:", "|truncatechars:100 }}</td></tr>
     {% empty %}<tr><td colspan="3">Нет открытых вопросов.</td></tr>{% endfor %}
     </tbody></table>
     {% include "address_book/pagination.html" with pager=queue %}
 </section>
+{% endif %}
 {% endif %}
 {% endif %}

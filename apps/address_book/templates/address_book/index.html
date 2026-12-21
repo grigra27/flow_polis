@@ -4,7 +4,8 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'ecosystem/css/insurer_list.css' %}">
 <link rel="stylesheet" href="{% static 'ecosystem/css/ecosystem.css' %}">
-<link rel="stylesheet" href="{% static 'address_book/book.css' %}">
+<link rel="stylesheet" href="{% static 'address_book/book.css' %}?v=17f">
+<link rel="stylesheet" href="{% static 'address_book/guide.css' %}?v=17f">
 {% endblock %}
 {% block content %}
 <div class="ecosystem-page ins-root book">
@@ -16,35 +17,28 @@
         </div>
         <nav class="book-tabs" aria-label="Раздел адресной книги">
             <a href="{{ book }}" {% if tab == 'contacts' %}aria-current="page"{% endif %}><i class="bi bi-person-lines-fill"></i> Контакты</a>
-            <a href="{{ book }}?tab=route{% if insurer %}&amp;insurer={{ insurer.pk }}{% endif %}{% if branch %}&amp;branch={{ branch.pk }}{% endif %}{% if manager %}&amp;manager={{ manager.pk }}{% endif %}" {% if tab == 'route' %}aria-current="page"{% endif %}><i class="bi bi-envelope"></i> Кому писать</a>
-            {% if can_review %}<a href="{{ book }}?tab=review" {% if tab == 'review' %}aria-current="page"{% endif %}><i class="bi bi-clipboard-check"></i> На проверке</a>{% endif %}
+            <a href="{% if tab == 'route' %}{{ request.get_full_path }}{% else %}{{ book }}?tab=route{% if insurer %}&amp;insurer={{ insurer.pk }}{% endif %}{% if branch %}&amp;branch={{ branch.pk }}{% endif %}{% if manager %}&amp;manager={{ manager.pk }}{% endif %}{% endif %}" {% if tab == 'route' %}aria-current="page"{% endif %}><i class="bi bi-envelope"></i> Подобрать получателей</a>
+            {% if reviewer %}<a href="{{ book }}?tab=review" {% if tab == 'review' %}aria-current="page"{% endif %}><i class="bi bi-clipboard-check"></i> На проверке</a>{% endif %}
+            <a href="{{ book }}?tab=help" {% if tab == 'help' %}aria-current="page"{% endif %}><i class="bi bi-question-circle"></i> Как пользоваться</a>
         </nav>
         {% if create and tab != "editor" %}<a class="btn-mgr-edit" href="{% url 'address_book:new' %}"><i class="bi bi-plus-lg"></i> Добавить контакт</a>{% endif %}
     </header>
-    {% if tab == 'contacts' or tab == 'route' %}
-    <form method="{% if tab == 'contacts' %}post{% else %}get{% endif %}" action="{{ book }}" class="ins-search-panel book-search">
-        {% if tab == 'contacts' %}
+    {% if tab == 'contacts' %}
+    <form method="post" action="{{ book }}" class="ins-search-panel book-search">
         {% csrf_token %}<label>Поиск<input class="form-control" type="search" name="q" value="{{ search_text }}" placeholder="Имя, отдел, вопрос, почта или телефон" maxlength="200"></label>
-        {% else %}
-        <input type="hidden" name="tab" value="route">
-        <label>Назначение<select class="form-select" name="purpose">{% for k,v in purposes.items %}<option value="{{ k }}" {% if k == purpose %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
-        {% endif %}
         <label>Страховщик<select class="form-select" name="insurer"><option value="">Все страховщики</option>{% for i in companies.values %}<option value="{{ i.pk }}" {% if i == insurer %}selected{% endif %}>{{ i }}</option>{% endfor %}</select></label>
         <label>Филиал сделки<select class="form-select" name="branch"><option value="">Все филиалы</option>{% for b in offices.values %}<option value="{{ b.pk }}" {% if b == branch %}selected{% endif %}>{{ b }}</option>{% endfor %}</select></label>
-        {% if tab == 'contacts' %}
         <label>Тип контакта<select class="form-select" name="kind"><option value="">Все типы</option>{% for k,v in kinds.items %}<option value="{{ k }}" {% if k == request.GET.kind %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
-        {% else %}
-        <label>Менеджер сделки<select class="form-select" name="manager"><option value="">Не выбран</option>{% for m in managers %}<option value="{{ m.pk }}" {% if m == manager %}selected{% endif %}>{{ m }} · {{ m.branch }}</option>{% endfor %}</select></label>
-        {% if payment_id %}<input type="hidden" name="payment" value="{{ payment_id }}">{% endif %}
-        {% endif %}
-        <button class="btn-ins-search">{% if tab == 'route' %}Подобрать{% else %}Найти{% endif %}</button>
-        <a class="btn-mgr-back" href="{{ book }}?tab={{ tab }}">Сбросить</a>
+        <button class="btn-ins-search">Найти</button>
+        <a class="btn-mgr-back" href="{{ book }}">Сбросить</a>
     </form>
     {% endif %}
     {% if tab == 'contacts' %}{% include "address_book/contacts.html" %}
     {% elif tab == 'route' %}{% include "address_book/route.html" %}
+    {% elif tab == 'help' %}{% include "address_book/help.html" %}
     {% elif tab == 'review' %}{% include "address_book/review.html" %}
     {% else %}{% include "address_book/editor.html" %}{% endif %}
 </div>
-<script defer src="{% static 'address_book/book.js' %}"></script>
+<script defer src="{% static 'address_book/book.js' %}?v=17f"></script>
+{% if tab == 'route' %}<script defer src="{% static 'address_book/route.js' %}?v=17f"></script>{% endif %}
 {% endblock %}

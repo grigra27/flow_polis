@@ -11,7 +11,6 @@ from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.forms.models import model_to_dict
 from django.http import Http404, HttpResponse
-from django.views.decorators.debug import sensitive_post_parameters
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -21,6 +20,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.insurers.models import Branch, Insurer, LeasingManager
+from apps.policies.services.policy_template import can_create_from_policy
 from .directory import KINDS, directory, normalize
 from .forms import ContactForm, Channels
 from .models import Contact, Channel, SourceRecord, Route
@@ -50,12 +50,8 @@ def stale():
 
 
 def permissions(user):
-    return dict(
-        reviewer=user.has_perm("address_book.review_sources"),
-        confirm=user.has_perm("address_book.confirm_routes"),
-        edit=user.has_perm("address_book.change_contact"),
-        create=user.has_perm("address_book.add_contact"),
-    )
+    manage = can_create_from_policy(user)
+    return dict(reviewer=manage, confirm=manage, edit=manage, create=manage)
 
 
 def page(request, **context):
@@ -145,7 +141,23 @@ def listing(request, ctx):
                 ).values("branch_id")
             )
         if record and ctx["reviewer"]:
+            from .review_contacts import prepare, valid_channel
+
             ctx["sources"] = record.sources.order_by("-pk").defer("raw")
+            ctx["assignable"] = (
+                ctx["confirm"]
+                and record.status == "active"
+                and not record.private
+                and (record.insurer_id or record.branch_id)
+                and any(
+                    ch.kind == "email"
+                    and ch.status == "active"
+                    and not ch.private
+                    and valid_channel(ch)
+                    for ch in selected["channels"]
+                )
+            )
+            prepare(request, ctx, record)
         if (
             record
             and ctx["edit"]
@@ -153,6 +165,37 @@ def listing(request, ctx):
             and record.channels.filter(private=True).exists()
         ):
             ctx["edit"] = False
+
+
+def _route_choices(ctx):
+    for purpose, title in PURPOSES.items():
+        if purpose == "quote" and ctx["payment_id"] and ctx["purpose"] != "quote":
+            continue
+        params = {"tab": "route", "purpose": purpose}
+        for field in ("insurer", "branch", "manager", "payment", "contact"):
+            value = ctx.get(field + "_id")
+            if value and (field != "contact" or ctx["confirm"]):
+                params[field] = value
+        yield purpose, title, urlencode(params)
+
+
+def _recipient_choices(pool, selected, current, existing):
+    """Mark candidates separately from the complete, currently valid selection."""
+    roles = {t["key"]: t["role"] for t in current.targets} if current else {}
+    preferred = set()
+    if selected:
+        keys = {
+            f"channel:{pk}" for pk in selected.channels.values_list("pk", flat=True)
+        }
+        preferred = keys.intersection(pool)
+    if len(preferred) == 1 and not existing:
+        roles[next(iter(preferred))] = "to"
+    rows = [
+        dict(ch, preferred=key in preferred, role=roles.get(key))
+        for key, ch in pool.items()
+    ]
+    rows.sort(key=lambda ch: (not ch["preferred"], not ch["role"]))
+    return rows, len(preferred)
 
 
 def route_context(ctx):
@@ -169,11 +212,31 @@ def route_context(ctx):
         manager_id=manager,
         payment_id=payment,
     )
-    ctx["answer"] = suggest(**args)
+    selected = None
+    if ctx.get("contact_id"):
+        selected = get_object_or_404(
+            Contact.objects.filter(private=False).exclude(status="archived"),
+            pk=ctx["contact_id"],
+        )
+    answer = suggest(**args)
+    ctx.update(answer=answer, route_choices=list(_route_choices(ctx)))
+    if payment and not matches_payment(payment, insurer, branch, manager):
+        ctx["invalid_payment"] = True
+        return
+    current = None
+    if answer["ready"]:
+        current = Route.objects.get(pk=answer["rule_id"])
+        ctx.update(
+            current_until=current.until,
+            current_scope="payment"
+            if current.payment_id
+            else "branch"
+            if current.branch_id
+            else "company",
+        )
     if not ctx["confirm"]:
         return
-    if payment and not matches_payment(payment, insurer, branch, manager):
-        return
+    ctx["route_contact"] = selected
     if purpose == "forward":
         if not branch:
             return
@@ -185,12 +248,18 @@ def route_context(ctx):
     history = list(Route.objects.filter(scope=key).order_by("-version"))
     pool = options(purpose, insurer, branch, manager)
     version = history[0].version if history else 0
+    existing = bool(history or answer["rule_id"])
+    rows, preferred = _recipient_choices(pool, selected, current, existing)
     ctx.update(
         scope=key,
         history=history,
         pool=pool,
+        route_rows=rows,
+        preferred_count=preferred,
+        replace_needed=existing,
+        inherited=bool(current and current.scope != key),
         version=version,
-        signature=token([key, manager, pool, version]),
+        signature=token([key, manager, pool, version, ctx.get("contact_id"), answer]),
         rule_insurer=insurer,
     )
 
@@ -209,6 +278,10 @@ def decide_route(request, ctx):
         except ValueError:
             return HttpResponse(status=400)
     if action == "active":
+        if ctx["replace_needed"] and request.POST.get("replace") != "yes":
+            return HttpResponse(
+                "Проверьте весь список и подтвердите изменение получателей.", status=400
+            )
         if until and until < timezone.localdate():
             return HttpResponse("Дата уже прошла.", status=400)
         used = set()
@@ -303,7 +376,7 @@ def transfer_page(user, group, page_number, *, lock=False):
 @require_POST
 @transaction.atomic
 def resolve_group(request):
-    if not request.user.has_perm("address_book.review_sources"):
+    if not can_create_from_policy(request.user):
         raise PermissionDenied
     group = request.POST.get("group")
     status = request.POST.get("status")
@@ -349,30 +422,12 @@ def resolve_group(request):
 
 
 def review(request, ctx):
-    from apps.billing.observer import addresses
-    from apps.billing.services import add_months
+    from .review_contacts import queue_context
 
-    if not (ctx["reviewer"] or ctx["confirm"] or addresses.allowed(request)):
-        raise PermissionDenied
-    if addresses.allowed(request):
-        code = request.GET.get("month") or add_months(
-            timezone.localdate().replace(day=1), 1
-        ).strftime("%Y-%m")
-        try:
-            month = date.fromisoformat(code + "-01")
-            if not 2 <= month.year <= 9998:
-                raise ValueError
-        except ValueError:
-            raise Http404
-        groups = addresses.groups(month, request.user)
-        ctx.update(
-            month=month.strftime("%Y-%m"),
-            groups=groups,
-            pending=sum(len(g["items"]) for g in groups if not g.get("decision")),
-            unique=len({a.casefold() for g in groups for a in g["options"]}),
-        )
     if not ctx["reviewer"]:
-        return
+        raise PermissionDenied
+    if not request.GET.get("source") and not request.GET.get("queue"):
+        return queue_context(request, ctx)
     if request.GET.get("source"):
         source = get_object_or_404(
             SourceRecord.objects.select_related("contact"),
@@ -411,6 +466,8 @@ def review(request, ctx):
         lookup[address.strip().casefold()].append(cid)
     queue = []
     selected = request.GET.get("queue", "")
+    if selected == "all":
+        selected = ""
     group = request.GET.get("group") if selected == "yonote" else None
     if selected == "yonote":
         ctx["transfer_groups"] = TRANSFER_GROUPS
@@ -469,17 +526,22 @@ def review(request, ctx):
 @require_http_methods(["GET", "POST"])
 def index(request):
     params = request.GET
+    ctx = permissions(request.user)
+    tab = params.get("tab", "contacts")
+    if not ctx["reviewer"] and (tab == "review" or "source" in params):
+        raise PermissionDenied
+    if not ctx["confirm"] and tab == "route" and request.method == "POST":
+        raise PermissionDenied
     if "q" in params:
         return HttpResponse("Повторите поиск из формы адресной книги.", status=400)
-    if (
-        request.method == "POST"
-        and params.get("tab", "contacts") == "contacts"
-        and "q" in request.POST
-    ):
+    if tab == "help":
+        if request.method != "GET":
+            return HttpResponse(status=405)
+        return page(request, tab=tab, can_review=ctx["reviewer"])
+    if request.method == "POST" and tab == "contacts" and "q" in request.POST:
         return search(request)
-    ctx = permissions(request.user)
     ctx.update(
-        tab=params.get("tab", "contacts"),
+        tab=tab,
         purpose=params.get("purpose", "request"),
         purposes=PURPOSES,
         companies=Insurer.objects.in_bulk(),
@@ -497,10 +559,9 @@ def index(request):
         ctx[key] = mapping.get(pk)
         ctx[key + "_id"] = pk
     ctx["payment_id"] = number(params.get("payment"))
-    from apps.billing.observer.addresses import allowed
-
-    ctx["can_review"] = ctx["reviewer"] or ctx["confirm"] or allowed(request)
+    ctx["can_review"] = ctx["reviewer"]
     if ctx["tab"] == "route":
+        ctx["contact_id"] = number(params.get("contact"))
         route_context(ctx)
         if request.method == "POST":
             return decide_route(request, ctx)
@@ -510,6 +571,10 @@ def index(request):
         review(request, ctx)
     elif ctx["tab"] == "contacts":
         listing(request, ctx)
+        chosen = params.get("contact")
+        if chosen and "search" not in params and not ctx["reviewer"]:
+            if not ctx["selected"] or ctx["selected"]["key"] != chosen:
+                raise Http404
     else:
         raise Http404
     return page(request, **ctx)
@@ -518,31 +583,9 @@ def index(request):
 @never_cache
 @login_required
 @require_POST
-def propose(request):
-    text = request.POST.get("text", "").strip()
-    key = request.POST.get("key", "")
-    selected = next((r for r in directory() if r["key"] == key), None)
-    if not selected or not text or len(text) > 2000:
-        return HttpResponse(status=400)
-    SourceRecord.objects.get_or_create(
-        key="staff:" + token([key, text, request.user.pk]),
-        defaults=dict(
-            source="staff",
-            contact=selected["record"],
-            raw={"text": text},
-            data={"key": key, "name": selected["name"], "author": request.user.pk},
-        ),
-    )
-    messages.success(request, "Предложение передано на проверку.")
-    return home(contact=key)
-
-
-@never_cache
-@login_required
-@require_POST
 @transaction.atomic
 def resolve(request, pk):
-    if not request.user.has_perm("address_book.review_sources"):
+    if not can_create_from_policy(request.user):
         raise PermissionDenied
     source = get_object_or_404(SourceRecord.objects.select_for_update(), pk=pk)
     status = request.POST.get("status")
@@ -600,6 +643,11 @@ def editor(request, pk=None):
         and (contact.private or contact.channels.filter(private=True).exists())
     ):
         raise PermissionDenied
+    review_url = None
+    if pk and rights["reviewer"] and request.GET.get("review") == "1":
+        from .review_contacts import return_url
+
+        review_url = return_url(request.GET, pk)
     before = snapshot(contact)
     signature = token([request.user.pk, before])
     data = request.POST if request.method == "POST" else None
@@ -683,6 +731,8 @@ def editor(request, pk=None):
                     request,
                     "Карточка сохранена. Назначение получателей проверяется отдельно.",
                 )
+                if review_url:
+                    return redirect(review_url)
                 return home(
                     contact=contact.pk,
                     **{
@@ -701,6 +751,7 @@ def editor(request, pk=None):
     return page(
         request,
         tab="editor",
+        review_url=review_url,
         form=form,
         channels=channels,
         signature=signature,

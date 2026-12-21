@@ -12,6 +12,7 @@
     <div class="ecosystem-hub-shell mx-auto">
         <div class="mgr-section bg-white border p-3 mb-3 d-flex align-items-center gap-3 flex-wrap">
             <a class="ecosystem-hub-title text-decoration-none" href="{% url 'address_book:index' %}"><i class="bi bi-person-lines-fill me-2"></i>Адресная книга</a>
+            <a class="text-nowrap" href="{% url 'address_book:index' %}?tab=help">Как пользоваться</a>
             <form method="post" action="{% url 'address_book:index' %}" class="flex-grow-1 d-flex gap-2">{% csrf_token %}
                 <input class="form-control" name="q" aria-label="Поиск контакта" placeholder="Имя, компания, вопрос, телефон или почта">
                 <button class="btn-mgr-edit" type="submit">Найти</button>

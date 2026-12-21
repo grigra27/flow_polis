@@ -1,48 +1,168 @@
 {% load insurer_tags %}
-<div class="book-grid">
-<section class="mgr-section">
-    <h2 class="mgr-section-head mgr-section-head-title">Условия подбора{% if payment_id %} · Взнос № {{ payment_id }}{% endif %}</h2>
-    <div class="book-body">
-        <dl>
-            <dt>Страховщик</dt>
-            <dd>{% if insurer %}<a href="{% url 'insurers:detail' insurer.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% insurer_logo insurer size='medium' %}</a>{% else %}Не выбран{% endif %}</dd>
-            <dt>Филиал сделки</dt>
-            <dd>{% if branch %}<a href="{% url 'insurers:branch_detail' branch.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% branch_logo branch size='medium' %}</a>{% elif purpose == "forward" %}Не выбран{% else %}Общее правило{% endif %}</dd>
-            {% if manager %}<dt>Менеджер сделки</dt><dd><a href="{% url 'insurers:manager_detail' manager.pk %}?book={{ request.get_full_path|urlencode:'' }}">{{ manager }}</a></dd><dt>Закреплён за</dt><dd>{% branch_logo manager.branch size='small' %}</dd>{% endif %}
-        </dl>
-        {% if manager and branch and manager.branch_id != branch.pk %}<p class="book-alert">Менеджер закреплён за другим филиалом. Подбор относится к филиалу сделки.</p>{% endif %}
-        {% if scope %}
-        <details {% if not answer.ready %}open{% endif %}>
-            <summary>Правило · {% if payment_id %}только этот взнос{% elif branch %}{{ branch }}{% else %}все филиалы{% endif %}</summary>
-            <form method="post">
-                {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
-                <p>{% if purpose == 'forward' %}Укажите «Кому» и отдельно копию куратору. {% if not payment_id %}Правило филиала не зависит от страховщика.{% endif %}{% else %}Укажите получателей. Копия необязательна.{% endif %}</p>
-                <table class="mgr-table"><thead><tr><th>Канал</th><th>Кому</th><th>Копия</th></tr></thead>
-                <tbody>{% for ch in pool.values %}<tr><td>{{ ch.title }}<small>{{ ch.value }}</small></td>
-                    <td><input type="checkbox" aria-label="Кому {{ ch.title }}" name="to" value="{{ ch.key }}"></td>
-                    <td><input type="checkbox" aria-label="Копия {{ ch.title }}" name="cc" value="{{ ch.key }}"></td></tr>
-                {% empty %}<tr><td colspan="3">Нет доступных адресов. Проверьте контакт и его почту в книге.</td></tr>{% endfor %}</tbody></table>
-                <label class="mt-2">Действует по дату включительно · необязательно<input name="until" type="date"></label>
-                <div class="book-actions">
-                    {% if pool %}<button name="action" value="active" class="btn-mgr-edit">Подтвердить правило</button>{% endif %}
-                    <button name="action" value="blocked" class="btn-mgr-back">Приостановить</button>
-                    {% if history %}<button name="action" value="revoked" class="btn-mgr-back text-danger">Отозвать</button>{% endif %}
+<div class="ab-route">
+    <div class="ab-intro">
+        <h2>Для какого письма нужны адреса?</h2>
+        <a href="{{ book }}?tab=help#letters">Как использовать подборку <i class="bi bi-arrow-right"></i></a>
+    </div>
+    <nav class="ab-purposes" aria-label="Вид письма">
+        {% for key,title,query in route_choices %}
+        <a href="{{ book }}?{{ query }}" {% if key == purpose %}aria-current="page"{% endif %}>
+            <i class="bi {% if key == 'request' %}bi-receipt{% elif key == 'forward' %}bi-envelope-paper{% else %}bi-chat-left-text{% endif %}"></i>
+            <span>{{ title }}<small>{% if key == 'request' %}Получить счёт у страховщика{% elif key == 'forward' %}Передать счёт на оплату{% else %}Узнать условия страхования{% endif %}</small></span>
+        </a>
+        {% endfor %}
+    </nav>
+    {% if invalid_payment %}
+        <p class="book-alert">Данные сделки изменились. <a href="{% url 'policies:scheduled_payments' %}">Откройте взнос заново</a> и проверьте получателей.</p>
+    {% else %}
+    {% if not payment_id %}
+    <form method="get" action="{{ book }}" id="route-filter" class="ins-search-panel ab-filter">
+        <input type="hidden" name="tab" value="route">
+        <input type="hidden" name="purpose" value="{{ purpose }}">
+        {% if route_contact %}<input type="hidden" name="contact" value="{{ route_contact.pk }}">{% endif %}
+        {% if purpose != 'forward' %}
+        <label>Страховщик
+            <select class="form-select" name="insurer" required>
+                <option value="">Выберите компанию</option>
+                {% for i in companies.values %}<option value="{{ i.pk }}" {% if i == insurer %}selected{% endif %}>{{ i }}</option>{% endfor %}
+            </select>
+        </label>
+        {% endif %}
+        <label>Филиал сделки
+            <select class="form-select" name="branch" {% if purpose == 'forward' %}required{% endif %}>
+                <option value="">{% if purpose == 'forward' %}Выберите филиал{% else %}Общий список страховщика{% endif %}</option>
+                {% for b in offices.values %}<option value="{{ b.pk }}" {% if b == branch %}selected{% endif %}>{{ b }}</option>{% endfor %}
+            </select>
+        </label>
+        {% if purpose == 'forward' %}
+        <label>Менеджер сделки
+            <select class="form-select" name="manager">
+                <option value="">Без менеджера</option>
+                {% for m in managers %}<option value="{{ m.pk }}" {% if m == manager %}selected{% endif %}>{{ m }} · {{ m.branch }}</option>{% endfor %}
+            </select>
+        </label>
+        {% endif %}
+        <button class="btn-mgr-edit"><i class="bi bi-search"></i> Подобрать</button>
+        <a class="btn-mgr-back" href="{{ book }}?tab=route&amp;purpose={{ purpose }}">Сбросить</a>
+    </form>
+    {% endif %}
+    <p id="route-changed" class="book-alert" hidden role="status">Условия изменились. Нажмите «Подобрать», чтобы увидеть подходящих получателей.</p>
+    <div class="ab-result" id="route-result">
+        <section class="mgr-section ab-addresses">
+            <h2 class="mgr-section-head">Получатели письма</h2>
+            <div class="book-body">
+                {% if answer.ready %}
+                <dl>
+                    <dt>Кому</dt><dd>{% for address in answer.to %}<strong>{{ address }}</strong><br>{% endfor %}</dd>
+                    <dt>Копия</dt><dd>{% for address in answer.cc %}{{ address }}<br>{% empty %}Не назначена{% endfor %}</dd>
+                </dl>
+                <div class="book-ok"><i class="bi bi-check-circle"></i>
+                    {% if current_scope == 'payment' %}Назначены для этого взноса{% elif current_scope == 'branch' %}Назначены для филиала сделки{% else %}Общий список страховщика{% endif %}{% if current_until %} до {{ current_until|date:"d.m.Y" }} включительно{% endif %}.
                 </div>
-            </form>
+                {% elif not insurer and purpose != 'forward' or not branch and purpose == 'forward' %}
+                <p class="ab-prompt"><i class="bi bi-envelope"></i>
+                    {% if purpose == 'forward' %}Выберите филиал сделки. Если письмо получает менеджер, укажите и его.{% else %}Выберите страховщика. Для конкретной сделки укажите её филиал, чтобы учесть отдельные назначения.{% endif %}
+                </p>
+                {% else %}
+                <div class="book-alert">{% if answer.reason == "Нет подтверждённого правила для этого назначения." %}Для таких писем получатели ещё не выбраны.{% else %}{{ answer.reason }}{% endif %}</div>
+                {% if confirm %}<p>Проверьте адреса и назначьте получателей ниже.</p>{% else %}<p>Уточните получателей у администратора адресной книги.</p>{% endif %}
+                {% endif %}
+                {% if confirm and contact_id %}
+                <div class="ab-focus">
+                    {% if route_contact %}
+                    <strong>Из карточки · <a href="{{ book }}?contact={{ route_contact.pk }}">{{ route_contact.name|default:route_contact.organization|default:"Контакт" }}</a></strong>
+                    {% if not scope %}Выберите условия, чтобы проверить почту.
+                    {% elif not preferred_count %}Нет доступной подтверждённой почты для этих условий. Проверьте компанию, филиал и отметку проверки в карточке.
+                    {% elif replace_needed %}Адрес выделен в списке. Текущие назначения сохранены. Выберите роль для нужной почты.
+                    {% elif preferred_count == 1 %}Почта отмечена в «Кому» для проверки. Выбор ещё не сохранён.
+                    {% else %}Есть несколько подходящих адресов. Выберите нужный в списке ниже.{% endif %}
+                    {% else %}Выбранный контакт недоступен. Вернитесь в <a href="{{ book }}">контакты</a> и проверьте карточку.{% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </section>
+        <aside class="mgr-section">
+            <h2 class="mgr-section-head">{% if payment_id %}Только этот взнос{% else %}Как применить{% endif %}</h2>
+            <div class="book-body">
+                {% if insurer and purpose != 'forward' or insurer and payment_id %}<a class="ab-entity" href="{% url 'insurers:detail' insurer.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% insurer_logo insurer size='small' %}</a>{% endif %}
+                {% if branch %}<a class="ab-entity" href="{% url 'insurers:branch_detail' branch.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% branch_logo branch size='small' %}</a>{% endif %}
+                {% if manager and purpose == 'forward' %}
+                <a class="ab-entity" href="{% url 'insurers:manager_detail' manager.pk %}?book={{ request.get_full_path|urlencode:'' }}">Менеджер · {{ manager }}</a>
+                {% if branch and manager.branch_id != branch.pk %}<div class="book-alert">Менеджер закреплён за другим филиалом. Подбор учитывает филиал сделки.</div>{% endif %}
+                {% endif %}
+                {% if purpose == 'quote' %}
+                <p>Список для запроса условий можно сверить здесь. В письмо он автоматически не подставляется.</p>
+                {% elif purpose == 'forward' or answer.cc %}
+                <p>{% if purpose == 'forward' %}Обязательна копия куратору. {% endif %}В форме взноса нет отдельного поля «Копия». Такой список доступен для сверки. Не переносите копию в «Кому».</p>
+                {% else %}
+                <p>В <a href="{% url 'policies:scheduled_payments' %}">очередных взносах</a> откройте запрос счёта. Если проверки пройдены, нажмите «Подставить в пустое поле». Уже введённый адрес сохранится.</p>
+                {% endif %}
+                <small>Подбор доступен сотрудникам. Письмо отсюда не отправляется.</small>
+            </div>
+        </aside>
+    </div>
+    {% if confirm and scope %}
+    <section id="route-editor" class="mgr-section">
+        <details {% if not answer.ready or route_contact %}open{% endif %}>
+            <summary class="mgr-section-head">{% if answer.ready %}Изменить получателей{% else %}Назначить получателей{% endif %}</summary>
+            <div class="book-body">
+                <div class="ab-scope">
+                    <strong>{% if purpose == 'request' %}Запрос счёта{% elif purpose == 'forward' %}Передача в лизинг{% else %}Запрос предложения{% endif %}</strong>
+                    {% if payment_id %}Только для открытого взноса. Списки филиала и компании останутся прежними.
+                    {% elif purpose == 'forward' %}Для всех сделок филиала «{{ branch }}» независимо от страховщика, кроме взносов с отдельным назначением. Если выберете менеджера, при его смене потребуется новая проверка.
+                    {% elif branch %}Только для «{{ insurer }}» и филиала «{{ branch }}». Для остальных филиалов ничего не изменится.
+                    {% else %}Для всех филиалов «{{ insurer }}» без отдельного назначения. Чтобы ограничить выбор одним филиалом, укажите его выше и нажмите «Подобрать».
+                    {% endif %}
+                </div>
+                {% if pool %}
+                <form method="post" id="route-save">
+                    {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
+                    <p>В «Кому» отметьте тех, кто должен ответить или выполнить просьбу. В «Копия» — тех, кого нужно уведомить. {% if purpose == 'forward' %}<strong>Укажите куратора в копии.</strong>{% else %}Копия необязательна.{% endif %}</p>
+                    <table class="mgr-table">
+                        <thead><tr><th scope="col">Контакт и почта</th><th scope="col">Кому</th><th scope="col">Копия</th></tr></thead>
+                        <tbody>
+                        {% for ch in route_rows %}
+                        <tr {% if ch.preferred %}class="picked"{% endif %}>
+                            <td>{{ ch.title }} {% if ch.preferred %}<span class="book-state">Из карточки</span>{% endif %}<small>{{ ch.value }}</small></td>
+                            <td><input type="checkbox" aria-label="Кому · {{ ch.title }} · {{ ch.value }}" name="to" value="{{ ch.key }}" {% if ch.role == 'to' %}checked{% endif %}></td>
+                            <td><input type="checkbox" aria-label="Копия · {{ ch.title }} · {{ ch.value }}" name="cc" value="{{ ch.key }}" {% if ch.role == 'cc' %}checked{% endif %}></td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    <div class="ab-save">
+                        <label>Последний день действия, если нужен<input name="until" type="date" value="{{ current_until|date:'Y-m-d' }}"></label>
+                        {% if replace_needed %}
+                        <label><input type="checkbox" name="replace" value="yes" required>
+                        {% if inherited %}Сохранить отдельный список для выбранных условий. Общий список останется прежним.{% else %}Заменить прежнее назначение целиком. Останутся только отмеченные адреса.{% endif %}
+                        </label>
+                        {% endif %}
+                        <button type="submit" class="btn-mgr-edit" name="action" value="active">Сохранить получателей</button>
+                    </div>
+                    <small>Сотрудники увидят этот список при следующем подборе. Открытые письма не изменятся.</small>
+                </form>
+                {% else %}<p>Нет доступных адресов. Проверьте рабочую почту и статус в <a href="{{ book }}">контактах</a>.</p>{% endif %}
+                <details>
+                    <summary>Приостановить подбор{% if history %} или отозвать назначение{% endif %}</summary>
+                    <p>Для указанных условий подбор остановится. Более общий список не подставится. Чтобы возобновить подбор, сохраните получателей заново.</p>
+                    <form method="post" class="book-actions">
+                        {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
+                        <button class="btn-mgr-back" name="action" value="blocked">Приостановить</button>
+                        {% if history %}<button class="btn-mgr-back text-danger" name="action" value="revoked">Отозвать</button>{% endif %}
+                    </form>
+                </details>
+                {% if history %}
+                <details>
+                    <summary>История назначений</summary>
+                    {% for h in history %}
+                    <p>{{ h.created_at|date:"d.m.Y H:i" }} · {% if h.status == 'active' %}Список сохранён{% elif h.status == 'blocked' %}Подбор приостановлен{% else %}Назначение отозвано{% endif %}{% if h.until %} по {{ h.until|date:"d.m.Y" }}{% endif %}
+                    {% for t in h.targets %}<small>{% if t.role == 'to' %}Кому{% else %}Копия{% endif %} · {{ t.stamp.0 }}</small>{% endfor %}</p>
+                    {% endfor %}
+                </details>
+                {% endif %}
+            </div>
         </details>
-        {% if history %}<details><summary>История правила</summary>
-        {% for h in history %}<p>№ {{ h.version }} · {{ h.created_at|date:"d.m.Y H:i" }} · сотрудник № {{ h.author_id }} · {% if h.status == 'active' %}Подтверждено{% elif h.status == 'blocked' %}Пауза{% else %}Отозвано{% endif %}{% if h.until %} до {{ h.until|date:"d.m.Y" }}{% endif %}</p>
-        {% for t in h.targets %}<small>{% if t.role == 'to' %}Кому{% else %}Копия{% endif %} · {{ t.stamp.0 }}</small>{% endfor %}{% endfor %}
-        </details>{% endif %}{% endif %}
-    </div>
-</section>
-<aside class="mgr-section">
-    <h2 class="mgr-section-head mgr-section-head-title">Получатели</h2>
-    <div class="book-body">
-        <div class="{% if answer.ready %}book-ok{% else %}book-alert{% endif %}">{{ answer.reason }}</div>
-        <dl><dt>Кому</dt><dd>{{ answer.to|join:", "|default:"Не определено" }}</dd>
-        <dt>Копия</dt><dd>{{ answer.cc|join:", "|default:"Не назначена" }}</dd></dl>
-        <small>Перед отправкой проверьте историю и документы. Подбор не меняет полис и не отправляет письмо.</small>
-    </div>
-</aside>
+    </section>
+    {% endif %}
+    {% endif %}
 </div>

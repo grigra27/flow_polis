@@ -1,0 +1,76 @@
+{% load insurer_tags %}
+<section class="mgr-section rv-filters">
+    <nav class="book-actions" aria-label="Фильтры проверки">
+        {% for key, title, count in filters %}<a href="{% querystring filter=key contact=None %}" {% if key == active_filter %}aria-current="page"{% endif %}>{{ title }} <b>{{ count }}</b></a>{% endfor %}
+    </nav>
+    <form class="book-actions">
+        <input type="hidden" name="tab" value="review">
+        <input type="hidden" name="filter" value="{{ active_filter }}">
+        <select class="form-select" name="insurer" aria-label="Страховщик">
+            <option value="">Все страховщики</option>
+            {% for company in companies.values %}<option value="{{ company.pk }}" {% if company == insurer %}selected{% endif %}>{{ company }}</option>{% endfor %}
+        </select>
+        <button class="btn-mgr-back">Показать</button>
+    </form>
+</section>
+{% if card %}
+<div class="rv-layout">
+    <section class="mgr-section rv-current">
+        <div class="mgr-section-head book-line">
+            <div class="book-actions">
+                <span class="book-state review">{% if card.later %}Отложено{% elif card.private %}Закрытый контакт{% elif card.attention %}Требует внимания{% else %}На проверке{% endif %}</span>
+                {% if card.invoices %}<span class="book-state">Счета и взносы</span>{% endif %}
+            </div>
+            <nav class="book-actions" aria-label="Карточки">
+                {% if previous %}<a href="{% querystring contact=previous.pk %}" aria-label="Предыдущая карточка"><i class="bi bi-chevron-left"></i></a>{% endif %}
+                <strong>{{ position }} из {{ total }}</strong>
+                {% if following %}<a href="{% querystring contact=following.pk %}" aria-label="Следующая карточка"><i class="bi bi-chevron-right"></i></a>{% endif %}
+            </nav>
+        </div>
+        <div class="book-body">
+            <div class="book-line">
+                <div>
+                    <h2>{% firstof card.name card.department "Имя не указано" %}</h2>
+                    <div class="rv-job">{{ card.position|default:"Должность не указана" }}{% if card.department and card.name %} · {{ card.department }}{% endif %}</div>
+                </div>
+                <a href="{{ book }}?contact={{ card.pk }}">Открыть карточку ↗</a>
+            </div>
+            <div class="rv-org">{% include "address_book/logo.html" with c=card size="medium" %}{% if card.workplace %}<span> · {{ card.workplace }}</span>{% endif %}</div>
+            <div class="rv-channels">
+                {% for ch in card.visible_channels %}
+                <div>
+                    <small>{% if ch.kind == "phone" %}Телефон{% else %}Электронная почта{% endif %}{% if ch.label %} · {{ ch.label }}{% endif %}</small>
+                    <strong>{% if not ch.reason and not card.blocked %}<i class="bi bi-check-circle" aria-label="К подтверждению"></i>{% endif %}{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}</strong>
+                    {% if ch.reason %}<span class="book-state review">{{ ch.reason }}</span>{% endif %}
+                </div>
+                {% empty %}<div>Нет способов связи</div>{% endfor %}
+            </div>
+            {% if card.topics or card.roles %}<div><strong>Вопросы и роли</strong> · {{ card.topics }}{% if card.topics and card.roles %} · {% endif %}{{ card.roles|join:", " }}</div>{% endif %}
+            {% if card.blocked and card.warnings %}<div>{{ card.warnings|join:" " }}</div>
+            {% endif %}
+            {% include "address_book/review_action.html" %}
+            {% if card.imports %}<div class="book-actions">{% for s in card.imports %}<a href="{% querystring source=s.pk contact=card.pk %}">Сверить с источником{% if not forloop.first or not forloop.last %} {{ forloop.counter }}{% endif %} ↗</a>{% endfor %}</div>{% endif %}
+        </div>
+    </section>
+    <aside class="mgr-section">
+        <div class="mgr-section-head book-line"><h2 class="mgr-section-head-title">Очередь контактов</h2><span class="mgr-section-head-badge">{{ total }}</span></div>
+        <nav aria-label="Ближайшие карточки">
+            {% for item in nearby %}
+            <a class="rv-item" href="{% querystring contact=item.pk %}" {% if item.pk == card.pk %}aria-current="page"{% endif %}>
+                <strong>{% firstof item.name item.department "Имя не указано" %}</strong>
+                <small>{% include "address_book/logo.html" with c=item size="small" %}</small>
+            </a>
+            {% endfor %}
+        </nav>
+    </aside>
+</div>
+{% else %}
+<section class="mgr-section book-body text-center py-5">
+    <h2>Нет карточек для проверки</h2>
+    {% if insurer or active_filter != "all" %}<a class="d-inline-block" href="{{ book }}?tab=review">Сбросить фильтры</a>{% endif %}
+</section>
+{% endif %}
+<div class="book-actions mt-3">
+    <a href="{{ book }}?tab=review&amp;queue=yonote">Разбор источников</a>
+    <a href="{{ book }}?tab=review&amp;queue=history">История писем</a>
+</div>

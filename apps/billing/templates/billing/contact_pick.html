@@ -1,7 +1,7 @@
 {% if task %}
 <div class="border rounded p-2 my-2 small text-break">
     <a class="fw-semibold" href="{% url 'address_book:index' %}?tab=route&amp;purpose={{ purpose }}&amp;insurer={{ policy.insurer_id|default:'' }}&amp;branch={{ policy.branch_id|default:'' }}&amp;manager={{ policy.leasing_manager_id|default:'' }}&amp;payment={{ task.payment_schedule_id }}">
-        <i class="bi bi-person-lines-fill"></i> {% if purpose == 'request' %}Запрос счёта{% else %}Передача в лизинг{% endif %} · Подобрать из книги
+        <i class="bi bi-person-lines-fill"></i> {% if purpose == 'request' %}Запрос счёта{% else %}Передача в лизинг{% endif %} · Подобрать получателей
     </a>
     <div>{{ pick.reason }}</div>
     {% if pick.ready %}

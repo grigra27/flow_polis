@@ -1,0 +1,33 @@
+<form class="rv-action" method="post" action="{% url 'address_book:review_contact' check.pk %}{% querystring contact=None tab=None %}">
+    {% csrf_token %}
+    <input type="hidden" name="signature" value="{{ review_signature }}">
+    {% if people %}<input type="hidden" name="next" value="{{ following.pk|default:'' }}">
+    {% else %}<input type="hidden" name="origin" value="contacts">{% endif %}
+    {% if check.blocked %}<div class="book-alert">{{ check.blocked }}</div>
+    {% else %}
+    <div class="rv-effect">
+        {% if people %}
+        <strong>{% if check.imports %}Сверьте данные из телефонной книги.{% else %}Контакт ещё не проверяли.{% endif %}</strong>
+        Подтвердятся карточка и данные с галочкой.
+        {% else %}
+        <strong>Подтвердятся карточка и рабочие данные</strong>
+        <div class="rv-targets">{% for ch in check.eligible %}<span>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}</span>{% endfor %}</div>
+        {% endif %}
+        <small>Получателей писем назначают отдельно.</small>
+    </div>
+    {% if check.warnings %}
+    <div class="book-alert">
+        {% for text in check.warnings %}<div>{{ text }}</div>{% endfor %}
+        <label class="mt-2"><input type="checkbox" name="checked" value="yes" required> Сведения и способы связи сверены</label>
+    </div>
+    {% endif %}
+    {% endif %}
+    <div class="book-actions">
+        {% if not check.blocked %}<button class="btn-mgr-edit" name="action" value="confirm"><i class="bi bi-check2"></i> Подтвердить контакт</button>{% endif %}
+        {% if people %}
+        <a class="btn-mgr-back" href="{% url 'address_book:editor' check.pk %}{% querystring review=1 contact=check.pk tab=None %}">Исправить</a>
+        {% if not check.later %}<button class="btn-mgr-back" name="action" value="later" formnovalidate>Уточнить позже</button>{% endif %}
+        {% if following %}<a class="ms-auto" href="{% querystring contact=following.pk %}">Пропустить →</a>{% endif %}
+        {% endif %}
+    </div>
+</form>

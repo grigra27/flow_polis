@@ -2,6 +2,17 @@
     <h2 class="mgr-section-head mgr-section-head-title">{% if form.instance.pk %}Редактирование{% else %}Новый контакт{% endif %}</h2>
     <form method="post" class="book-body">{% csrf_token %}
         <input type="hidden" name="signature" value="{{ signature }}">
+        <p>Укажите имя или название и хотя бы один телефон или адрес почты без статуса «Архив».</p>
+        <details class="mb-3">
+            <summary>Как заполнить дополнительные поля</summary>
+            <ul class="mb-0 mt-2">
+                <li><strong>Подпись</strong> поясняет, для чего нужен номер или адрес, например «Бухгалтерия».</li>
+                <li><strong>Только ответственным</strong> — карточку видят только те, кто может редактировать адресную книгу.</li>
+                <li><strong>Закрытый</strong> — только редакторы видят этот телефон или адрес. Остальная карточка остаётся доступной, если её не скрыли целиком.</li>
+                <li><strong>Территории</strong> — города или регионы, которые обслуживает контакт.</li>
+                <li><strong>Роли</strong> — чем занимается человек, например «Куратор» или «Бухгалтер». Роли не влияют на доступ.</li>
+            </ul>
+        </details>
         {{ form.non_field_errors }}
         <div class="book-fields">{% for field in form %}<label>{{ field.label }} {{ field }}{{ field.errors }}</label>{% endfor %}</div>
         <h3 class="mt-4">Способы связи</h3>

@@ -78,16 +78,6 @@ class ContactForm(forms.ModelForm):
             ]
         }
 
-    def clean(self):
-        d = super().clean()
-        if not any(d.get(k) for k in ("organization", "branch", "insurer")):
-            raise forms.ValidationError("Укажите организацию.")
-        if not d.get("department") and not d.get("position"):
-            raise forms.ValidationError("Укажите подразделение или должность.")
-        if not d.get("topics"):
-            self.add_error("topics", "Укажите круг вопросов.")
-        return d
-
 
 class ChannelForm(forms.ModelForm):
     status = forms.ChoiceField(label="Статус", initial="review", choices=statuses)

@@ -3,15 +3,10 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import os
-from django.core.exceptions import ValidationError
-from django.core.validators import validate_email
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
-from ..mail_builders import (
-    build_alliance_forward_email_payload,
-    get_alliance_backup_manager,
-)
+from .book_rules import MULTIPLE, resolve
 from ..models import BillingTask, BillingTaskEvent
 
 MSK = ZoneInfo("Europe/Moscow")
@@ -73,15 +68,6 @@ def advise(row, receipt, month):
         )
 
 
-def address(raw):
-    value = (raw or "").strip()
-    try:
-        validate_email(value)
-    except ValidationError:
-        return ""
-    return value
-
-
 @sensitive_variables()
 def project(request, row, receipt, month):
     advise(row, receipt, month)
@@ -122,23 +108,13 @@ def project(request, row, receipt, month):
             "Сверить изменения сотрудника и историю передачи. Проект закрыт."
         )
         return
-    manager = policy.leasing_manager
-    to = address(manager.email) if manager else ""
-    backup = get_alliance_backup_manager()
-    cc = address(backup.email) if backup else ""
-    if cc.casefold() == to.casefold():
-        cc = ""
-    draft = build_alliance_forward_email_payload(task, [to] if to else [])
-    options = draft["metadata"]["manager_emails_snapshot"]
-    if to and to not in options:
-        return
-    if cc and cc not in options:
-        return
+    rule = resolve(row.payment, "forward")
     return dict(
-        to=to,
-        cc=cc,
-        subject=draft["subject"],
-        body=draft["body_text"],
+        rule=rule,
+        to=", ".join(rule["to"]),
+        cc=", ".join(rule["cc"]),
+        subject=task.build_alliance_letter_subject(),
+        body=task.build_alliance_letter_text(),
         bill=receipt["bill"],
         when=receipt["when"],
         request_no=row.letters[0].email.pk,
@@ -165,11 +141,17 @@ def routes(context):
                 )
             elif group["purpose"] == "new" and row.state == "pending":
                 row.action_due = row.deadline
-                row.next_action = (
-                    "Уточнить у сотрудника, был ли запрос вне Flow. Проект готов."
-                    if item.get("address")
-                    else "Уточнить адресата запроса у ответственного сотрудника."
-                )
+                rule = item["rule"]
+                if rule["ready"]:
+                    row.issues = [
+                        "В справочнике несколько адресов. Сверьте выбор по правилу."
+                        if message == MULTIPLE
+                        else message
+                        for message in row.issues
+                    ]
+                    row.next_action = "Адрес по правилу. Уточнить, был ли запрос вне Flow. До сверки не отправлять."
+                else:
+                    row.next_action = rule["reason"] + " Проверьте отправки вне Flow."
 
 
 def enabled():

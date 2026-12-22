@@ -2,7 +2,7 @@
 <section id="addresses" class="mgr-section" style="scroll-margin-top:110px">
     <div class="mgr-section-head">
         <strong class="mgr-section-head-title"><i class="bi bi-person-check"></i> Адресаты запросов · {{ address_groups|length }}</strong>
-        <span class="ob-muted">Только Билли · Без отправки</span>
+        <span class="ob-muted">Реальная отправка выключена</span>
     </div>
     <div class="mgr-section-body">
         <p class="ob-muted mb-2">Состав группы за {{ month|date:"F Y" }} не зависит от фильтров. Решение действует только для отмеченных дел этой версии. Справочник не меняется.</p>
@@ -19,7 +19,21 @@
             {% else %}
             <p class="my-2">Связанных исходящих в Flow нет. Отправлял ли сотрудник запрос из Outlook или другим способом? До ответа запрос заблокирован.</p>
             {% endif %}
-            <div class="ob-muted mb-2">Справочник · {{ g.choices|join:", "|default:"нет адресов" }}</div>
+            {% if g.purpose == "new" %}
+            {% for item in g.items %}
+            <div class="border rounded p-2 mb-2 text-break{% if item.pk == row.payment.pk %} border-primary{% endif %}">
+                <a href="{% url 'digital_employees:payment' item.pk %}{% querystring period=code %}">Взнос № {{ item.pk }} · {{ item.number }}</a>
+                {% if item.rule.ready %}
+                <div><strong>Кому · {{ item.rule.to.0 }}</strong> · {{ item.rule.reason }}</div>
+                {% else %}
+                <div class="ob-notice">Ожидает проверки · {{ item.rule.reason }}</div>
+                {% if item.book.ready %}<div>По правилу · {{ item.book.to.0 }} · {{ item.book.reason }}</div>{% endif %}
+                {% endif %}
+                {% if item.address %}<div>Ручной выбор · {{ item.address }}</div>{% endif %}
+                <a class="small" href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;payment={{ item.pk }}&amp;insurer={{ item.insurer_id }}&amp;branch={{ item.branch_id }}&amp;manager={{ item.manager_id|default:'' }}">Правила переписки</a>
+            </div>
+            {% endfor %}
+            {% endif %}
             {% if g.decision %}
             <div class="ob-advice mb-2">{{ g.decision.source }} · {{ g.decision.address }} · {{ g.decision.author_name }} · {{ g.decision.created_at|date:"d.m.Y H:i" }}</div>
             <form method="post" action="{% url 'digital_employees:addresses' %}">
@@ -27,13 +41,17 @@
                 <button class="btn btn-outline-danger btn-sm" name="action" value="revoke">Отозвать решение № {{ g.version }}</button>
             </form>
             {% elif g.history %}<p class="ob-muted">Действующего решения нет. Проверьте состав группы.</p>{% endif %}
+            {% if g.purpose == "new" %}<details class="mb-2" {% if row %}open{% endif %}>
+                <summary>Тексты запросов и ручной выбор адреса</summary>
+                <p class="ob-muted mt-2">Решение для группы не изменит правило. При расхождении адресов проект потребует сверки.</p>
+            {% endif %}
             <form method="post" action="{% url 'digital_employees:addresses' %}">
                 {% csrf_token %}<input type="hidden" name="token" value="{{ g.token }}">
                 <fieldset class="my-2">
-                    <legend class="fs-6 fw-semibold">{% if g.purpose == "used" %}Фактический получатель{% else %}Получатель проекта{% endif %}</legend>
+                    <legend class="fs-6 fw-semibold">{% if g.purpose == "used" %}Фактический получатель{% else %}Ручной выбор из карточки страховщика{% endif %}</legend>
                     {% for address in g.options %}
                     <label class="d-block"><input type="radio" name="address" value="{{ address }}" required {% if g.decision.address == address %}checked{% endif %}> {{ address }}</label>
-                    {% empty %}Какой адрес подтвердил страховщик? Подходящего адреса в справочнике нет.{% endfor %}
+                    {% empty %}В карточке страховщика нет адресов для ручного выбора.{% endfor %}
                 </fieldset>
                 <strong>Включите нужные дела. Снимите отметку, чтобы исключить дело.</strong>
                 {% for item in g.items %}
@@ -46,7 +64,7 @@
                     <div class="ob-muted">SMTP принял запрос {{ item.sent_at|date:"d.m.Y H:i" }} · Кому {{ item.used }}</div>
                     {% else %}
                     <details {% if item.pk == row.payment.pk %}open{% endif %}>
-                        <summary>Проект запроса · {% if item.address %}{{ item.address }} · Подтверждено{% elif item.suggestion %}{{ item.suggestion }} · Единственный адрес справочника{% else %}Адрес не выбран{% endif %}</summary>
+                        <summary>Проект запроса · {% if item.rule.ready %}{{ item.rule.to.0 }}{% else %}Ожидает проверки{% endif %}</summary>
                         <div class="bg-light rounded p-3 my-2">
                             <strong>{{ item.project.subject }}</strong>
                             <div class="mt-2" style="white-space:pre-wrap">{{ item.project.body_text }}</div>
@@ -59,6 +77,7 @@
                 <button class="btn btn-sm btn-primary" name="action" value="confirm">{% if g.purpose == "used" %}Подтвердить прошлый адрес{% else %}Выбрать для проектов{% endif %} · Только отмеченные дела</button>
                 {% endif %}
             </form>
+            {% if g.purpose == "new" %}</details>{% endif %}
             {% if g.history %}
             <details class="mt-2">
                 <summary>История решений · {{ g.history|length }}</summary>

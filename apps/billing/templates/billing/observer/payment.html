@@ -1,5 +1,5 @@
 {% extends "billing/observer/base.html" %}
-{% load currency_filters billing_contacts %}
+{% load currency_filters %}
 {% block observation %}
 {% with payment=row.payment task=row.task policy=row.payment.policy %}
 <div class="task-layout">
@@ -129,10 +129,14 @@
         </section>
     </div>
 </div>
-<section class="mgr-section"><div class="mgr-section-body">
-    {% contact_pick task 'request' %}
-    {% contact_pick task 'forward' %}
-</div></section>
+{% if row.proposal and not row.forwards %}
+<div class="ob-muted mt-2">
+    Реальная отправка выключена.
+    {% if row.state == "pending" or row.state == "requested" %}
+    <a href="{% url 'address_book:index' %}?tab=route&amp;purpose={% if row.state == 'requested' %}forward{% else %}request{% endif %}&amp;payment={{ payment.pk }}&amp;insurer={{ policy.insurer_id }}&amp;branch={{ policy.branch_id }}&amp;manager={{ policy.leasing_manager_id|default:'' }}">Правила переписки · {% if row.state == "requested" %}Передача в лизинг{% else %}Запрос счёта{% endif %}</a>
+    {% endif %}
+</div>
+{% endif %}
 {% include "billing/observer/handover.html" %}
 {% endwith %}
 {% endblock %}

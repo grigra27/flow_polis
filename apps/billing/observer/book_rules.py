@@ -1,0 +1,94 @@
+"""Read-only addressing of previews. No envelope, dispatch or mailbox permission."""
+
+from apps.address_book import services
+from apps.address_book.models import Route
+
+MULTIPLE = "У страховщика несколько адресов. Адресат не подтверждён."
+
+
+def hold(rule, reason):
+    return dict(rule, ready=False, to=[], cc=[], reason=reason)
+
+
+def resolve(payment, purpose):
+    policy = payment.policy
+    # lookup() also calls addresses.groups() for the manual task form. Use the
+    # shared resolver directly to avoid recursion and creating a dispatch ticket.
+    rule = services.suggest(
+        purpose=purpose,
+        insurer_id=policy.insurer_id,
+        branch_id=policy.branch_id,
+        manager_id=policy.leasing_manager_id,
+        payment_id=payment.pk,
+    )
+    return _preview(rule, purpose)
+
+
+def _preview(rule, purpose):
+    if not rule["ready"]:
+        return rule
+    if purpose == "request":
+        if len(rule["to"]) != 1:
+            return hold(
+                rule, "В правиле несколько получателей. Уточните один адрес запроса."
+            )
+        if rule["cc"]:
+            return hold(
+                rule,
+                "В правиле есть копия. Сверьте состав вручную, копию исключать нельзя.",
+            )
+    return rule
+
+
+def request_rules(payments):
+    """Share the branch lookup within this read only, never a payment exception."""
+    exceptions = set(
+        Route.objects.filter(
+            purpose="request", payment_id__in=payments.keys()
+        ).values_list("payment_id", flat=True)
+    )
+    common = {}
+    for pk, payment in payments.items():
+        policy = payment.policy
+        key = (policy.insurer_id, policy.branch_id)
+        if pk in exceptions:
+            yield pk, resolve(payment, "request")
+        else:
+            if key not in common:
+                # No payment_id here. An exception added concurrently must
+                # never supply another payment's recipient.
+                common[key] = _preview(
+                    services.suggest(
+                        purpose="request",
+                        insurer_id=policy.insurer_id,
+                        branch_id=policy.branch_id,
+                    ),
+                    "request",
+                )
+            yield pk, common[key]
+
+
+def request_rule(payment, item, previous, decision, rule):
+    item["book"] = rule
+    if item["issues"]:
+        return hold(rule, item["issues"][0])
+    if not payment.policy.dfa_active:
+        return hold(rule, "Договор закрыт. Сверьте актуальность взноса.")
+    if previous and previous != decision:
+        return hold(
+            rule,
+            "Ручное решение отозвано. Проверьте группу заново."
+            if not previous.address
+            else "Состав или данные группы изменились. Перепроверьте ручное решение.",
+        )
+    if item["excluded"]:
+        return hold(rule, "Взнос исключён из ручного решения. Нужна сверка группы.")
+    if (
+        decision
+        and rule["ready"]
+        and decision.address.casefold() != rule["to"][0].casefold()
+    ):
+        return hold(
+            rule, "Адрес по правилу отличается от ручного выбора. Сверьте оба адреса."
+        )
+    return rule

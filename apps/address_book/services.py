@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.billing.mail_builders import get_alliance_branch_extra_emails
 from apps.insurers.models import Insurer, LeasingManager
 from apps.policies.models import PaymentSchedule
-from .models import Channel, Route
+from .models import Channel, Route, SourceRecord
 
 PURPOSES = {
     "request": "Запрос счёта",
@@ -29,6 +29,87 @@ def matches_payment(pk, insurer_id, branch_id, manager_id):
         policy__branch_id=branch_id,
         policy__leasing_manager_id=manager_id,
     ).exists()
+
+
+def _history_request(insurer_id, branch_id):
+    """Revalidate one approved branch target without approving a contact."""
+    from apps.billing.contact_history import fingerprint
+
+    rule = (
+        Route.objects.filter(
+            scope=f"request:{insurer_id}:{branch_id}:None",
+        )
+        .order_by("-version")
+        .first()
+    )
+    if (
+        not rule
+        or rule.status != "active"
+        or rule.purpose != "request"
+        or rule.payment_id is not None
+        or rule.insurer_id != insurer_id
+        or rule.branch_id != branch_id
+        or (rule.until and rule.until < timezone.localdate())
+        or not isinstance(rule.targets, list)
+        or len(rule.targets) != 1
+    ):
+        return
+    target = rule.targets[0]
+    if not isinstance(target, dict) or target.get("role") != "to":
+        return
+    key = target.get("key")
+    if not isinstance(key, str) or not key.startswith("history:"):
+        return
+    pk = key.removeprefix("history:")
+    if not pk.isascii() or not pk.isdigit() or len(pk) > 19 or int(pk) > 2**63 - 1:
+        return
+    source = SourceRecord.objects.filter(
+        pk=pk, source="history", status="accepted"
+    ).first()
+    if not source or key != f"history:{source.pk}" or not isinstance(source.data, dict):
+        return
+    data = source.data
+    email = data.get("email")
+    branches = data.get("approved_branch_ids")
+    if (
+        not isinstance(email, str)
+        or data.get("purpose") != "request"
+        or data.get("role") != "to"
+        or type(data.get("insurer_id")) is not int
+        or data["insurer_id"] != insurer_id
+        or not isinstance(branches, list)
+        or not all(type(b) is int for b in branches)
+        or branch_id not in branches
+    ):
+        return
+    email = email.strip().casefold()
+    if source.key != "history:" + fingerprint(["request", "to", email]):
+        return
+    available = ("review", "active")
+    channels = (
+        Channel.objects.select_related("contact")
+        .filter(
+            Q(contact__branch_id=branch_id) | Q(contact__branches__id=branch_id),
+            kind="email",
+            status__in=available,
+            private=False,
+            contact__private=False,
+            contact__status__in=available,
+            contact__insurer_id=insurer_id,
+        )
+        .distinct()
+        .order_by("pk")
+    )
+    flags = {"Проверить актуальность или замену", "Уточнить замещение"}
+    evidence = [
+        [ch.pk, ch.version, ch.contact_id, ch.contact.version]
+        for ch in channels
+        if ch.value.strip().casefold() == email
+        and not flags.intersection(ch.contact.flags)
+    ]
+    stamp = [email, source.pk, insurer_id, branch_id, evidence]
+    if evidence and target.get("stamp") == stamp:
+        return key, stamp
 
 
 def options(purpose, insurer_id, branch_id, manager_id=None):
@@ -85,6 +166,11 @@ def options(purpose, insurer_id, branch_id, manager_id=None):
         for field in ("email_primary", "email_secondary"):
             add(field, insurer.insurer_name, getattr(insurer, field))
         channels = channels.filter(contact__insurer_id=insurer_id)
+        if purpose == "request" and branch_id:
+            approved = _history_request(insurer_id, branch_id)
+            if approved:
+                key, stamp = approved
+                add(key, "По истории запросов счетов", *stamp)
     else:
         return {}
     for ch in channels.order_by("pk"):
@@ -149,8 +235,20 @@ def suggest(
     used = set()
     output = {"to": [], "cc": []}
     for t in rule.targets:
+        if t["key"].startswith("history:") and (
+            rule.purpose != "request"
+            or rule.insurer_id != insurer_id
+            or rule.branch_id != branch_id
+            or rule.payment_id is not None
+            or rule.scope != f"request:{insurer_id}:{branch_id}:None"
+        ):
+            return stop("Адрес по истории разрешён только в правиле филиала.")
         channel = pool.get(t["key"])
         if not channel or channel["stamp"] != t["stamp"]:
+            if t["key"].startswith("history:"):
+                return stop(
+                    "Адрес по истории больше не подтверждён для этого филиала. Сверьте правило."
+                )
             if t["key"].startswith("channel:"):
                 return stop(
                     "Контакт изменён или удалён. Проверьте получателей и сохраните правило заново."
@@ -170,6 +268,8 @@ def suggest(
         if rule.payment_id
         else ("Правило филиала" if rule.branch_id else "Общее правило страховщика")
     )
+    if rule.targets[0]["key"].startswith("history:"):
+        reason += " · По истории запросов счетов"
     return dict(
         result, **output, ready=True, reason=reason + f" · версия {rule.version}"
     )

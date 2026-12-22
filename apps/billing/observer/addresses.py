@@ -18,6 +18,7 @@ from apps.accounts.context_processors import can_view_digital_employees
 from apps.communications.services import _normalize_recipient_list
 from ..mail_builders import build_insurer_request_email_payload
 from ..models import BillyAddressDecision as Decision, BillingPeriod, BillingTask
+from .book_rules import MULTIPLE, request_rule, request_rules
 from .one_contract import fingerprint
 from .service import observe_month
 
@@ -52,6 +53,14 @@ def groups(month, user, payment_id=None):
     history = defaultdict(list)
     for record in Decision.objects.filter(period_code=period.code).order_by("-version"):
         history[record.scope].append(record)
+    previous = {}
+    for records in history.values():
+        for record in records:
+            if record.purpose == "new":
+                for pk in record.members:
+                    if pk not in previous or previous[pk].pk < record.pk:
+                        previous[pk] = record
+    payments = {}
     result = {}
     for row in rows:
         task, p = row.task, row.payment
@@ -73,6 +82,7 @@ def groups(month, user, payment_id=None):
             and task.status == BillingTask.STATUS_TO_REQUEST
         ):
             purpose = "new"
+            payments[p.pk] = p
             project = build_insurer_request_email_payload(task, [])
         elif (
             row.state == "requested"
@@ -118,16 +128,15 @@ def groups(month, user, payment_id=None):
                 versions=[],
             ),
         )
-        issues = [
-            i
-            for i in row.issues
-            if i != "У страховщика несколько адресов. Адресат не подтверждён."
-        ]
+        issues = [i for i in row.issues if i != MULTIPLE]
         if not used and task.comment.strip():
             issues.append("В задаче есть комментарий. Уточните, был ли внешний запрос.")
         group["items"].append(
             dict(
                 pk=p.pk,
+                insurer_id=policy.insurer_id,
+                branch_id=policy.branch_id,
+                manager_id=policy.leasing_manager_id,
                 number=policy.policy_number,
                 due=p.due_date,
                 used=used,
@@ -152,28 +161,57 @@ def groups(month, user, payment_id=None):
                 [project["subject"], project["body_text"]] if project else None,
             ]
         )
+    selected = [
+        g
+        for g in result.values()
+        if not payment_id or any(i["pk"] == payment_id for i in g["items"])
+    ]
+    rules = dict(
+        request_rules(
+            {
+                i["pk"]: payments[i["pk"]]
+                for g in selected
+                if g["purpose"] == "new"
+                for i in g["items"]
+            }
+        )
+    )
     output = []
-    for g in result.values():
-        if payment_id and not any(i["pk"] == payment_id for i in g["items"]):
-            continue
+    for g in selected:
         g["revision"] = fingerprint([g["scope"], g.pop("versions")])
         latest = g["history"][0] if g["history"] else None
         g["version"] = latest.version if latest else 0
-        g["token"] = signing.dumps(
-            [user.pk, period.code, g["scope"], g["revision"], g["version"]], salt=SALT
-        )
         if latest and latest.address and latest.revision == g["revision"]:
             g["decision"] = latest
         for item in g["items"]:
             item["excluded"] = bool(g.get("decision") and item["pk"] in latest.excluded)
             if g.get("decision") and not item["excluded"]:
                 item["address"] = latest.address
-            elif (
-                not item["excluded"]
-                and len(g["choices"]) == len(g["options"]) == 1
-                and not item["used"]
-            ):
-                item["suggestion"] = g["options"][0]
+            if g["purpose"] == "new":
+                pk = item["pk"]
+                item["rule"] = request_rule(
+                    payments[pk], item, previous.get(pk), g.get("decision"), rules[pk]
+                )
+                item["project"]["to"] = list(item["rule"]["to"])
+        # Preserve the revision stored with manual decisions. Bind the open
+        # form separately to the exact rules (including per-payment overrides).
+        g["form_revision"] = (
+            fingerprint(
+                [
+                    g["revision"],
+                    [[i.get("book"), i.get("rule")] for i in g["items"]],
+                ]
+            )
+            if g["purpose"] == "new"
+            else g["revision"]
+        )
+        g["token"] = signing.dumps(
+            [user.pk, period.code, g["scope"], g["form_revision"], g["version"]],
+            salt=SALT,
+        )
+        if payment_id:
+            # Present the selected deal first after signing the canonical order.
+            g["items"].sort(key=lambda i: i["pk"] != payment_id)
         output.append(g)
     return output
 
@@ -219,7 +257,7 @@ def decide(request):
             )
             if (
                 not group
-                or group["revision"] != revision
+                or group["form_revision"] != revision
                 or group["version"] != version
             ):
                 return stale()
@@ -254,7 +292,7 @@ def decide(request):
             Decision.objects.create(
                 period_code=code,
                 scope=scope,
-                revision=revision,
+                revision=group["revision"],
                 version=version + 1,
                 purpose=group["purpose"],
                 members=members,

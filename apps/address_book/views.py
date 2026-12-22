@@ -114,27 +114,75 @@ def listing(request, ctx):
         term = item[2]
     ctx["search_text"] = term
     params = request.GET
+    # Count the same visible, filtered records that can be opened by this user.
     rows = directory(
         reviewer=ctx["reviewer"],
         query=term,
         kind=params.get("kind"),
-        insurer=ctx["insurer_id"],
         branch=ctx["branch_id"],
         manager=ctx["manager_id"],
     )
     chosen = params.get("contact")
-    position = next((n for n, r in enumerate(rows) if r["key"] == chosen), None)
-    if position is None and chosen and chosen.isdecimal() and len(chosen) <= 18:
+    # A company without a mailbox remains accessible via its original link,
+    # but does not add a fictitious contact to every company count.
+    visible = [
+        r for r in rows if r["kind"] != "insurer" or r["record"] or r["channels"]
+    ]
+    groups = {}
+    for row in visible:
+        company = row["insurer"]
+        key = company.pk if company else None
+        groups.setdefault(key, []).append(row)
+    companies = sorted(
+        ctx["companies"].values(), key=lambda company: company.insurer_name.casefold()
+    )
+    ctx["company_counts"] = [
+        (company, len(groups.get(company.pk, ()))) for company in companies
+    ]
+    ctx["other_count"] = len(groups.get(None, ()))
+    constrained = ctx["insurer_id"] or params.get("unassigned") == "1"
+    if constrained:
+        rows = [r for r in rows if r["insurer"] == ctx["insurer"]]
+    selected = next((r for r in rows if r["key"] == chosen), None)
+    if not selected and chosen and chosen.isdecimal() and len(chosen) <= 18:
         if Contact.objects.filter(pk=chosen, status="archived").exists():
             raise Http404
-    pagination = Paginator(rows, 18)
-    current = pagination.get_page(
-        position // 18 + 1 if position is not None else params.get("page")
+    if not selected and rows and "page" in params:
+        # Old bookmarks may identify only a page.
+        selected = Paginator(rows, 18).get_page(params["page"])[0]
+    if constrained:
+        visible = groups.get(ctx["insurer_id"], [])
+    if not selected and visible:
+        selected = visible[0]
+        if not (
+            constrained
+            or term
+            or ctx["branch_id"]
+            or ctx["manager_id"]
+            or params.get("kind")
+        ):
+            selected = next(
+                (
+                    r
+                    for company in companies
+                    for r in groups.get(company.pk, ())
+                    if r["channels"]
+                ),
+                selected,
+            )
+    active = (
+        selected["insurer"].pk
+        if selected and selected["insurer"]
+        else ctx["insurer_id"]
     )
-    selected = (
-        rows[position] if position is not None else (current[0] if current else None)
+    current = groups.get(active, []) if selected else []
+    ctx.update(
+        results=current,
+        selected=selected,
+        kinds=KINDS,
+        active_company=active,
+        other_active=not active and (selected is not None or constrained),
     )
-    ctx.update(results=current, selected=selected, kinds=KINDS)
     if selected:
         record = selected["record"]
         if selected["manager"]:
@@ -203,7 +251,32 @@ def _recipient_choices(pool, selected, current, existing):
     return rows, len(preferred)
 
 
-def route_context(ctx):
+def route_context(ctx, params):
+    from .route_catalog import catalog
+
+    exact = any(
+        k in params
+        for k in ("purpose", "insurer", "branch", "manager", "payment", "contact")
+    )
+    selection = {}
+    for key, mapping in (("insurer", ctx["companies"]), ("branch", ctx["offices"])):
+        browse, back = "filter_" + key, "back_" + key
+        if (browse if exact else back) in params:
+            raise Http404
+        field = back if exact else browse
+        if len(params.getlist(field)) > 1:
+            raise Http404
+        pk = number(params.get(field))
+        if pk and pk not in mapping:
+            raise Http404
+        if pk:
+            selection[browse] = pk
+    if not exact:
+        ctx["catalog"] = catalog(
+            ctx, selection.get("filter_insurer"), selection.get("filter_branch")
+        )
+        return
+    ctx["catalog_query"] = urlencode({"tab": "route", **selection})
     purpose = ctx["purpose"]
     insurer, branch, manager, payment = (
         ctx[k + "_id"] for k in ("insurer", "branch", "manager", "payment")
@@ -584,7 +657,7 @@ def index(request):
     ctx["can_review"] = ctx["reviewer"]
     if ctx["tab"] == "route":
         ctx["contact_id"] = number(params.get("contact"))
-        route_context(ctx)
+        route_context(ctx, params)
         if request.method == "POST":
             return decide_route(request, ctx)
     elif request.method != "GET":

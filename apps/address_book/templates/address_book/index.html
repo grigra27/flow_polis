@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{% static 'address_book/book.css' %}?v=17f">
 <link rel="stylesheet" href="{% static 'address_book/guide.css' %}?v=17f">
 {% if tab == 'contacts' %}
-<link rel="stylesheet" href="{% static 'address_book/contacts.css' %}?v=17h1">
+<link rel="stylesheet" href="{% static 'address_book/contacts.css' %}?v=19a1">
 {% endif %}
 {% endblock %}
 {% block content %}
@@ -20,7 +20,7 @@
         </div>
         <nav class="book-tabs" aria-label="Раздел адресной книги">
             <a href="{{ book }}" {% if tab == 'contacts' %}aria-current="page"{% endif %}><i class="bi bi-person-lines-fill"></i> Контакты</a>
-            <a href="{% if tab == 'route' %}{{ request.get_full_path }}{% else %}{{ book }}?tab=route{% if insurer %}&amp;insurer={{ insurer.pk }}{% endif %}{% if branch %}&amp;branch={{ branch.pk }}{% endif %}{% if manager %}&amp;manager={{ manager.pk }}{% endif %}{% endif %}" {% if tab == 'route' %}aria-current="page"{% endif %}><i class="bi bi-envelope"></i> Правила переписки</a>
+            <a href="{{ book }}?tab=route" {% if tab == 'route' %}aria-current="page"{% endif %}><i class="bi bi-envelope"></i> Правила переписки</a>
             {% if reviewer %}<a href="{{ book }}?tab=review" {% if tab == 'review' %}aria-current="page"{% endif %}><i class="bi bi-clipboard-check"></i> На проверке</a>{% endif %}
             <a href="{{ book }}?tab=help" {% if tab == 'help' %}aria-current="page"{% endif %}><i class="bi bi-question-circle"></i> Как пользоваться</a>
         </nav>

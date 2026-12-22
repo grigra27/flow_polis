@@ -1,11 +1,18 @@
 {% load static insurer_tags %}
 <link rel="stylesheet" href="{% static 'address_book/rules.css' %}?v=17g">
+{% if catalog %}
+{% include "address_book/route_catalog.html" %}
+{% else %}
 <div class="ab-rules">
+    <a href="{{ book }}?{{ catalog_query }}">← К списку правил</a>
     <div class="rules-title">
-        <h2>Кому отправлять письма из раздела «Платежи → Очередные взносы»?</h2>
+        <h2>{% if confirm and request.GET.new == '1' %}Создать правило{% else %}Кому отправлять письма из раздела «Платежи → Очередные взносы»?{% endif %}</h2>
         <a href="{{ book }}?tab=help#letters"><i class="bi bi-question-circle"></i> Как работают правила</a>
     </div>
 
+    {% if confirm and request.GET.new == '1' %}
+    <p>Выберите вид письма и условия, затем нажмите «Показать правило». Если правило уже есть, вы сможете сверить его и подтвердить замену.</p>
+    {% endif %}
     {% if invalid_payment %}
     <p class="book-alert">Данные сделки изменились. <a href="{% url 'policies:scheduled_payments' %}">Откройте взнос заново</a> и проверьте адреса.</p>
     {% else %}
@@ -176,3 +183,4 @@
     </div>
     {% endif %}
 </div>
+{% endif %}

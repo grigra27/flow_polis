@@ -1,33 +1,41 @@
 {% load insurer_tags static %}
 {% if reviewer %}<link rel="stylesheet" href="{% static 'address_book/review-cards.css' %}?v=17f1">{% endif %}
+<script defer src="{% static 'address_book/companies.js' %}?v=19a1"></script>
 <div class="contacts-layout">
+    <section class="mgr-section contacts-list firms" id="firms" aria-labelledby="firms-title">
+        <div class="mgr-section-head contacts-tools"><h2 id="firms-title">Страховщики <span class="mgr-section-head-badge">{{ company_counts|length }}</span></h2></div>
+        <nav class="firm-scroll" aria-label="Страховщики">
+            {% for company,count in company_counts %}
+            <a class="firm" href="{% querystring insurer=company.pk contact=None unassigned=None page=None %}#contacts-list" {% if active_company == company.pk %}aria-current="true"{% endif %}>
+                {% insurer_logo company size="medium" %}<span class="firm-count" aria-label="Контактов {{ count }}">{{ count }}</span>
+            </a>
+            {% endfor %}
+            {% if other_count or other_active %}
+            <a class="firm firm-other" href="{% querystring insurer=None contact=None unassigned='1' page=None %}#contacts-list" {% if other_active %}aria-current="true"{% endif %}>
+                <i class="bi bi-people contacts-avatar" aria-hidden="true"></i><span>Без страховщика</span><span class="firm-count">{{ other_count }}</span>
+            </a>
+            {% endif %}
+        </nav>
+    </section>
     <section id="contacts-list" class="mgr-section contacts-list" aria-labelledby="contacts-title">
         <div class="mgr-section-head book-line contacts-tools">
-            <h2 id="contacts-title">Контакты <span class="mgr-section-head-badge">{{ results.paginator.count }}</span></h2>
+            <h2 id="contacts-title">Контакты <span class="mgr-section-head-badge">{{ results|length }}</span></h2>
             {% if edit %}<a href="{% url 'address_book:removed' %}"><i class="bi bi-trash3" aria-hidden="true"></i> Удалённые</a>{% endif %}
         </div>
-        <nav class="contacts-scroll" aria-label="Список контактов" data-page="{{ results.number }}">
+        <nav class="contacts-scroll" aria-label="Список контактов" data-page="{{ active_company|default:'other' }}">
             {% for c in results %}
-            <a class="contacts-row{% if c.kind == 'insurer' or c.kind == 'branch' %} contacts-office{% endif %}" href="{% querystring contact=c.key page=results.number %}#profile" {% if selected.key == c.key %}aria-current="true"{% endif %}>
-                <strong>{{ c.name }}</strong>
-                {% if c.insurer or c.branch %}{% include "address_book/logo.html" with size="medium" %}
-                {% else %}<i class="bi bi-person contacts-avatar" aria-hidden="true"></i><span class="contacts-org">{{ c.organization|default:c.kind_label }}</span>{% endif %}
-                <span class="contacts-extra">
-                    {% if c.record.private %}<i class="bi bi-lock-fill" aria-label="Закрытый контакт"></i>{% endif %}
-                    {% if c.kind == 'insurer' or c.kind == 'branch' %}
-                    <span>{{ c.kind_label }}{% if c.channels %} · {{ c.channels.0.value }}{% endif %}</span>
-                    {% else %}
-                    <span class="book-state {{ c.state }}">{{ c.state_label }}</span>
-                    <span>{% firstof c.record.position c.topics c.channels.0.value c.kind_label %}</span>
-                    {% endif %}
-                </span>
-                <i class="bi bi-chevron-right contacts-arrow" aria-hidden="true"></i>
+            <a class="contacts-row" href="{% querystring contact=c.key page=None %}#profile" {% if selected.key == c.key %}aria-current="true"{% endif %}>
+                <strong>{% if c.record.private %}<i class="bi bi-lock-fill" aria-label="Закрытый контакт"></i> {% endif %}{{ c.name }}</strong>
+                {% if c.state == 'review' %}<span class="book-state review">{{ c.state_label }}</span>{% endif %}
+                {% if c.record.position or not c.insurer and c.organization and c.organization != c.name %}<small>{% firstof c.record.position c.organization %}</small>{% endif %}
+                {% for ch in c.channels %}
+                <span class="channel-line"><i aria-hidden="true" class="bi {% if ch.kind == 'phone' %}bi-telephone{% else %}bi-envelope{% endif %}"></i><span>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}{% if ch.private %} · Закрытый{% endif %}{% if ch.status == 'archived' %} · Архив{% elif ch.status == 'review' and c.state != 'review' %} · На проверке{% endif %}</span></span>
+                {% empty %}<small>{{ c.kind_label }} · Нет адресов и телефонов</small>{% endfor %}
             </a>
             {% empty %}
             <div class="book-body py-4 text-center">Контактов не найдено. <a href="{{ book }}">Сбросить поиск и фильтры</a></div>
             {% endfor %}
         </nav>
-        {% include "address_book/pagination.html" with pager=results %}
     </section>
     {% if selected %}{% with c=selected r=selected.record %}
     <article id="profile" class="mgr-section contacts-card" aria-labelledby="contact-name" tabindex="-1">

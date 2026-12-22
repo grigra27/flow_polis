@@ -96,3 +96,40 @@
 }
 .contacts-office :is(.branch-with-logo,.insurer-with-logo) > span:last-child { display:none }
 .contacts-channel:has(+ .contacts-channel-wide):first-child { grid-column:1/-1 }
+
+/* Компании, способы связи и карточка */
+.contacts-layout { grid-template-columns:minmax(0,21fr) minmax(0,30fr) minmax(0,49fr); gap:1rem }
+.contacts-layout:not(:has(#profile)) { grid-template-columns:minmax(220px,21%) minmax(0,1fr) }
+.firms > .firm-scroll { overflow:auto; scrollbar-width:thin; flex:1 1 auto }
+.firm { display:grid; grid-template-columns:32px minmax(0,1fr) auto; align-items:center; gap:.7rem; padding:.52rem .85rem; color:var(--v2-title); font-size:.9rem; font-weight:600 }
+.firm + .firm { border-top:1px solid var(--v2-border) }
+.firm .insurer-with-logo > :first-child { grid-row:1 }
+.firm .insurer-with-logo > span:last-child { color:inherit; font-size:inherit }
+.firm-count { font-size:.8rem; font-weight:600; font-variant-numeric:tabular-nums; color:#49617c; background:#eef3f8; border-radius:1rem; padding:.15rem .48rem }
+.firm:hover { background:#f4f8fd }
+.firm[aria-current] { background:#e8f2ff; color:#0d539f; box-shadow:inset 4px 0 var(--v2-accent) }
+.firm[aria-current] .firm-count { color:white; background:var(--v2-accent) }
+.firm-other { position:sticky; bottom:0; background:white }
+.firm-other .contacts-avatar { grid-row:1 }
+.book .firm:focus-visible { outline-offset:-3px }
+.contacts-row { grid-template-columns:minmax(0,1fr) auto; gap:.22rem .4rem; overflow-wrap:anywhere }
+.contacts-row > strong { display:block; grid-column:1; font-size:.96rem }
+.contacts-row small,.channel-line { grid-column:1/-1; font-size:.84rem; color:var(--v2-muted) }
+.channel-line { display:flex; gap:.55rem; color:#284e79; font-size:.9rem }
+.channel-line i { font-size:.81rem; color:var(--v2-accent) }
+.contacts-card { padding:1.2rem; min-width:0; overflow-wrap:anywhere }
+.contacts-back { display:inline-block }
+.contacts-channels { grid-template-columns:minmax(0,1fr) }
+@media(max-width:1100px) {
+    .contacts-layout { grid-template-columns:minmax(0,38fr) minmax(0,62fr) }
+    .firms { grid-column:1/-1; position:static; max-height:210px }
+    .firm-scroll { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
+    .firm-other { position:static }
+}
+@media(max-width:850px) {
+    .contacts-layout,.contacts-layout:not(:has(#profile)) { grid-template-columns:minmax(0,1fr) }
+    .firm-scroll { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:560px) {
+    .firm-scroll { grid-template-columns:minmax(0,1fr) }
+}

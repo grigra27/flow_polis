@@ -1,0 +1,16 @@
+{% load insurer_tags %}
+<nav aria-label="{{ title }}">
+    <h3>{{ title }}</h3>
+    <div class="rc-options">
+        {% for option in options %}
+        <a href="{{ book }}?{{ option.query }}" {% if option.selected %}aria-current="true"{% endif %}>
+            {% if company_group %}
+                {% if option.item %}{% insurer_logo option.item size='small' %}{% else %}Все страховщики{% endif %}
+            {% else %}
+                {% if option.item %}{% branch_logo option.item size='small' %}{% else %}Все филиалы{% endif %}
+            {% endif %}
+            <span>{{ option.count }}</span>
+        </a>
+        {% endfor %}
+    </div>
+</nav>

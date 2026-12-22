@@ -1,0 +1,36 @@
+.book .route-catalog { display:grid; gap:1rem; color:var(--v2-title); line-height:1.45; grid-template-columns:minmax(0,1fr) }
+.route-catalog .mgr-section { border-radius:14px; box-shadow:var(--app-shadow-sm) }
+.route-catalog .book-line small { font-size:.83rem }
+.route-catalog h2 .book-state { vertical-align:middle; margin-left:.35rem; background:#e2f5eb; color:#14674f; font-size:.84rem }
+.route-catalog .rc-filters { padding:0 1rem }
+.route-catalog nav { display:grid; grid-template-columns:7rem minmax(0,1fr); align-items:start; gap:.7rem; padding:.6rem 0 }
+.route-catalog nav + nav { border-top:1px solid var(--v2-border) }
+.book .route-catalog h3 { font-size:.88rem; padding:.6rem 0 }
+.route-catalog .rc-options { display:flex; flex-wrap:wrap; gap:.35rem; padding:2px }
+.route-catalog .rc-options a {
+    display:inline-flex; align-items:center; justify-content:space-between; gap:.45rem; min-height:34px;
+    border:1px solid var(--v2-border); border-radius:9px; padding:.23rem .5rem; max-width:100%;
+    color:var(--v2-title); background:#fff; font-weight:550; font-size:.81rem;
+}
+.route-catalog .rc-options a > :last-child { font-size:.77rem; color:var(--v2-muted); background:#edf2f8; padding:.05rem .4rem; border-radius:6px }
+.route-catalog .rc-options a:is(:hover,[aria-current]) { color:var(--v2-accent); background:#eff6ff; border-color:var(--v2-accent) }
+.route-catalog .rc-options a[aria-current] > :last-child { color:white; background:var(--v2-accent) }
+.route-catalog .rc-reset { display:inline-block; margin-bottom:.75rem; font-weight:600 }
+.book .route-catalog .mgr-table :is(th,td) { padding:.8rem .65rem; white-space:normal; overflow-wrap:anywhere; text-align:left }
+.route-catalog .mgr-table th { background:#f6f9fd; font-size:.73rem; letter-spacing:.025em }
+.route-catalog .mgr-table th:first-child { width:22% }
+.route-catalog .mgr-table th:last-child { width:7.5rem }
+.route-catalog .mgr-table td div + div { margin-top:.28rem }
+.route-catalog .mgr-table td:last-child a { display:block; padding:.12rem 0; font-weight:550; font-size:.82rem }
+.route-catalog .mgr-table a:hover { text-decoration:underline }
+.route-catalog .rc-label { display:none }
+@media(max-width:800px){
+    .route-catalog nav { grid-template-columns:minmax(0,1fr); gap:.15rem }
+    .book .route-catalog h3 { padding:.1rem 0 }
+    .route-catalog .mgr-table thead { display:none }
+    .book .route-catalog .mgr-table tr:has(.book-pick) { display:grid; padding:.8rem; grid-template-columns:repeat(2,minmax(0,1fr)); border-bottom:1px solid var(--v2-border) }
+    .book .route-catalog .mgr-table tr:has(.book-pick) td { padding:.25rem; border:0; min-width:0 }
+    .book .route-catalog .mgr-table td:is(:first-child,:nth-child(2),:last-child) { grid-column:1/-1 }
+    .route-catalog .mgr-table td:last-child { display:flex; gap:1rem }
+    .route-catalog .rc-label { display:block; color:var(--v2-muted); font-size:.75rem }
+}

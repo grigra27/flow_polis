@@ -1,0 +1,223 @@
+from datetime import timedelta
+
+import pytest
+from django.utils import timezone
+
+from apps.billing.observer.test_book_rules import history_rule
+from apps.billing.observer.test_observer import make_payment
+from apps.insurers.models import Branch, Insurer
+from .models import Route
+from .services import options
+from .test_book import URL, grant, sample
+
+pytestmark = pytest.mark.django_db
+BOOK = URL + "?tab=route"
+
+
+def add(
+    i,
+    b=None,
+    *,
+    purpose="request",
+    manager=None,
+    payment=None,
+    keys=("email_primary",),
+    version=1,
+    status="active",
+    until=None,
+):
+    insurer = i.pk if i else None
+    branch = b.pk if b else None
+    pool = options(purpose, insurer, branch, manager)
+    return Route.objects.create(
+        purpose=purpose,
+        insurer=i,
+        branch=b,
+        payment_id=payment,
+        scope=f"{purpose}:{insurer}:{branch}:{payment}",
+        status=status,
+        version=version,
+        until=until,
+        author_id=1,
+        targets=[
+            dict(key=k, stamp=pool[k]["stamp"], role="cc" if n else "to")
+            for n, k in enumerate(keys)
+        ],
+    )
+
+
+def get(client, query="tab=route"):
+    response = client.get(URL + "?" + query)
+    assert response.status_code == 200
+    return response.context["catalog"]
+
+
+def choice(catalog, key, item):
+    return next(c for c in catalog[key] if c["item"] == item)
+
+
+def test_branch_lists_all_companies_and_intersection(sample, client):
+    user, i, a, b, m, c = sample
+    a.branch_name = "Челябинск"
+    a.logo = "branch_logos/test.png"
+    a.save()
+    i.insurer_name = "Альфа"
+    i.email_secondary = "cc@example.org"
+    i.logo = "insurer_logos/test.png"
+    i.save()
+    second = Insurer.objects.create(
+        insurer_name="Росгосстрах", email_primary="rgs@example.org"
+    )
+    other = Insurer.objects.create(insurer_name="Без правил")
+    unused = Branch.objects.create(branch_name="Без правил")
+    add(i, a, keys=("email_primary", "email_secondary"))
+    add(second, a)
+    add(i, b, purpose="quote")
+    add(second)
+    response = client.get(BOOK)
+    html = response.content.decode()
+    assert i.logo.url in html and a.logo.url in html and "cc@example.org" in html
+    assert "Создать правило" not in html and "Изменить" not in html
+    cat = response.context["catalog"]
+    assert len(cat["rows"]) == 4
+    assert (
+        choice(cat, "insurers", other)["count"]
+        == choice(cat, "branches", unused)["count"]
+        == 0
+    )
+    selected = choice(cat, "branches", a)
+    assert selected["count"] == 2
+    filtered = get(client, selected["query"])
+    assert {r["insurer"] for r in filtered["rows"]} == {i, second}
+    assert choice(filtered, "branches", a)["selected"]
+    assert not get(client, choice(filtered, "insurers", other)["query"])["rows"]
+    both = get(client, choice(filtered, "insurers", i)["query"])
+    (row,) = both["rows"]
+    assert row["branch"] == a and row["cc"] == [i.email_secondary]
+    assert len(get(client, choice(both, "insurers", None)["query"])["rows"]) == 2
+    assert len(get(client, choice(both, "branches", None)["query"])["rows"]) == 2
+    link = URL + "?" + row["query"]
+    assert "route-save" not in client.get(link).content.decode()
+    assert client.post(link).status_code == 403
+    grant(user)
+    assert "Создать правило" in client.get(BOOK).content.decode()
+    editor = client.get(link)
+    assert 'id="route-save"' in editor.content.decode()
+    assert get(client, editor.context["catalog_query"])["rows"] == both["rows"]
+    assert client.post(BOOK + "&" + f"filter_branch={a.pk}").status_code == 409
+    assert Route.objects.count() == 4
+    assert client.get(BOOK + f"&filter_branch={a.pk}&insurer={i.pk}").status_code == 404
+    assert client.get(BOOK + "&filter_branch=1&filter_branch=2").status_code == 404
+    assert client.get(BOOK + "&filter_insurer=999999").status_code == 404
+    client.logout()
+    assert client.get(BOOK).status_code == 302
+
+
+@pytest.mark.parametrize(
+    "status", ["blocked", "revoked", "expired", "stale", "malformed"]
+)
+def test_latest_only_no_previous_addresses(sample, client, status):
+    _, i, a, *_ = sample
+    today = timezone.localdate()
+    add(i, a, until=today)
+    assert len(get(client)["rows"]) == 1
+    current = add(
+        i,
+        a,
+        version=2,
+        status=status if status in ("blocked", "revoked") else "active",
+        until=today - timedelta(days=1) if status == "expired" else None,
+    )
+    if status in ("stale", "malformed"):
+        current.targets = (
+            [{"key": "email_primary", "stamp": ["old@example.org"], "role": "to"}]
+            if status == "stale"
+            else [None]
+        )
+        current.save()
+    response = client.get(BOOK)
+    assert not response.context["catalog"]["rows"]
+    assert (
+        b"old@example.org" not in response.content
+        and b"main@example.org" not in response.content
+    )
+
+
+def test_forward_manager_from_another_branch(sample, client, settings):
+    u, i, a, b, m, c = sample
+    settings.ALLIANCE_BRANCH_EXTRA_EMAILS = {b.pk: ["branch@example.org"]}
+    add(None, b, purpose="forward", manager=m.pk, keys=("branch:0", "manager"))
+    (row,) = get(client)["rows"]
+    assert row["to"] == ["branch@example.org"] and row["cc"] == [m.email]
+    detail = client.get(URL + "?" + row["query"])
+    assert (
+        detail.context["answer"]["ready"]
+        and detail.context["manager"] == m
+        and detail.context["branch"] == b
+    )
+    m.email = "changed@example.org"
+    m.save()
+    assert not get(client)["rows"]
+
+
+def test_payment_and_history_current_only(sample, client):
+    u, i, a, b, m, c = sample
+    p = make_payment("SECRET-POLICY")
+    source, contact, ch, rule = history_rule(p)
+    insurer = p.policy.insurer
+    insurer.email_primary = "invoice@example.org"
+    insurer.save()
+    p.policy.leasing_manager = m
+    p.policy.save()
+    exception = add(insurer, p.policy.branch, payment=p.pk)
+    rows = get(client)["rows"]
+    assert len(rows) == 2
+    link = next(row["query"] for row in rows if row["payment"])
+    assert "SECRET-POLICY" not in client.get(BOOK).content.decode()
+    detail = client.get(URL + "?" + link)
+    assert (
+        detail.context["answer"]["rule_id"] == exception.pk
+        and detail.context["manager"] == m
+    )
+    contact.private = True
+    contact.save()
+    assert [r["payment"] for r in get(client)["rows"]] == [p.pk]
+    assert b"request@example.org" not in client.get(BOOK).content
+    p.policy.branch = b
+    p.policy.save()
+    assert not get(client)["rows"]
+
+
+def test_large_catalog_selected_then_by_count_and_name(sample, client):
+    for n in range(12):
+        Insurer.objects.create(insurer_name=f"СК {n}")
+        Branch.objects.create(branch_name=f"Город {n}")
+    _, company, first, second, *_ = sample
+    i = Insurer.objects.create(insurer_name="Янтарь", email_primary="test@example.org")
+    b = Branch.objects.create(branch_name="Якутск")
+    Insurer.objects.create(insurer_name="Альфа")
+    Branch.objects.create(branch_name="Челябинск")
+    add(i, b)
+    add(i, first)
+    add(i, second)
+    add(company, b)
+    page = client.get(BOOK)
+    cat = page.context["catalog"]
+    assert cat["insurers"][1]["item"] == i and cat["branches"][1]["item"] == b
+    assert [o["item"] for o in cat["branches"][1:4]] == [b, second, first]
+    assert [o["count"] for o in cat["insurers"][1:4]] == [3, 1, 0]
+    html = page.content.decode()
+    assert "Показать остальные" not in html
+    assert html.count("?tab=route&amp;filter_insurer=") == Insurer.objects.count()
+    assert html.count("?tab=route&amp;filter_branch=") == Branch.objects.count()
+    assert len(cat["insurers"]) == Insurer.objects.count() + 1
+    assert len(cat["branches"]) == Branch.objects.count() + 1
+    last = cat["branches"][-1]
+    selected = get(client, last["query"])["branches"][1]
+    assert (
+        selected["item"] == last["item"]
+        and selected["selected"]
+        and not selected["count"]
+    )
+    help_text = client.get(URL + "?tab=help").content.decode()
+    assert "Точный подбор" in help_text and "выберите страховщика слева" in help_text

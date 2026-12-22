@@ -84,10 +84,17 @@ def test_contacts_second_page_and_roles(client, manage):
     response = client.get(search.url + f"&page=2&contact={record.pk}")
     html = response.content.decode()
     profile = Profile(response)
-    assert len(profile.rows) == 2
-    assert [r.get("aria-current") for r in profile.rows] == [None, "true"]
-    assert all("page=2" in r["href"] and "search=" in r["href"] for r in profile.rows)
-    assert client.get(book + profile.rows[0]["href"]).context["results"].number == 2
+    assert len(profile.rows) == 20
+    assert [r.get("aria-current") for r in profile.rows] == [None] * 19 + ["true"]
+    assert all(
+        "page=" not in r["href"]
+        and "search=" in r["href"]
+        and f"insurer={company.pk}" in r["href"]
+        for r in profile.rows
+    )
+    opened = client.get(book + profile.rows[0]["href"])
+    assert len(opened.context["results"]) == 20
+    assert Profile(opened).rows[0]["aria-current"] == "true"
     assert (
         record.name in html and other.branch_name in html and "secret-test" not in html
     )
@@ -109,3 +116,34 @@ def test_contacts_second_page_and_roles(client, manage):
     source_page = client.get(book, {"contact": f"i{company.pk}"})
     assert "Удалить" not in source_page.content.decode()
     assert "contacts.js" not in client.get(book, {"tab": "help"}).content.decode()
+
+
+def test_company_navigation_and_visible_counts(client):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    client.force_login(User.objects.create_user("reader"))
+    a = Insurer.objects.create(insurer_name="Альфа", logo="logos/demo.png")
+    b = Insurer.objects.create(insurer_name="Бета", email_primary="team@example.org")
+    c = Contact.objects.create(insurer=a, name="Открытый")
+    Contact.objects.create(insurer=a, name="Закрытый", private=True)
+    outside = Contact.objects.create(name="Отдельный")
+    Channel.objects.create(contact=c, kind="email", value="a@example.org")
+    Channel.objects.create(contact=outside, kind="phone", value="000")
+    book = reverse("address_book:index")
+    with CaptureQueriesContext(connection) as queries:
+        page = client.get(book, {"insurer": a.pk})
+        assert page.context["company_counts"] == [(a, 1), (b, 1)]
+        assert page.context["other_count"] == 1
+        assert page.context["selected"]["record"] == c
+        html = page.content.decode()
+        assert "logos/demo.png" in html and "insurer-logo-placeholder" in html
+        assert "Закрытый" not in html and "team@example.org" not in html
+        assert client.get(book, {"contact": c.pk}).context["active_company"] == a.pk
+        assert (
+            client.get(book, {"unassigned": 1}).context["selected"]["record"] == outside
+        )
+        assert (
+            client.get(book, {"insurer": b.pk}).context["selected"]["key"] == f"i{b.pk}"
+        )
+    assert all(q["sql"].lstrip().upper().startswith("SELECT") for q in queries)

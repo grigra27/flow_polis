@@ -1,0 +1,54 @@
+{% load static insurer_tags %}
+<link rel="stylesheet" href="{% static 'address_book/route_catalog.css' %}?v=19b">
+<section class="route-catalog" aria-labelledby="route-heading">
+    <div class="book-line">
+        <div>
+            <h2 id="route-heading">Действующие правила <span class="book-state">{{ catalog.rows|length }}{% if catalog.filtered %} из {{ catalog.total }}{% endif %}</span></h2>
+            <small>Фильтры показывают правила, в которых прямо указан выбранный страховщик или филиал.</small>
+        </div>
+        <div class="book-actions">
+            <a href="{{ book }}?tab=help#letters">Как работают правила</a>
+            <a class="btn-mgr-back" href="{{ book }}?{{ catalog.lookup }}">Точный подбор</a>
+            {% if confirm %}<a class="btn-mgr-edit" href="{{ book }}?{{ catalog.lookup }}&amp;new=1"><i class="bi bi-plus-lg" aria-hidden="true"></i> Создать правило</a>{% endif %}
+        </div>
+    </div>
+    <div class="mgr-section rc-filters">
+        {% include "address_book/route_options.html" with title="Страховщики" options=catalog.insurers company_group=True %}
+        {% include "address_book/route_options.html" with title="Филиалы" options=catalog.branches company_group=False %}
+        {% if catalog.filtered %}<a class="rc-reset" href="{{ book }}?tab=route">Сбросить фильтры</a>{% endif %}
+    </div>
+    <div class="mgr-section">
+        {% if catalog.rows %}
+        <table class="mgr-table" aria-label="Действующие правила переписки">
+            <thead><tr>
+                <th scope="col">Назначение</th><th scope="col">Страховщик и филиал</th>
+                <th scope="col">Кому</th><th scope="col">Копия</th><th scope="col">Правило</th>
+            </tr></thead>
+            <tbody>
+            {% for row in catalog.rows %}
+            <tr>
+                <td>
+                    <a class="book-pick" href="{{ book }}?{{ row.query }}"><strong>{{ row.title }}</strong></a>
+                    {% if row.payment %}<small>Исключение · взнос № {{ row.payment }}</small>{% endif %}
+                    <small>Версия {{ row.version }} · {% if row.until %}по {{ row.until|date:"d.m.Y" }} включительно{% else %}бессрочно{% endif %}</small>
+                </td>
+                <td>
+                    {% if row.insurer %}<div>{% insurer_logo row.insurer size='small' %}</div>{% else %}<small>Все страховщики</small>{% endif %}
+                    {% if row.branch %}<div>{% branch_logo row.branch size='small' %}</div>{% elif row.payment %}<small>Филиал не указан</small>{% else %}<small>Все филиалы без своего правила</small>{% endif %}
+                    {% if row.manager %}<small>Менеджер · {{ row.manager }}</small>{% endif %}
+                </td>
+                <td><span class="rc-label">Кому</span>{% for email in row.to %}<div>{{ email }}</div>{% endfor %}</td>
+                <td><span class="rc-label">Копия</span>{% for email in row.cc %}<div>{{ email }}</div>{% empty %}<small>Без копии</small>{% endfor %}</td>
+                <td><a href="{{ book }}?{{ row.query }}">Открыть</a>{% if confirm %}<a href="{{ book }}?{{ row.query }}#route-editor">Изменить</a>{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="book-body">
+            {% if catalog.filtered %}По выбранным условиям действующих правил нет. <a href="{{ book }}?tab=route">Показать все</a>
+            {% else %}Действующих правил пока нет.{% endif %}
+        </div>
+        {% endif %}
+    </div>
+</section>

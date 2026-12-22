@@ -1,0 +1,12 @@
+<div class="route-person" data-key="{{ ch.key }}">
+    <div>
+        <strong>{{ ch.title|default:"Контакт" }}</strong>
+        {% if ch.preferred %}<span class="book-state">Из карточки</span>{% endif %}
+        <div class="route-mail">{{ ch.value }}</div>
+    </div>
+    <div class="route-roles" role="radiogroup" aria-label="Роль · {{ ch.title }} · {{ ch.value }}">
+        <label><input type="radio" name="role:{{ ch.key }}" value="to"{% if ch.role == 'to' %} checked{% endif %}><span>Кому</span></label>
+        <label><input type="radio" name="role:{{ ch.key }}" value="cc"{% if ch.role == 'cc' %} checked{% endif %}><span>Копия</span></label>
+        <label><input type="radio" name="role:{{ ch.key }}" value="none"{% if not ch.role %} checked{% endif %}><span>{% if ch.role %}Убрать{% else %}Без роли{% endif %}</span></label>
+    </div>
+</div>

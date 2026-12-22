@@ -1,0 +1,14 @@
+{% if confirm and catalog.disabled %}
+<details class="mgr-section book-body route-disabled">
+    <summary>Отключённые правила · {{ catalog.disabled|length }}</summary>
+    {% for row in catalog.disabled %}
+    <div class="book-line">
+        <div>
+            <strong>{{ row.title }}</strong>
+            <small>{{ row.insurer|default:"Все страховщики" }} · {{ row.branch|default:"Все филиалы" }}{% if row.manager %} · {{ row.manager }}{% elif row.purpose == "forward" and not row.payment %} · Все менеджеры{% endif %}{% if row.payment %} · Взнос № {{ row.payment }}{% endif %}</small>
+        </div>
+        <a class="btn-mgr-back" href="{{ book }}?{{ row.query }}&amp;edit=1#route-editor">Изменить правило</a>
+    </div>
+    {% endfor %}
+</details>
+{% endif %}

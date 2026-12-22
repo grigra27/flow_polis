@@ -1,6 +1,5 @@
 import json
 from collections import defaultdict
-from datetime import date
 from urllib.parse import urlencode
 from uuid import uuid4
 
@@ -14,7 +13,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.crypto import salted_hmac
+from django.utils.crypto import constant_time_compare, salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
@@ -251,6 +250,8 @@ def _route_choices(ctx):
         if purpose == "quote" and ctx["payment_id"] and ctx["purpose"] != "quote":
             continue
         params = {"tab": "route", "purpose": purpose, **ctx["catalog_back"]}
+        if ctx["creating"]:
+            params["new"] = 1
         for field in ("insurer", "branch", "manager", "payment", "contact"):
             value = ctx.get(field + "_id")
             if value and (field != "contact" or ctx["confirm"]):
@@ -299,13 +300,43 @@ def _recipient_choices(pool, selected, current, existing, manager_scope=False):
     return rows, len(marked)
 
 
-def route_context(ctx, params):
-    from .route_catalog import catalog
+def route_context(ctx, params, user_id):
+    from .route_catalog import catalog, _query
+    from .route_state import (
+        checked_saved,
+        legacy_manager,
+        saved_revision,
+        visible_history,
+    )
     from .services import forward_manager_scope
 
-    exact = any(
-        k in params
-        for k in ("purpose", "insurer", "branch", "manager", "payment", "contact")
+    for field in ("new", "edit", "legacy_branch"):
+        if field in params and params.getlist(field) != ["1"]:
+            raise Http404
+    creating, editing = "new" in params, "edit" in params
+    if creating and (editing or "legacy_branch" in params):
+        raise Http404
+    if (editing or creating) and not ctx["confirm"]:
+        raise PermissionDenied
+    for field in (
+        "tab",
+        "purpose",
+        "insurer",
+        "branch",
+        "payment",
+        "contact",
+        "manager",
+    ):
+        if len(params.getlist(field)) > 1:
+            raise Http404
+    ctx.update(creating=creating, editing=editing)
+    exact = (
+        creating
+        or editing
+        or any(
+            k in params
+            for k in ("purpose", "insurer", "branch", "manager", "payment", "contact")
+        )
     )
     selection = {}
     for key, mapping in (
@@ -342,8 +373,9 @@ def route_context(ctx, params):
     )
     if purpose not in PURPOSES:
         raise Http404
-    ctx["reset_query"] = urlencode(
-        {"tab": "route", "purpose": purpose, **ctx["catalog_back"]}
+    ctx["task_title"] = PURPOSES[purpose]
+    ctx["reset_query"] = _query(
+        purpose=purpose, new=1 if creating else None, **ctx["catalog_back"]
     )
     args = dict(
         purpose=purpose,
@@ -381,44 +413,121 @@ def route_context(ctx, params):
     ctx["route_contact"] = selected
     if purpose == "forward":
         if not branch:
+            if editing:
+                raise Http404
             return
         if not payment:
             insurer = None
     elif not insurer:
+        if editing:
+            raise Http404
         return
     key = f"{purpose}:{insurer}:{branch}:{payment}"
-    # Only the catalog link for an existing legacy branch rule can edit its
-    # manager target without turning the manager into a new scope condition.
-    legacy = (
-        params.get("legacy_branch") == "1"
-        and current
-        and current.scope == key
-        and any(t["key"] == "manager" for t in current.targets)
-    )
+    legacy = "legacy_branch" in params
+    if legacy:
+        previous = (
+            Route.objects.filter(scope=key, status="active")
+            .order_by("-version")
+            .first()
+        )
+        if (
+            purpose != "forward"
+            or payment
+            or not manager
+            or legacy_manager(previous) != manager
+        ):
+            raise Http404
     manager_scope = bool(
         purpose == "forward" and manager and not payment and not legacy
     )
     if manager_scope:
         key = forward_manager_scope(branch, manager)
     history = list(Route.objects.filter(scope=key).order_by("-version"))
-    pool = options(purpose, insurer, branch, manager)
-    version = history[0].version if history else 0
-    existing = bool(history or answer["rule_id"])
-    rows, preferred = _recipient_choices(
-        pool, selected, current, existing, manager_scope
-    )
+    latest = history[0] if history else None
+    if editing and not latest:
+        raise Http404
+    saved = saved_revision(history)
+    disabled = bool(latest and latest.status in ("blocked", "revoked"))
+    until = (latest.until if latest else None) or (saved.until if saved else None)
+    expired = bool(until and until < timezone.localdate())
+    version = latest.version if latest else 0
+    edit_manager = manager
+    if purpose == "forward" and not payment and not manager_scope:
+        edit_manager = legacy_manager(saved)
+        if edit_manager and not any(m.pk == edit_manager for m in ctx["managers"]):
+            edit_manager = None
     ctx.update(
         scope=key,
         manager_scope=manager_scope,
-        history=history,
+        version=version,
+        rule_insurer=insurer,
+        disabled=disabled,
+        expired=expired,
+        saved_until=until,
+        duplicate=bool(creating and latest),
+        edit_query=_query(
+            purpose=purpose,
+            insurer=insurer,
+            branch=branch,
+            payment=payment,
+            manager=edit_manager,
+            edit=1,
+            legacy_branch=1
+            if edit_manager
+            and not payment
+            and not manager_scope
+            and purpose == "forward"
+            else None,
+            **ctx["catalog_back"],
+        ),
+    )
+    if ctx["duplicate"]:
+        return
+    pool = options(purpose, insurer, branch, manager)
+    existing = bool(history or answer["rule_id"])
+    can_enable = bool(disabled and not expired and checked_saved(saved, pool))
+    if can_enable and saved.targets[0]["key"].startswith("history:"):
+        # Historical channels remain unavailable to ordinary pickers while stopped.
+        target = saved.targets[0]
+        pool[target["key"]] = dict(
+            key=target["key"],
+            value=target["stamp"][0],
+            title="По истории запросов счетов",
+            stamp=target["stamp"],
+        )
+    selected_rule = saved if can_enable else current
+    rows, preferred = _recipient_choices(
+        pool, selected, selected_rule, existing, manager_scope
+    )
+    mode = "new" if creating else "edit" if editing else "lookup"
+    ctx.update(
+        history=visible_history(history, pool),
+        enable_targets=saved.targets if can_enable else None,
         pool=pool,
         route_rows=rows,
         preferred_count=preferred,
         replace_needed=existing,
         inherited=bool(current and current.scope != key),
-        version=version,
-        signature=token([key, manager, pool, version, ctx.get("contact_id"), answer]),
-        rule_insurer=insurer,
+        can_enable=can_enable,
+        signature=token(
+            [
+                "route-v2",
+                user_id,
+                mode,
+                key,
+                args,
+                legacy,
+                pool,
+                version,
+                latest.status if latest else None,
+                until,
+                expired,
+                can_enable,
+                saved.targets if saved else None,
+                ctx.get("contact_id"),
+                answer,
+            ]
+        ),
     )
 
 
@@ -439,26 +548,65 @@ def _route_recipients(post, rows):
     return recipients
 
 
+def _duplicate_response(request, ctx):
+    response = page(request, **dict(ctx, duplicate=True))
+    response.status_code = 409
+    return response
+
+
 def decide_route(request, ctx):
     if not ctx["confirm"]:
         raise PermissionDenied
-    if not ctx.get("scope") or request.POST.get("signature") != ctx["signature"]:
-        return stale()
-    action = request.POST.get("action")
-    targets = []
-    until = request.POST.get("until")
-    if until:
-        try:
-            until = date.fromisoformat(until)
-        except ValueError:
-            return HttpResponse(status=400)
-    if action == "active":
-        if ctx["replace_needed"] and request.POST.get("replace") != "yes":
-            return HttpResponse(
-                "Сверьте все адреса и подтвердите изменение правила.", status=400
+    if ctx.get("duplicate"):
+        return _duplicate_response(request, ctx)
+    post = request.POST
+    if (
+        not ctx.get("signature")
+        or len(post.getlist("signature")) != 1
+        or not constant_time_compare(post["signature"], ctx["signature"])
+        or len(post.getlist("action")) != 1
+        or any(
+            k in post
+            for k in (
+                "mode",
+                "new",
+                "edit",
+                "scope",
+                "version",
+                "purpose",
+                "branch",
+                "manager",
+                "payment",
+                "insurer",
+                "legacy_branch",
             )
-        if until and until < timezone.localdate():
-            return HttpResponse("Дата уже прошла.", status=400)
+        )
+    ):
+        return stale()
+    action = post["action"]
+    if "until" in post:
+        return HttpResponse("Срок действия нельзя изменить в этой форме.", status=400)
+    targets = []
+    if ctx["expired"] and action not in ("blocked", "revoked"):
+        return HttpResponse("Срок правила истёк. Включение недоступно.", status=409)
+    if action == "enable":
+        if not ctx["can_enable"]:
+            return stale()
+        targets = ctx["enable_targets"]
+        if any(k in ("to", "cc") or k.startswith("role:") for k in post):
+            submitted = _route_recipients(post, ctx["route_rows"])
+            expected = {
+                role: [t["key"] for t in targets if t["role"] == role]
+                for role in ("to", "cc")
+            }
+            if submitted != expected:
+                return HttpResponse(
+                    "Состав изменён. Нажмите «Сохранить и включить».", status=409
+                )
+        action = "active"
+    elif action == "active":
+        if ctx["inherited"] and not ctx["creating"] and post.get("replace") != "yes":
+            return HttpResponse("Подтвердите создание отдельного правила.", status=400)
         recipients = _route_recipients(request.POST, ctx["route_rows"])
         if recipients is None:
             return HttpResponse("Проверьте роли получателей.", status=400)
@@ -476,25 +624,48 @@ def decide_route(request, ctx):
                     return HttpResponse("Адрес недоступен или повторяется.", status=400)
                 used.add(channel["value"].casefold())
                 targets.append(dict(key=key, role=role, stamp=channel["stamp"]))
-    elif action not in ("revoked", "blocked"):
+    elif (
+        action not in ("revoked", "blocked")
+        or ctx["creating"]
+        or ctx["disabled"]
+        or not ctx["replace_needed"]
+    ):
         return HttpResponse(status=400)
     try:
         with transaction.atomic():
-            Route.objects.create(
+            written = Route.objects.create(
                 scope=ctx["scope"],
                 version=ctx["version"] + 1,
                 purpose=ctx["purpose"],
                 insurer_id=ctx["rule_insurer"],
                 branch_id=ctx["branch_id"],
                 payment_id=ctx["payment_id"],
-                until=until or None,
+                until=ctx["saved_until"],
                 author_id=request.user.pk,
                 targets=targets,
                 status=action,
             )
+            if action == "active":
+                check = suggest(
+                    purpose=ctx["purpose"],
+                    insurer_id=ctx["rule_insurer"],
+                    branch_id=ctx["branch_id"],
+                    manager_id=ctx["manager_id"],
+                    payment_id=ctx["payment_id"],
+                )
+                if not check["ready"] or check["rule_id"] != written.pk:
+                    transaction.set_rollback(True)
+                    return stale()
     except IntegrityError:
+        # Two creators may both have seen version zero before one won the insert.
+        if ctx["creating"] and Route.objects.filter(scope=ctx["scope"]).exists():
+            return _duplicate_response(request, ctx)
         return stale()
-    messages.success(request, "Правило сохранено. Письма не отправлялись.")
+    messages.success(
+        request, "Правило сохранено." if action == "active" else "Правило отключено."
+    )
+    if ctx["editing"] or ctx["creating"]:
+        return redirect(reverse("address_book:index") + "?" + ctx["catalog_query"])
     return redirect(request.get_full_path())
 
 
@@ -757,7 +928,7 @@ def index(request):
     ctx["can_review"] = ctx["reviewer"]
     if ctx["tab"] == "route":
         ctx["contact_id"] = number(params.get("contact"))
-        route_context(ctx, params)
+        route_context(ctx, params, request.user.pk)
         if request.method == "POST":
             return decide_route(request, ctx)
     elif request.method != "GET":

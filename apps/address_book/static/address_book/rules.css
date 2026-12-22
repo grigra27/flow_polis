@@ -36,7 +36,6 @@
 .ab-rules .rules-scope { background:#eff6ff; border-left:3px solid var(--v2-accent); padding:.55rem .75rem }
 .ab-rules .rules-list { max-height:16.5rem; overflow:auto; margin:.75rem 0 .5rem; border:1px solid var(--v2-border); border-radius:9px }
 .ab-rules .rules-list:focus-visible { outline:2px solid var(--v2-accent) }
-.ab-rules #route-editor { scroll-margin-top:7rem }
 .ab-rules #route-editor:focus { outline:none }
 .ab-rules #route-original { margin-top:.9rem }
 .ab-rules #route-preview dd { font-size:.92rem; font-weight:600 }
@@ -63,8 +62,6 @@
 .ab-rules .route-roles input[value="none"]:checked + span { color:#465e79; background:white }
 .ab-rules .route-roles input:focus-visible + span { outline:2px solid #172e49; outline-offset:2px }
 .ab-rules .rules-actions button:disabled { opacity:.55; cursor:not-allowed }
-.book .ab-rules label.rules-confirm { color:var(--v2-title); font-size:.83rem; margin-top:.7rem; gap:.5rem }
-.ab-rules .rules-confirm input { flex:none }
 .ab-rules .rules-actions { margin:.8rem 0 .45rem }
 .ab-rules .rules-actions details { border:0; padding:0 }
 .ab-rules .rules-more { margin-top:.9rem; font-size:.82rem }
@@ -82,3 +79,23 @@
     .ab-rules .rules-kinds a, .ab-rules #route-filter label { flex-basis:100% }
     .ab-rules .route-roles span { padding-inline:.45rem }
 }
+
+.ab-rules .rules-fixed, .ab-rules .rules-disable {
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem;
+}
+.ab-rules .rules-fixed { margin-bottom:1rem }
+.ab-rules .rules-fixed .rules-bound { margin-top:.55rem; color:var(--v2-muted) }
+.ab-rules .rules-fixed .rules-bound > * + * { border-left:1px solid var(--v2-border); padding-left:.8rem }
+.ab-rules .rules-disable { border-top:1px solid var(--v2-border); margin-top:1rem; padding-top:.8rem }
+.ab-rules .rules-disable small { flex:1 1 200px }
+.ab-rules .rules-duplicate p { margin:.6rem 0 }
+.book .ab-rules .route-add { border:0; padding:0; margin:.7rem 0 }
+.ab-rules .route-add summary { width:fit-content; background:#edf5ff; border-radius:8px; padding:.55rem .8rem }
+.ab-rules .route-add input[type=search] { margin-top:.25rem }
+.ab-rules .route-add .rules-list { max-height:15rem }
+.ab-rules #route-available label:last-child { display:none }
+.ab-rules #route-available .route-roles:has(input:checked:not([value="none"])) label:last-child { display:grid }
+.ab-rules .rules-list:not(:has(.route-person:not([hidden]))), .ab-rules [hidden] { display:none!important }
+.ab-rules .rules-actions { padding-top:.55rem }
+.ab-rules #route-editor { scroll-margin-top:14rem }
+.book .route-disabled .book-line { border-top:1px solid var(--v2-border); padding:.75rem 0 }

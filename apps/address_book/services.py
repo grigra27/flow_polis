@@ -34,11 +34,11 @@ def matches_payment(pk, insurer_id, branch_id, manager_id):
     ).exists()
 
 
-def _history_request(insurer_id, branch_id):
+def _history_request(insurer_id, branch_id, *, saved=None):
     """Revalidate one approved branch target without approving a contact."""
     from apps.billing.contact_history import fingerprint
 
-    rule = (
+    rule = saved or (
         Route.objects.filter(
             scope=f"request:{insurer_id}:{branch_id}:None",
         )
@@ -47,6 +47,7 @@ def _history_request(insurer_id, branch_id):
     )
     if (
         not rule
+        or rule.scope != f"request:{insurer_id}:{branch_id}:None"
         or rule.status != "active"
         or rule.purpose != "request"
         or rule.payment_id is not None

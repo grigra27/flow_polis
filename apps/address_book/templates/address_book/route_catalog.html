@@ -1,10 +1,10 @@
 {% load static insurer_tags %}
-<link rel="stylesheet" href="{% static 'address_book/route_catalog.css' %}?v=21b">
+<link rel="stylesheet" href="{% static 'address_book/route_catalog.css' %}?v=22b1">
 <section class="route-catalog" aria-labelledby="route-heading">
     <div class="book-line">
         <div>
             <h2 id="route-heading">Действующие правила <span class="book-state">{{ catalog.rows|length }}{% if catalog.filtered %} из {{ catalog.total }}{% endif %}</span></h2>
-            <small>Выберите задачу, страховщика и филиал. Числа показывают, сколько правил подходит с учётом других фильтров.</small>
+            <small>Числа рядом с фильтрами показывают, сколько правил подходит.</small>
         </div>
         <div class="book-actions">
             <a href="{{ book }}?tab=help#letters">Как работают правила</a>
@@ -29,10 +29,10 @@
     </div>
     <div class="mgr-section">
         {% if catalog.rows %}
-        <table class="mgr-table" aria-label="Действующие правила переписки">
+        <table class="mgr-table rc-table" aria-label="Действующие правила переписки">
             <thead><tr>
-                <th scope="col">Задача</th><th scope="col">Страховщик и филиал</th>
-                <th scope="col">Кому</th><th scope="col">Копия</th><th scope="col">Правило</th>
+                <th scope="col">Задача</th><th scope="col">Страховщик</th><th scope="col">Филиал</th>
+                <th scope="col">Кому</th><th scope="col">Копия</th><th scope="col">Действия</th>
             </tr></thead>
             <tbody>
             {% for row in catalog.rows %}
@@ -40,16 +40,22 @@
                 <td>
                     <a class="book-pick" href="{{ book }}?{{ row.query }}"><strong>{{ row.title }}</strong></a>
                     {% if row.payment %}<small>Исключение · взнос № {{ row.payment }}</small>{% endif %}
-                    <small>Версия {{ row.version }} · {% if row.until %}по {{ row.until|date:"d.m.Y" }} включительно{% else %}бессрочно{% endif %}</small>
+                    {% if row.until %}<small>По {{ row.until|date:"d.m.Y" }} включительно</small>{% endif %}
                 </td>
                 <td>
-                    {% if row.insurer %}<div>{% insurer_logo row.insurer size='small' %}</div>{% else %}<small>Все страховщики</small>{% endif %}
+                    <span class="rc-label">Страховщик</span>
+                    {% if row.purpose == 'forward' and not row.payment %}Все страховщики
+                    {% elif row.insurer %}{% insurer_logo row.insurer size='small' %}
+                    {% else %}Все страховщики{% endif %}
+                </td>
+                <td>
+                    <span class="rc-label">Филиал</span>
                     {% if row.branch %}<div>{% branch_logo row.branch size='small' %}</div>{% elif row.payment %}<small>Филиал не указан</small>{% else %}<small>Все филиалы без своего правила</small>{% endif %}
-                    {% if row.manager %}<small>{% if row.manager_scope %}Только менеджер{% else %}Менеджер{% endif %} · {{ row.manager }}</small>{% endif %}
+                    {% if row.manager %}<small>{% if row.manager_scope %}Только менеджер{% else %}Менеджер{% endif %} · {{ row.manager.full_name|default:row.manager }}</small>{% endif %}
                 </td>
                 <td><span class="rc-label">Кому</span>{% for email in row.to %}<div>{{ email }}</div>{% endfor %}</td>
                 <td><span class="rc-label">Копия</span>{% for email in row.cc %}<div>{{ email }}</div>{% empty %}<small>Без копии</small>{% endfor %}</td>
-                <td><a href="{{ book }}?{{ row.query }}">Открыть</a>{% if confirm %}<a href="{{ book }}?{{ row.query }}#route-editor">Изменить</a>{% endif %}</td>
+                <td><a href="{{ book }}?{{ row.query }}">Открыть</a>{% if confirm %}<a href="{{ book }}?{{ row.query }}&amp;edit=1#route-editor">Изменить</a>{% endif %}</td>
             </tr>
             {% endfor %}
             </tbody>
@@ -61,4 +67,5 @@
         </div>
         {% endif %}
     </div>
+    {% if confirm %}{% include "address_book/route_disabled.html" %}{% endif %}
 </section>

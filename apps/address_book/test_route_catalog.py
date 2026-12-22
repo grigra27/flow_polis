@@ -303,3 +303,55 @@ def test_task_facets_counts_and_navigation(sample, client, settings):
 )
 def test_task_filters_reject_unknown_and_mixed_modes(sample, client, params):
     assert client.get(BOOK + "&" + params).status_code == 404
+
+
+def test_rule_columns_and_manager_edit_link(sample, client, settings):
+    import re
+    from django.utils.html import escape
+    from .services import forward_manager_scope
+
+    user, insurer, branch, _, manager, _ = sample
+    settings.ALLIANCE_BRANCH_EXTRA_EMAILS = {
+        branch.pk: ["desk@example.org", "team@example.org"]
+    }
+    until = timezone.localdate() + timedelta(days=10)
+    rule = add(
+        None,
+        branch,
+        purpose="forward",
+        manager=manager.pk,
+        keys=("branch:0", "manager", "branch:1"),
+        until=until,
+    )
+    rule.scope = forward_manager_scope(branch.pk, manager.pk)
+    rule.save()
+    add(insurer, branch)
+    path = BOOK + f"&filter_branch={branch.pk}&filter_purpose=forward"
+    reader = client.get(path).content.decode()
+    assert "edit=1" not in reader and "Изменить" not in reader
+    grant(user)
+    page = client.get(path)
+    (row,) = page.context["catalog"]["rows"]
+    table = (
+        page.content.decode()
+        .split('class="mgr-table rc-table"')[1]
+        .split("</table>")[0]
+    )
+    assert re.findall(r'<th scope="col">([^<]+)</th>', table) == [
+        "Задача",
+        "Страховщик",
+        "Филиал",
+        "Кому",
+        "Копия",
+        "Действия",
+    ]
+    task, company, office, to, cc, actions = re.findall(r"<td>(.*?)</td>", table, re.S)
+    assert until.strftime("%d.%m.%Y") in task and "Версия" not in table
+    assert "Все страховщики" in company
+    assert str(branch) in office and manager.name in office
+    assert "desk@example.org" in to and manager.email not in to
+    assert manager.email in cc and "team@example.org" in cc
+    link = escape(URL + "?" + row["query"])
+    assert f'href="{link}">Открыть' in actions
+    assert f'href="{link}&amp;edit=1#route-editor">Изменить' in actions
+    assert "бессрочно" not in client.get(BOOK).content.decode().split("</table>")[0]

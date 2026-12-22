@@ -7,7 +7,8 @@ from django.utils import timezone
 
 from apps.policies.models import PaymentSchedule
 from .models import Route
-from .services import PURPOSES, forward_manager_scope, suggest
+from .services import PURPOSES, forward_manager_scope, matches_payment, suggest
+from .route_state import legacy_manager
 
 
 def _query(**params):
@@ -16,21 +17,23 @@ def _query(**params):
     )
 
 
-def _current():
+def _current(disabled=False):
     # A revoked, suspended or expired revision also supersedes its predecessor.
     newer = Route.objects.filter(
         scope=OuterRef("scope"), version__gt=OuterRef("version")
     )
-    return Route.objects.filter(
-        ~Exists(newer),
-        Q(until=None) | Q(until__gte=timezone.localdate()),
-        status="active",
-        purpose__in=PURPOSES,
-    ).order_by("scope")
+    latest = Route.objects.filter(~Exists(newer), purpose__in=PURPOSES).order_by(
+        "scope"
+    )
+    if disabled:
+        return latest.filter(status__in=("blocked", "revoked"))
+    return latest.filter(
+        Q(until=None) | Q(until__gte=timezone.localdate()), status="active"
+    )
 
 
-def _rows(ctx, back):
-    rules = list(_current())
+def _rows(ctx, back, disabled=False):
+    rules = list(_current(disabled))
     payments = dict(
         PaymentSchedule.objects.filter(
             pk__in=[r.payment_id for r in rules if r.payment_id]
@@ -84,18 +87,32 @@ def _rows(ctx, back):
                     continue
                 manager = stamp[1]
                 legacy = True
-        answer = suggest(
-            purpose=purpose,
-            insurer_id=insurer,
-            branch_id=branch,
-            manager_id=manager,
-            payment_id=payment,
-        )
-        if not answer["ready"] or (answer["rule_id"], answer["version"]) != (
-            rule.pk,
-            rule.version,
-        ):
-            continue
+        if disabled:
+            if payment and not matches_payment(payment, insurer, branch, manager):
+                continue
+            if purpose == "forward" and not payment and not specific:
+                saved = (
+                    Route.objects.filter(scope=rule.scope, status="active")
+                    .order_by("-version")
+                    .first()
+                )
+                saved_manager = legacy_manager(saved)
+                if saved_manager in managers:
+                    manager, legacy = saved_manager, True
+            answer = {"to": [], "cc": []}
+        else:
+            answer = suggest(
+                purpose=purpose,
+                insurer_id=insurer,
+                branch_id=branch,
+                manager_id=manager,
+                payment_id=payment,
+            )
+            if not answer["ready"] or (answer["rule_id"], answer["version"]) != (
+                rule.pk,
+                rule.version,
+            ):
+                continue
         yield dict(
             purpose=purpose,
             title=PURPOSES[purpose],
@@ -130,11 +147,11 @@ def catalog(ctx, insurer, branch, purpose=None):
     }
     filters = dict(filter_purpose=purpose, filter_insurer=insurer, filter_branch=branch)
 
-    def matching(except_key=None):
+    def matching(except_key=None, source=rows):
         # Counts show the result of changing just this filter.
         return [
             row
-            for row in rows
+            for row in source
             if all(
                 value is None or key == except_key or row[key] == value
                 for key, value in selected.items()
@@ -170,6 +187,9 @@ def catalog(ctx, insurer, branch, purpose=None):
     )
     return dict(
         rows=visible,
+        disabled=matching(source=_rows(ctx, back, disabled=True))
+        if ctx["confirm"]
+        else [],
         total=len(rows),
         filtered=any(selected.values()),
         purposes=[

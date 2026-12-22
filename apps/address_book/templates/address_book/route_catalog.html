@@ -35,7 +35,7 @@
                 <td>
                     {% if row.insurer %}<div>{% insurer_logo row.insurer size='small' %}</div>{% else %}<small>Все страховщики</small>{% endif %}
                     {% if row.branch %}<div>{% branch_logo row.branch size='small' %}</div>{% elif row.payment %}<small>Филиал не указан</small>{% else %}<small>Все филиалы без своего правила</small>{% endif %}
-                    {% if row.manager %}<small>Менеджер · {{ row.manager }}</small>{% endif %}
+                    {% if row.manager %}<small>{% if row.manager_scope %}Только менеджер{% else %}Менеджер{% endif %} · {{ row.manager }}</small>{% endif %}
                 </td>
                 <td><span class="rc-label">Кому</span>{% for email in row.to %}<div>{{ email }}</div>{% endfor %}</td>
                 <td><span class="rc-label">Копия</span>{% for email in row.cc %}<div>{{ email }}</div>{% empty %}<small>Без копии</small>{% endfor %}</td>

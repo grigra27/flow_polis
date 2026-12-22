@@ -292,7 +292,7 @@
                             </div>
                             <div class="task-email-history-meta">
                                 <div>
-                                    Получатель:
+                                    {% if email.kind == "billing_alliance_forward" %}Кому ·{% else %}Получатель:{% endif %}
                                     {% if email.to_addresses %}
                                         {% for address in email.to_addresses %}
                                         <span class="task-email-history-recipient">
@@ -312,6 +312,9 @@
                                         {% endfor %}
                                     {% else %}—{% endif %}
                                 </div>
+                                {% if email.kind == "billing_alliance_forward" and email.cc_addresses %}
+                                <div class="text-break">Копия · {{ email.cc_addresses|join:", " }}</div>
+                                {% endif %}
                                 <div>Создано: {{ email.created_at|date:"d.m.Y H:i" }}{% if email.sent_at %} · отправлено: {{ email.sent_at|date:"d.m.Y H:i" }}{% endif %}</div>
                                 <div>Тема: {{ email.subject }}</div>
                                 {% if email.sent_by %}
@@ -441,7 +444,7 @@
                         {% contact_pick task 'forward' 'allianceRecipientEmail' %}
                         <div class="task-email-send-row">
                             <div>
-                                <label for="allianceRecipientEmail" class="task-letter-label">Email получателя</label>
+                                <label for="allianceRecipientEmail" class="task-letter-label">Кому</label>
                                 <input type="text" inputmode="email" autocomplete="email" id="allianceRecipientEmail" name="recipient_email" class="task-letter-subject-input" placeholder="addr1@example.com, addr2@example.com" required>
                             </div>
                             <button type="submit" class="btn-pl-apply" data-email-send-btn>
@@ -451,7 +454,7 @@
                         {% with backup_manager_email=alliance_backup_manager.email|default:"" %}
                         {% if alliance_branch_managers or backup_manager_email or alliance_branch_extra_emails %}
                         <div class="task-email-suggest-row" data-email-suggest-target="allianceRecipientEmail">
-                            <span class="task-email-suggest-label">Менеджеры лизинга:</span>
+                            <span class="task-email-suggest-label">Менеджеры лизинга · «Кому»</span>
                             {% for manager in alliance_branch_managers %}
                             <button type="button" class="task-email-suggest-chip" data-email-suggest="{{ manager.email }}">
                                 <i class="bi bi-plus-lg"></i>{{ manager.email }}
@@ -481,6 +484,10 @@
                         </div>
                         {% endif %}
                         {% endwith %}
+                        <div>
+                            <label for="allianceCopyEmail" class="task-letter-label">Копия <span class="text-muted">(необязательно)</span></label>
+                            <input type="text" inputmode="email" autocomplete="off" id="allianceCopyEmail" name="cc_email" class="task-letter-subject-input" placeholder="Адреса через запятую">
+                        </div>
                         <div>
                             <label for="allianceInvoiceFile" class="task-letter-label">Счет</label>
                             <input type="file" id="allianceInvoiceFile" name="invoice_file" class="task-email-file-input" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" multiple required>
@@ -602,13 +609,27 @@
                         addresses.splice(idx, 1);
                     }
                     input.value = addresses.join(', ');
-                    syncChips();
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
                 });
             });
 
             input.addEventListener('input', syncChips);
             syncChips();
         });
+
+        const copy = document.getElementById('allianceCopyEmail');
+        if (copy) {
+            const primary = copy.form.elements.recipient_email;
+            const addresses = field => field.value.toLowerCase().split(/[,;]/).map(a => a.trim()).filter(Boolean);
+            function checkCopies() {
+                const to = new Set(addresses(primary));
+                const duplicate = addresses(copy).some(address => to.has(address));
+                copy.setCustomValidity(duplicate ? 'Один адрес нельзя указывать и в «Кому», и в «Копии».' : '');
+            }
+            primary.addEventListener('input', checkCopies);
+            copy.addEventListener('input', checkCopies);
+            checkCopies();
+        }
 
         document.querySelectorAll('[data-book-input]').forEach(function (button) {
             const input = document.getElementById(button.dataset.bookInput);
@@ -619,19 +640,27 @@
                 ticket.value = '';
                 note.textContent = '';
             }
-            input.addEventListener('input', clearChoice);
-            form.querySelectorAll('[data-email-suggest]').forEach(function (chip) {
-                chip.addEventListener('click', clearChoice);
+            const cc = form.elements.cc_email;
+            const fields = cc ? [input, cc] : [input];
+            fields.forEach(function (field) {
+                field.addEventListener('input', clearChoice);
+                field.addEventListener('change', clearChoice);
             });
             button.addEventListener('click', function () {
-                if (input.value.trim()) {
-                    note.textContent = 'Поле уже заполнено. Существующий выбор сохранён.';
+                if (fields.some(field => field.value.trim())) {
+                    note.textContent = cc
+                        ? 'Сохранены введённые адреса. Для подстановки очистите оба поля.'
+                        : 'Поле уже заполнено. Существующий выбор сохранён.';
                     return;
                 }
+                if (cc && !button.dataset.bookCc) return;
                 input.value = button.dataset.bookAddress;
-                input.dispatchEvent(new Event('input', { bubbles: true }));
+                if (cc) cc.value = button.dataset.bookCc;
+                fields.forEach(field => field.dispatchEvent(new Event('input', { bubbles: true })));
                 ticket.value = button.dataset.bookTicket;
-                note.textContent = 'Адрес подставлен. Проверьте письмо перед отправкой.';
+                note.textContent = cc
+                    ? 'Проверьте получателей и копию перед отправкой.'
+                    : 'Адрес подставлен. Проверьте письмо перед отправкой.';
             });
         });
 

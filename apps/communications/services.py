@@ -4,6 +4,7 @@ from email.utils import make_msgid
 
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
+from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -83,6 +84,7 @@ def create_outbound_email(
     body_text,
     body_html="",
     to,
+    cc=None,
     created_by=None,
     attachments=None,
     metadata=None,
@@ -90,6 +92,20 @@ def create_outbound_email(
     to_addresses = _normalize_recipient_list(to)
     if not to_addresses:
         raise CommunicationsQueueError("Укажите хотя бы одного получателя")
+
+    cc_addresses = _normalize_recipient_list(cc)
+    if cc_addresses:
+        if kind != OutboundEmail.KIND_BILLING_ALLIANCE_FORWARD:
+            raise CommunicationsQueueError(
+                "Копия доступна только для передачи счёта в Альянс"
+            )
+        primary = {address.casefold() for address in to_addresses}
+        for address in cc_addresses:
+            validate_email(address)
+            if address.casefold() in primary:
+                raise CommunicationsQueueError(
+                    "Один адрес нельзя указывать и в «Кому», и в «Копии»."
+                )
 
     account = get_default_mail_account()
     content_type = ContentType.objects.get_for_model(
@@ -125,6 +141,12 @@ def create_outbound_email(
             OutboundEmailRecipient.objects.create(
                 email=outbound_email,
                 recipient_type=OutboundEmailRecipient.TYPE_TO,
+                address=address,
+            )
+        for address in cc_addresses:
+            OutboundEmailRecipient.objects.create(
+                email=outbound_email,
+                recipient_type=OutboundEmailRecipient.TYPE_CC,
                 address=address,
             )
         for address in bcc_addresses:

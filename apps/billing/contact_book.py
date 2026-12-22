@@ -61,7 +61,9 @@ def blocker(task, purpose, user, pick):
                     return "Выбор по группе отличается от правила. Уточните получателя."
     elif task.status != BillingTask.STATUS_REQUESTED or not task.requested_at:
         return "Сначала проверьте исходный запрос счёта."
-    if pick["cc"]:
+    if purpose == "forward" and not pick["cc"]:
+        return "Уточните адрес копии для передачи счёта."
+    if purpose != "forward" and pick["cc"]:
         return "В этой форме нет поля копии. Не переносите её в «Кому»."
     if not pick["to"]:
         return "Нужен адрес получателя."

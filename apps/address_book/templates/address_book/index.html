@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{% static 'address_book/book.css' %}?v=17f">
 <link rel="stylesheet" href="{% static 'address_book/guide.css' %}?v=17f">
 {% if tab == 'contacts' %}
-<link rel="stylesheet" href="{% static 'address_book/contacts.css' %}?v=19a1">
+<link rel="stylesheet" href="{% static 'address_book/contacts.css' %}?v=20a1">
 {% endif %}
 {% endblock %}
 {% block content %}
@@ -35,7 +35,7 @@
             <input class="form-control" type="search" name="q" value="{{ search_text }}" placeholder="Имя, вопрос, телефон или почта" maxlength="200">
         </label>
         <label><span class="visually-hidden">Страховщик</span>
-            <select class="form-select" name="insurer" aria-label="Страховщик"><option value="">Все страховщики</option>{% for i in companies.values %}<option value="{{ i.pk }}" {% if i == insurer %}selected{% endif %}>{{ i }}</option>{% endfor %}</select>
+            <select class="form-select" name="insurer" aria-label="Страховщик"><option value="">Все организации</option><option value="alliance" {% if request.GET.alliance == '1' %}selected{% endif %}>Alliance Leasing</option><option value="unassigned" {% if request.GET.unassigned == '1' %}selected{% endif %}>Без страховщика</option>{% for i in companies.values %}<option value="{{ i.pk }}" {% if i == insurer %}selected{% endif %}>{{ i }}</option>{% endfor %}</select>
         </label>
         <label><span class="visually-hidden">Филиал сделки</span>
             <select class="form-select" name="branch" aria-label="Филиал сделки"><option value="">Все филиалы</option>{% for b in offices.values %}<option value="{{ b.pk }}" {% if b == branch %}selected{% endif %}>{{ b }}</option>{% endfor %}</select>

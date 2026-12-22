@@ -83,6 +83,9 @@ def search(request):
     term = request.POST.get("q", "").strip()[:200]
     params = {}
     for name in ("insurer", "branch", "manager", "contact"):
+        if name == "insurer" and request.POST.get(name) in ("alliance", "unassigned"):
+            params[request.POST[name]] = 1
+            continue
         value = number(request.POST.get(name))
         if value:
             params[name] = value
@@ -104,6 +107,7 @@ def search(request):
 
 
 def listing(request, ctx):
+    import re
     from time import time
 
     term = ""
@@ -123,16 +127,28 @@ def listing(request, ctx):
         manager=ctx["manager_id"],
     )
     chosen = params.get("contact")
-    # A company without a mailbox remains accessible via its original link,
-    # but does not add a fictitious contact to every company count.
-    visible = [
-        r for r in rows if r["kind"] != "insurer" or r["record"] or r["channels"]
-    ]
-    groups = {}
-    for row in visible:
+    groups = defaultdict(list)
+    visible = []
+    for row in rows:
+        channels = [
+            ch
+            for ch in row["channels"]
+            if ch.kind in ("phone", "email") and ch.value.strip()
+        ]
+        row["channels"] = channels
         company = row["insurer"]
-        key = company.pk if company else None
-        groups.setdefault(key, []).append(row)
+        row["group"] = company.pk if company else None
+        if any(
+            ch.kind == "email"
+            and re.fullmatch(
+                r"[^@\s,;<>]+@alliance-leasing\.ru", ch.value.strip().casefold()
+            )
+            for ch in channels
+        ):
+            row["group"] = "alliance"
+        if channels:
+            groups[row["group"]].append(row)
+            visible.append(row)
     companies = sorted(
         ctx["companies"].values(), key=lambda company: company.insurer_name.casefold()
     )
@@ -140,18 +156,32 @@ def listing(request, ctx):
         (company, len(groups.get(company.pk, ()))) for company in companies
     ]
     ctx["other_count"] = len(groups.get(None, ()))
-    constrained = ctx["insurer_id"] or params.get("unassigned") == "1"
-    if constrained:
-        rows = [r for r in rows if r["insurer"] == ctx["insurer"]]
+    ctx["alliance_count"] = len(groups["alliance"])
+    scope = ctx["insurer_id"]
+    if not scope and params.get("alliance") == "1":
+        scope = "alliance"
+    constrained = scope is not None or params.get("unassigned") == "1"
     selected = next((r for r in rows if r["key"] == chosen), None)
+    if constrained:
+        # Saved links may still refer to the original company or unassigned list.
+        if (
+            selected
+            and selected["group"] != scope
+            and not (
+                selected["group"] == "alliance"
+                and selected["insurer"] == ctx["insurer"]
+            )
+        ):
+            selected = None
+        rows = groups.get(scope, [])
     if not selected and chosen and chosen.isdecimal() and len(chosen) <= 18:
         if Contact.objects.filter(pk=chosen, status="archived").exists():
             raise Http404
-    if not selected and rows and "page" in params:
-        # Old bookmarks may identify only a page.
-        selected = Paginator(rows, 18).get_page(params["page"])[0]
     if constrained:
-        visible = groups.get(ctx["insurer_id"], [])
+        visible = rows
+    if not selected and visible and "page" in params:
+        # Old bookmarks may identify only a page.
+        selected = Paginator(visible, 18).get_page(params["page"])[0]
     if not selected and visible:
         selected = visible[0]
         if not (
@@ -170,18 +200,14 @@ def listing(request, ctx):
                 ),
                 selected,
             )
-    active = (
-        selected["insurer"].pk
-        if selected and selected["insurer"]
-        else ctx["insurer_id"]
-    )
-    current = groups.get(active, []) if selected else []
+    active = selected["group"] if selected else scope
     ctx.update(
-        results=current,
+        results=groups.get(active, []) if selected else [],
         selected=selected,
         kinds=KINDS,
         active_company=active,
-        other_active=not active and (selected is not None or constrained),
+        alliance_active=active == "alliance",
+        other_active=active is None and (selected is not None or constrained),
     )
     if selected:
         record = selected["record"]
@@ -232,7 +258,7 @@ def _route_choices(ctx):
         yield purpose, title, urlencode(params)
 
 
-def _recipient_choices(pool, selected, current, existing):
+def _recipient_choices(pool, selected, current, existing, manager_scope=False):
     """Mark candidates separately from the complete, currently valid selection."""
     roles = {t["key"]: t["role"] for t in current.targets} if current else {}
     preferred = set()
@@ -241,18 +267,41 @@ def _recipient_choices(pool, selected, current, existing):
             f"channel:{pk}" for pk in selected.channels.values_list("pk", flat=True)
         }
         preferred = keys.intersection(pool)
-    if len(preferred) == 1 and not existing:
-        roles[next(iter(preferred))] = "to"
-    rows = [
-        dict(ch, preferred=key in preferred, role=roles.get(key))
-        for key, ch in pool.items()
-    ]
-    rows.sort(key=lambda ch: (not ch["preferred"], not ch["role"]))
-    return rows, len(preferred)
+
+    # One row per mailbox. Keep the approved key and stamp even when an
+    # insurer mailbox and an address from the contact card coincide.
+    def priority(key):
+        return (
+            key not in roles,
+            manager_scope and key != "manager",
+            key != "backup",
+            not key.startswith("fixed:"),
+            key not in preferred,
+        )
+
+    by_address = {}
+    marked_addresses = {pool[k]["value"].casefold() for k in preferred}
+    for key in sorted(pool, key=priority):
+        channel = pool[key]
+        address = channel["value"].casefold()
+        if address not in by_address:
+            by_address[address] = dict(
+                channel, role=roles.get(key), preferred=address in marked_addresses
+            )
+
+    rows = list(by_address.values())
+    marked = [row for row in rows if row["preferred"]]
+    if len(marked) == 1 and not existing:
+        marked[0]["role"] = "to"
+    # Preserve the stored order, including the first general recipient.
+    order = {key: n for n, key in enumerate(roles)}
+    rows.sort(key=lambda row: (order.get(row["key"], len(order)), not row["preferred"]))
+    return rows, len(marked)
 
 
 def route_context(ctx, params):
     from .route_catalog import catalog
+    from .services import forward_manager_scope
 
     exact = any(
         k in params
@@ -308,6 +357,8 @@ def route_context(ctx, params):
             current_until=current.until,
             current_scope="payment"
             if current.payment_id
+            else "manager"
+            if ":m:" in current.scope
             else "branch"
             if current.branch_id
             else "company",
@@ -323,13 +374,29 @@ def route_context(ctx, params):
     elif not insurer:
         return
     key = f"{purpose}:{insurer}:{branch}:{payment}"
+    # Only the catalog link for an existing legacy branch rule can edit its
+    # manager target without turning the manager into a new scope condition.
+    legacy = (
+        params.get("legacy_branch") == "1"
+        and current
+        and current.scope == key
+        and any(t["key"] == "manager" for t in current.targets)
+    )
+    manager_scope = bool(
+        purpose == "forward" and manager and not payment and not legacy
+    )
+    if manager_scope:
+        key = forward_manager_scope(branch, manager)
     history = list(Route.objects.filter(scope=key).order_by("-version"))
     pool = options(purpose, insurer, branch, manager)
     version = history[0].version if history else 0
     existing = bool(history or answer["rule_id"])
-    rows, preferred = _recipient_choices(pool, selected, current, existing)
+    rows, preferred = _recipient_choices(
+        pool, selected, current, existing, manager_scope
+    )
     ctx.update(
         scope=key,
+        manager_scope=manager_scope,
         history=history,
         pool=pool,
         route_rows=rows,
@@ -340,6 +407,23 @@ def route_context(ctx, params):
         signature=token([key, manager, pool, version, ctx.get("contact_id"), answer]),
         rule_insurer=insurer,
     )
+
+
+def _route_recipients(post, rows):
+    """Also support native radio submission when JS is unavailable."""
+    fields = {name for name in post if name.startswith("role:")}
+    if not fields:
+        return {role: post.getlist(role) for role in ("to", "cc")}
+    if "to" in post or "cc" in post or fields != {"role:" + row["key"] for row in rows}:
+        return None
+    recipients = {"to": [], "cc": []}
+    for row in rows:
+        values = post.getlist("role:" + row["key"])
+        if len(values) != 1 or values[0] not in ("to", "cc", "none"):
+            return None
+        if values[0] != "none":
+            recipients[values[0]].append(row["key"])
+    return recipients
 
 
 def decide_route(request, ctx):
@@ -362,12 +446,15 @@ def decide_route(request, ctx):
             )
         if until and until < timezone.localdate():
             return HttpResponse("Дата уже прошла.", status=400)
+        recipients = _route_recipients(request.POST, ctx["route_rows"])
+        if recipients is None:
+            return HttpResponse("Проверьте роли получателей.", status=400)
         used = set()
         for role in ("to", "cc"):
-            keys = request.POST.getlist(role)
+            keys = recipients[role]
             if not keys and (role == "to" or ctx["purpose"] == "forward"):
                 return HttpResponse(
-                    "Заполните «Кому». Для передачи в лизинг укажите куратора в поле «Копия».",
+                    "Заполните «Кому». Для передачи счёта в Альянс укажите куратора в поле «Копия».",
                     status=400,
                 )
             for key in keys:

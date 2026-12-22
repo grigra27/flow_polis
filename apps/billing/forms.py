@@ -48,7 +48,7 @@ class RecipientEmailsField(forms.CharField):
         return parse_recipient_emails(str(value))
 
     def validate(self, value):
-        if not value:
+        if not value and self.required:
             raise ValidationError(self.error_messages["required"], code="required")
         for address in value:
             try:
@@ -102,7 +102,17 @@ class AllianceEmailForm(ManualRecipientEmailForm):
     # До 2 файлов (типичный кейс: счёт + спецификация/доп. документ).
     MAX_INVOICE_FILES = 2
 
+    cc_email = RecipientEmailsField(label="Копия", required=False)
     invoice_file = _MultipleFileField(label="Счет")
+
+    def clean_cc_email(self):
+        copies = self.cleaned_data["cc_email"]
+        primary = self.cleaned_data.get("recipient_email", [])
+        if {a.casefold() for a in primary}.intersection(a.casefold() for a in copies):
+            raise ValidationError(
+                "Один адрес нельзя указывать и в «Кому», и в «Копии»."
+            )
+        return copies
 
     def clean_invoice_file(self):
         files = self.cleaned_data["invoice_file"] or []

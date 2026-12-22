@@ -59,6 +59,10 @@ def test_contacts_second_page_and_roles(client, manage):
             status="review",
         )
         record.branches.add(branch, other)
+        if n < 19:
+            Channel.objects.create(
+                contact=record, kind="email", value=f"desk{n}@example.org"
+            )
     Channel.objects.create(
         contact=record, kind="phone", value="+7 495 000-00-00", extension="314"
     )
@@ -147,3 +151,68 @@ def test_company_navigation_and_visible_counts(client):
             client.get(book, {"insurer": b.pk}).context["selected"]["key"] == f"i{b.pk}"
         )
     assert all(q["sql"].lstrip().upper().startswith("SELECT") for q in queries)
+
+
+def test_alliance_scope_visibility_and_links(client, settings):
+    from apps.insurers.models import LeasingManager
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    client.force_login(User.objects.create_user("viewer"))
+    book = reverse("address_book:index")
+    i = Insurer.objects.create(insurer_name="Страховая")
+    b = Branch.objects.create(branch_name="Филиал")
+    empty = Branch.objects.create(branch_name="Нет каналов")
+    settings.ALLIANCE_BRANCH_EXTRA_EMAILS = {b.pk: ["demo@ALLIANCE-LEASING.RU"]}
+    LeasingManager.objects.create(branch=empty, name="Пустой менеджер")
+    m = LeasingManager.objects.create(
+        branch=b, name="Менеджер", email="demo2@alliance-leasing.ru"
+    )
+    c = Contact.objects.create(name="Координатор", insurer=i)
+    Channel.objects.create(contact=c, kind="email", value=" demo3@Alliance-Leasing.Ru ")
+    hidden = Contact.objects.create(name="Сотрудник")
+    Channel.objects.create(
+        contact=hidden, kind="email", value="secret@alliance-leasing.ru", private=True
+    )
+    Channel.objects.create(contact=hidden, kind="phone", value="000")
+    for n, value in enumerate(
+        [
+            "  ",
+            "p@sub.alliance-leasing.ru",
+            "a@alliance-leasing.ru.example",
+            "b@notalliance-leasing.ru",
+        ]
+    ):
+        x = Contact.objects.create(name=f"Прочие {n}")
+        Channel.objects.create(contact=x, kind="email", value=value)
+    with CaptureQueriesContext(connection) as queries:
+        page = client.get(book, {"alliance": 1})
+        assert page.context["company_counts"] == [(i, 0)]
+        assert page.context["alliance_count"] == 3
+        assert page.context["other_count"] == 4
+        assert {r["key"] for r in page.context["results"]} == {
+            f"b{b.pk}",
+            f"m{m.pk}",
+            str(c.pk),
+        }
+        assert "images/alliance-logo.png" in page.content.decode()
+        for link in Profile(page).rows:
+            opened = client.get(book + link["href"])
+            assert opened.context["alliance_active"]
+            assert opened.context["selected"]["channels"]
+        old = client.get(book, {"contact": c.pk, "insurer": i.pk})
+        assert (
+            old.context["alliance_active"] and old.context["selected"]["insurer"] == i
+        )
+        other = client.get(book, {"unassigned": 1})
+        assert len(other.context["results"]) == 4
+        assert all(
+            r["channels"] and r["key"] != f"b{empty.pk}"
+            for r in other.context["results"]
+        )
+        for text in ("secret@", "Пустой менеджер", "Прочие 0"):
+            assert text not in other.content.decode()
+    assert all(q["sql"].lstrip().upper().startswith("SELECT") for q in queries)
+    result = client.post(book, {"insurer": "alliance", "q": "Координатор"}, follow=True)
+    assert result.context["alliance_active"] and result.context["alliance_count"] == 1
+    assert result.context["selected"]["record"] == c

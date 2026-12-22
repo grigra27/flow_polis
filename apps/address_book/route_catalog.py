@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.policies.models import PaymentSchedule
 from .models import Route
-from .services import PURPOSES, suggest
+from .services import PURPOSES, forward_manager_scope, suggest
 
 
 def _query(**params):
@@ -44,8 +44,18 @@ def _rows(ctx, back):
             rule.branch_id,
             rule.payment_id,
         )
+        specific = None
         if rule.scope != f"{purpose}:{insurer}:{branch}:{payment}":
-            continue
+            if purpose != "forward" or insurer or payment or not branch:
+                continue
+            suffix = rule.scope.rsplit(":m:", 1)[-1]
+            if not suffix.isascii() or not suffix.isdigit() or len(suffix) > 18:
+                continue
+            specific = int(suffix)
+            if specific not in managers or rule.scope != forward_manager_scope(
+                branch, specific
+            ):
+                continue
         if payment is not None and (not payment or payment not in payments):
             continue
         if purpose == "forward" and not payment and insurer:
@@ -59,8 +69,9 @@ def _rows(ctx, back):
             for t in targets
         ):
             continue
-        manager = payments.get(payment)
-        if not payment and purpose == "forward":
+        manager = specific or payments.get(payment)
+        legacy = False
+        if not specific and not payment and purpose == "forward":
             # A manager can work in a different branch. Use only their ID as
             # lookup input. Never display a saved target or a historical address.
             stamp = next((t["stamp"] for t in targets if t["key"] == "manager"), None)
@@ -72,6 +83,7 @@ def _rows(ctx, back):
                 ):
                     continue
                 manager = stamp[1]
+                legacy = True
         answer = suggest(
             purpose=purpose,
             insurer_id=insurer,
@@ -89,6 +101,7 @@ def _rows(ctx, back):
             insurer=ctx["companies"].get(insurer),
             branch=ctx["offices"].get(branch),
             manager=managers.get(manager) if purpose == "forward" else None,
+            manager_scope=bool(specific),
             payment=payment,
             until=rule.until,
             version=rule.version,
@@ -100,6 +113,7 @@ def _rows(ctx, back):
                 branch=branch,
                 payment=payment,
                 manager=manager,
+                legacy_branch=1 if legacy else None,
                 **back,
             ),
         )

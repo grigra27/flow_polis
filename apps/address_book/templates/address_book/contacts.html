@@ -6,15 +6,18 @@
         <div class="mgr-section-head contacts-tools"><h2 id="firms-title">Страховщики <span class="mgr-section-head-badge">{{ company_counts|length }}</span></h2></div>
         <nav class="firm-scroll" aria-label="Страховщики">
             {% for company,count in company_counts %}
-            <a class="firm" href="{% querystring insurer=company.pk contact=None unassigned=None page=None %}#contacts-list" {% if active_company == company.pk %}aria-current="true"{% endif %}>
+            <a class="firm" href="{% querystring insurer=company.pk contact=None alliance=None unassigned=None page=None %}#contacts-list" {% if active_company == company.pk %}aria-current="true"{% endif %}>
                 {% insurer_logo company size="medium" %}<span class="firm-count" aria-label="Контактов {{ count }}">{{ count }}</span>
             </a>
             {% endfor %}
-            {% if other_count or other_active %}
-            <a class="firm firm-other" href="{% querystring insurer=None contact=None unassigned='1' page=None %}#contacts-list" {% if other_active %}aria-current="true"{% endif %}>
+        </nav>
+        <nav class="firm-special" aria-label="Другие контакты">
+            <a class="firm firm-other" href="{% querystring insurer=None contact=None alliance=None unassigned='1' page=None %}#contacts-list" {% if other_active %}aria-current="true"{% endif %}>
                 <i class="bi bi-people contacts-avatar" aria-hidden="true"></i><span>Без страховщика</span><span class="firm-count">{{ other_count }}</span>
             </a>
-            {% endif %}
+            <a class="firm firm-alliance" href="{% querystring insurer=None contact=None unassigned=None alliance='1' page=None %}#contacts-list" {% if alliance_active %}aria-current="true"{% endif %}>
+                <img src="{% static 'images/alliance-logo.png' %}" alt="" width="32" height="32"><span>Alliance Leasing</span><span class="firm-count">{{ alliance_count }}</span>
+            </a>
         </nav>
     </section>
     <section id="contacts-list" class="mgr-section contacts-list" aria-labelledby="contacts-title">
@@ -24,7 +27,7 @@
         </div>
         <nav class="contacts-scroll" aria-label="Список контактов" data-page="{{ active_company|default:'other' }}">
             {% for c in results %}
-            <a class="contacts-row" href="{% querystring contact=c.key page=None %}#profile" {% if selected.key == c.key %}aria-current="true"{% endif %}>
+            <a class="contacts-row" href="{% if alliance_active %}{% querystring contact=c.key page=None insurer=None unassigned=None alliance='1' %}{% else %}{% querystring contact=c.key page=None %}{% endif %}#profile" {% if selected.key == c.key %}aria-current="true"{% endif %}>
                 <strong>{% if c.record.private %}<i class="bi bi-lock-fill" aria-label="Закрытый контакт"></i> {% endif %}{{ c.name }}</strong>
                 {% if c.state == 'review' %}<span class="book-state review">{{ c.state_label }}</span>{% endif %}
                 {% if c.record.position or not c.insurer and c.organization and c.organization != c.name %}<small>{% firstof c.record.position c.organization %}</small>{% endif %}

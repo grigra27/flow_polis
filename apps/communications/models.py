@@ -182,6 +182,15 @@ class OutboundEmail(TimeStampedModel):
         recipients = sorted(self.recipients.all(), key=lambda r: r.id)
         return [r.address for r in recipients if r.recipient_type == "to"]
 
+    @property
+    def cc_addresses(self):
+        recipients = sorted(self.recipients.all(), key=lambda r: r.id)
+        return [
+            r.address
+            for r in recipients
+            if r.recipient_type == OutboundEmailRecipient.TYPE_CC
+        ]
+
     def _snapshot_field(self, key):
         value = (self.metadata or {}).get(key)
         if not isinstance(value, list):

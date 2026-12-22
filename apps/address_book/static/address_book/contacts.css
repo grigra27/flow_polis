@@ -133,3 +133,15 @@
 @media(max-width:560px) {
     .firm-scroll { grid-template-columns:minmax(0,1fr) }
 }
+
+.firm-special { border-top:1px solid var(--v2-border); background:#fff }
+.firm-special .firm-other { position:static }
+.firm-alliance { font-weight:700; color:#153a65; background:#f4f8fd }
+.firm-alliance img { object-fit:contain }
+@media(max-width:1100px) {
+    .firms { max-height:300px }
+    .firm-special { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:560px) {
+    .firm-special { grid-template-columns:minmax(0,1fr) }
+}

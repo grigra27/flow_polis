@@ -6,14 +6,17 @@ from django.core.validators import validate_email
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.billing.mail_builders import get_alliance_branch_extra_emails
+from apps.billing.mail_builders import (
+    get_alliance_backup_manager,
+    get_alliance_branch_extra_emails,
+)
 from apps.insurers.models import Insurer, LeasingManager
 from apps.policies.models import PaymentSchedule
 from .models import Channel, Route, SourceRecord
 
 PURPOSES = {
-    "request": "Запрос счёта",
-    "forward": "Передача в лизинг",
+    "request": "Запрос счёта в СК",
+    "forward": "Передача счёта в Альянс",
     "quote": "Запрос предложения",
 }
 
@@ -141,6 +144,26 @@ def options(purpose, insurer_id, branch_id, manager_id=None):
             return {}
         for i, value in enumerate(branch_mail(branch_id)):
             add(f"branch:{i}", "Ящик филиала", value)
+        # Fixed contacts are independent of the manager in an individual policy.
+        for employee in LeasingManager.objects.filter(branch_id=branch_id).order_by(
+            "name", "pk"
+        ):
+            add(
+                f"fixed:{employee.pk}",
+                "Сотрудник филиала · " + employee.name,
+                employee.email or "",
+                employee.pk,
+                employee.branch_id,
+            )
+        backup = get_alliance_backup_manager()
+        if backup:
+            add(
+                "backup",
+                "Куратор · " + backup.name,
+                backup.email or "",
+                backup.pk,
+                backup.branch_id,
+            )
         manager = (
             LeasingManager.objects.filter(pk=manager_id).first() if manager_id else None
         )
@@ -188,6 +211,10 @@ def options(purpose, insurer_id, branch_id, manager_id=None):
     return result
 
 
+def forward_manager_scope(branch_id, manager_id):
+    return f"forward:None:{branch_id}:None:m:{manager_id}"
+
+
 def suggest(
     *, purpose, insurer_id=None, branch_id=None, manager_id=None, payment_id=None
 ):
@@ -212,6 +239,16 @@ def suggest(
         .filter(Q(branch_id=None) | Q(branch_id=branch_id))
         .filter(Q(insurer_id=None) | Q(insurer_id=insurer_id))
     )
+    exact = None
+    if purpose == "forward":
+        # Scope is part of the lookup, before selecting the latest revision.
+        eligible = ~Q(scope__contains=":m:")
+        if manager_id:
+            exact = forward_manager_scope(branch_id, manager_id)
+            eligible |= Q(
+                scope=exact, payment_id=None, branch_id=branch_id, insurer_id=None
+            )
+        rules = rules.filter(eligible)
     latest = {}
     for rule in rules.order_by("-version"):
         latest.setdefault(rule.scope, rule)
@@ -219,7 +256,12 @@ def suggest(
         return stop("Нет подтверждённого правила для этого назначения.")
 
     def priority(r):
-        return (bool(r.payment_id), bool(r.branch_id), bool(r.insurer_id))
+        return (
+            bool(r.payment_id),
+            r.scope == exact,
+            bool(r.branch_id),
+            bool(r.insurer_id),
+        )
 
     top = max(map(priority, latest.values()))
     winners = [r for r in latest.values() if priority(r) == top]
@@ -232,6 +274,17 @@ def suggest(
     if rule.until and rule.until < timezone.localdate():
         return stop("Срок правила истёк.")
     pool = options(purpose, insurer_id, branch_id, manager_id)
+    if (
+        purpose == "forward"
+        and payment_id
+        and not rule.payment_id
+        and rule.scope != exact
+        and manager_id
+        and pool.get("backup")
+        and pool["backup"]["stamp"][1] == manager_id
+        and any(t["key"] == "backup" and t["role"] == "cc" for t in rule.targets)
+    ):
+        return stop("Менеджер полиса сам куратор. Сверьте адрес вручную.")
     used = set()
     output = {"to": [], "cc": []}
     for t in rule.targets:
@@ -268,6 +321,8 @@ def suggest(
         if rule.payment_id
         else ("Правило филиала" if rule.branch_id else "Общее правило страховщика")
     )
+    if rule.scope == exact:
+        reason = "Правило филиала и менеджера"
     if rule.targets[0]["key"].startswith("history:"):
         reason += " · По истории запросов счетов"
     return dict(

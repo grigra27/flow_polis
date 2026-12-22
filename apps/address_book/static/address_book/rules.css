@@ -36,10 +36,33 @@
 .ab-rules .rules-scope { background:#eff6ff; border-left:3px solid var(--v2-accent); padding:.55rem .75rem }
 .ab-rules .rules-list { max-height:16.5rem; overflow:auto; margin:.75rem 0 .5rem; border:1px solid var(--v2-border); border-radius:9px }
 .ab-rules .rules-list:focus-visible { outline:2px solid var(--v2-accent) }
-.book .ab-rules #route-editor table { margin:0 }
-.ab-rules .rules-list th { position:sticky; top:0; z-index:1; background:#f5f8fc }
-.book .ab-rules #route-editor .mgr-table :is(td,th):not(:first-child) { width:4.6rem; text-align:center }
-.book .ab-rules #route-editor .mgr-table :is(td,th) { padding:.45rem .6rem; white-space:normal }
+.ab-rules #route-editor { scroll-margin-top:7rem }
+.ab-rules #route-editor:focus { outline:none }
+.ab-rules #route-original { margin-top:.9rem }
+.ab-rules #route-preview dd { font-size:.92rem; font-weight:600 }
+.ab-rules #route-preview dd div + div { margin-top:.3rem }
+.ab-rules #route-preview dd div { color:#166149 }
+.ab-rules #route-preview dl { row-gap:.65rem }
+.ab-rules .route-person {
+    display:flex; gap:.45rem 1rem; align-items:center; flex-wrap:wrap;
+    padding:.55rem .75rem; background:#fff;
+}
+.ab-rules .route-person + .route-person { border-top:1px solid var(--v2-border) }
+.ab-rules .route-person:has(input[value="to"]:checked, input[value="cc"]:checked) { background:#f4f9ff }
+.ab-rules .route-person > div:first-child { flex:1 1 170px; min-width:0 }
+.ab-rules .route-mail { font-size:.83rem; color:#425873 }
+.ab-rules .route-roles { display:flex; gap:.15rem; background:#e9eff6; padding:.2rem; border-radius:9px; max-width:100% }
+.book .ab-rules .route-roles label { position:relative; cursor:pointer; flex:1 1 auto }
+.book .ab-rules .route-roles input[type=radio] {
+    position:absolute; clip-path:inset(50%); padding:0; margin:0; width:1px; height:1px; border:0;
+}
+.ab-rules .route-roles span { text-align:center; padding:.38rem .7rem; border-radius:6px; color:#3c536d; font-size:.8rem }
+.ab-rules .route-roles label:last-child { min-width:5.3rem }
+.ab-rules .route-roles label:hover span { background:#f7faff }
+.ab-rules .route-roles input:checked + span { background:var(--v2-accent); color:white; box-shadow:var(--app-shadow-sm) }
+.ab-rules .route-roles input[value="none"]:checked + span { color:#465e79; background:white }
+.ab-rules .route-roles input:focus-visible + span { outline:2px solid #172e49; outline-offset:2px }
+.ab-rules .rules-actions button:disabled { opacity:.55; cursor:not-allowed }
 .book .ab-rules label.rules-confirm { color:var(--v2-title); font-size:.83rem; margin-top:.7rem; gap:.5rem }
 .ab-rules .rules-confirm input { flex:none }
 .ab-rules .rules-actions { margin:.8rem 0 .45rem }
@@ -57,5 +80,5 @@
 @media (max-width:600px) {
     .book .ab-rules .mgr-section { padding:.85rem }
     .ab-rules .rules-kinds a, .ab-rules #route-filter label { flex-basis:100% }
-    .book .ab-rules #route-editor .mgr-table :is(td,th):not(:first-child) { width:3.5rem; padding:.35rem .1rem }
+    .ab-rules .route-roles span { padding-inline:.45rem }
 }

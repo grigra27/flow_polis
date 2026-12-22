@@ -506,6 +506,8 @@ class BillingTaskSendAllianceEmailView(
             payload = build_alliance_forward_email_payload(
                 task, form.cleaned_data["recipient_email"]
             )
+            if form.cleaned_data["cc_email"]:
+                payload["cc"] = form.cleaned_data["cc_email"]
             self.create_and_queue_email(
                 request,
                 payload,

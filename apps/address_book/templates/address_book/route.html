@@ -38,6 +38,7 @@
         <form method="get" action="{{ book }}" id="route-filter">
             <input type="hidden" name="tab" value="route">
             <input type="hidden" name="purpose" value="{{ purpose }}">
+            {% for name,value in catalog_back.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
             {% if route_contact %}<input type="hidden" name="contact" value="{{ route_contact.pk }}">{% endif %}
             {% if purpose != 'forward' %}
             <label>Страховщик
@@ -62,7 +63,7 @@
             </label>
             {% endif %}
             <button class="btn-mgr-edit">Показать правило</button>
-            <a href="{{ book }}?tab=route&amp;purpose={{ purpose }}">Сбросить</a>
+            <a href="{{ book }}?{{ reset_query }}">Сбросить</a>
         </form>
         {% endif %}
         {% if purpose == 'forward' %}
@@ -103,7 +104,7 @@
             {% if not confirm or not scope or not pool %}
             <div class="rules-use">
                 {% if purpose == 'quote' %}
-                Для запроса предложения адреса можно сверить здесь. В запрос счёта они не подставляются.
+                Для запроса предложения в СК адреса можно сверить здесь. В запрос счёта они не подставляются.
                 {% elif purpose == 'forward' %}
                 В <a href="{% url 'policies:scheduled_payments' %}">очередных взносах</a> нажмите «Подставить получателей», если «Кому» и «Копия» пусты. Проверьте копию куратору и отправьте письмо самостоятельно.
                 {% else %}

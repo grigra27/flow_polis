@@ -1,10 +1,10 @@
 {% load static insurer_tags %}
-<link rel="stylesheet" href="{% static 'address_book/route_catalog.css' %}?v=19b">
+<link rel="stylesheet" href="{% static 'address_book/route_catalog.css' %}?v=21b">
 <section class="route-catalog" aria-labelledby="route-heading">
     <div class="book-line">
         <div>
             <h2 id="route-heading">Действующие правила <span class="book-state">{{ catalog.rows|length }}{% if catalog.filtered %} из {{ catalog.total }}{% endif %}</span></h2>
-            <small>Фильтры показывают правила, в которых прямо указан выбранный страховщик или филиал.</small>
+            <small>Выберите задачу, страховщика и филиал. Числа показывают, сколько правил подходит с учётом других фильтров.</small>
         </div>
         <div class="book-actions">
             <a href="{{ book }}?tab=help#letters">Как работают правила</a>
@@ -13,6 +13,16 @@
         </div>
     </div>
     <div class="mgr-section rc-filters">
+        <nav class="rc-tasks" aria-label="Задача">
+            <h3>Задача</h3>
+            <div class="rc-options">
+                {% for option in catalog.purposes %}
+                <a href="{{ book }}?{{ option.query }}"{% if option.selected %} aria-current="true"{% endif %}>
+                    {{ option.title }}<span>{{ option.count }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </nav>
         {% include "address_book/route_options.html" with title="Страховщики" options=catalog.insurers company_group=True %}
         {% include "address_book/route_options.html" with title="Филиалы" options=catalog.branches company_group=False %}
         {% if catalog.filtered %}<a class="rc-reset" href="{{ book }}?tab=route">Сбросить фильтры</a>{% endif %}
@@ -21,7 +31,7 @@
         {% if catalog.rows %}
         <table class="mgr-table" aria-label="Действующие правила переписки">
             <thead><tr>
-                <th scope="col">Назначение</th><th scope="col">Страховщик и филиал</th>
+                <th scope="col">Задача</th><th scope="col">Страховщик и филиал</th>
                 <th scope="col">Кому</th><th scope="col">Копия</th><th scope="col">Правило</th>
             </tr></thead>
             <tbody>

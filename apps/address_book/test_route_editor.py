@@ -174,7 +174,7 @@ def test_editor_help_and_permissions(sample, client):
     assert PURPOSES == dict(
         request="Запрос счёта в СК",
         forward="Передача счёта в Альянс",
-        quote="Запрос предложения",
+        quote="Запрос предложения в СК",
     )
     help_html = client.get(URL + "?tab=help").content.decode()
     assert all(name in help_html for name in PURPOSES.values())

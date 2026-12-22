@@ -16,7 +16,7 @@
                 <i class="bi bi-people contacts-avatar" aria-hidden="true"></i><span>Без страховщика</span><span class="firm-count">{{ other_count }}</span>
             </a>
             <a class="firm firm-alliance" href="{% querystring insurer=None contact=None unassigned=None alliance='1' page=None %}#contacts-list" {% if alliance_active %}aria-current="true"{% endif %}>
-                <img src="{% static 'images/alliance-logo.png' %}" alt="" width="32" height="32"><span>Alliance Leasing</span><span class="firm-count">{{ alliance_count }}</span>
+                <img src="{% static 'images/alliance-logo.png' %}" alt="" width="32" height="32"><span>Альянс Лизинг</span><span class="firm-count">{{ alliance_count }}</span>
             </a>
         </nav>
     </section>
@@ -45,9 +45,13 @@
         <header>
             <div class="book-line contacts-status">
                 <span>{{ c.kind_label }}</span>
+                {% if c.kind == "manager" and c.manager and not r %}
+                <a class="contacts-back" href="{% url 'insurers:manager_detail' c.manager.pk %}?book={{ request.get_full_path|urlencode:'' }}">Карточка менеджера</a>
+                {% else %}
                 <span>{% if r.private %}<span class="book-state review"><i class="bi bi-lock-fill"></i> Закрытый контакт</span>{% endif %}
                 <span class="book-state {{ c.state }}">{{ c.state_label }}</span></span>
                 <a class="contacts-back" href="#contacts-list">К списку ↑</a>
+                {% endif %}
             </div>
             <div class="contacts-identity">
                 <h2 id="contact-name">{{ c.name }}</h2>
@@ -56,6 +60,7 @@
                 {% elif c.branch %}<a class="contacts-company" href="{% url 'insurers:branch_detail' c.branch.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% branch_logo c.branch size='large' %}</a>
                 {% else %}<i class="bi bi-person contacts-avatar" aria-hidden="true"></i>{% if c.organization %}<div class="contacts-org">{{ c.organization }}</div>{% endif %}{% endif %}
             </div>
+            {% if c.kind != "manager" or not c.manager or r %}
             <div class="book-actions contacts-actions">
                 {% if assignable %}
                 <a class="btn-mgr-edit" href="{{ book }}?tab=route&amp;contact={{ r.pk }}{% if r.insurer_id %}&amp;insurer={{ r.insurer_id }}{% else %}&amp;purpose=forward&amp;branch={{ r.branch_id }}{% endif %}"><i class="bi bi-envelope"></i> Открыть правила</a>
@@ -69,6 +74,7 @@
                 {% endif %}
             </div>
             {% if assignable %}<small>В правилах укажите, для каких писем нужен этот адрес. Письмо не отправится.</small>{% endif %}
+            {% endif %}
         </header>
         <div class="contacts-channels">
             {% for ch in c.channels %}

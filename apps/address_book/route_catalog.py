@@ -97,6 +97,7 @@ def _rows(ctx, back):
         ):
             continue
         yield dict(
+            purpose=purpose,
             title=PURPOSES[purpose],
             insurer=ctx["companies"].get(insurer),
             branch=ctx["offices"].get(branch),
@@ -119,38 +120,46 @@ def _rows(ctx, back):
         )
 
 
-def catalog(ctx, insurer, branch):
-    rows = list(_rows(ctx, dict(back_insurer=insurer, back_branch=branch)))
+def catalog(ctx, insurer, branch, purpose=None):
+    back = dict(back_insurer=insurer, back_branch=branch, back_purpose=purpose)
+    rows = list(_rows(ctx, back))
+    selected = {
+        "purpose": purpose,
+        "insurer": ctx["companies"].get(insurer),
+        "branch": ctx["offices"].get(branch),
+    }
+    filters = dict(filter_purpose=purpose, filter_insurer=insurer, filter_branch=branch)
 
-    def facets(key, selection, opposite, other):
-        eligible = [r for r in rows if not other or r[opposite] == other]
+    def matching(except_key=None):
+        # Counts show the result of changing just this filter.
+        return [
+            row
+            for row in rows
+            if all(
+                value is None or key == except_key or row[key] == value
+                for key, value in selected.items()
+            )
+        ]
+
+    def facets(key, choices):
+        eligible = matching(key)
         counts = Counter(r[key] for r in eligible)
-        choices = ctx["companies" if key == "insurer" else "offices"].values()
 
         def order(item):
-            return (item != selection, -counts[item], str(item).casefold(), item.pk)
+            return (item != selected[key], -counts[item], str(item).casefold(), item.pk)
 
-        for item in [None, *sorted(choices, key=order)]:
+        if key != "purpose":
+            choices = sorted(choices, key=order)
+        for item in [None, *choices]:
+            value = item if key == "purpose" or item is None else item.pk
             yield dict(
                 item=item,
-                selected=item == selection,
-                count=counts[item] if item else len(eligible),
-                query=_query(
-                    **{
-                        f"filter_{key}": item.pk if item else None,
-                        f"filter_{opposite}": other.pk if other else None,
-                    }
-                ),
+                selected=item == selected[key],
+                count=counts[item] if item is not None else len(eligible),
+                query=_query(**{**filters, f"filter_{key}": value}),
             )
 
-    company = ctx["companies"].get(insurer)
-    office = ctx["offices"].get(branch)
-    visible = [
-        r
-        for r in rows
-        if (not company or r["insurer"] == company)
-        and (not office or r["branch"] == office)
-    ]
+    visible = matching()
     visible.sort(
         key=lambda r: (
             str(r["branch"] or "").casefold(),
@@ -162,8 +171,12 @@ def catalog(ctx, insurer, branch):
     return dict(
         rows=visible,
         total=len(rows),
-        filtered=bool(company or office),
-        insurers=list(facets("insurer", company, "branch", office)),
-        branches=list(facets("branch", office, "insurer", company)),
-        lookup=_query(purpose="request", back_insurer=insurer, back_branch=branch),
+        filtered=any(selected.values()),
+        purposes=[
+            dict(option, title=PURPOSES.get(option["item"], "Все задачи"))
+            for option in facets("purpose", PURPOSES)
+        ],
+        insurers=list(facets("insurer", ctx["companies"].values())),
+        branches=list(facets("branch", ctx["offices"].values())),
+        lookup=_query(purpose=purpose or "request", **back),
     )

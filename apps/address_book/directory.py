@@ -55,6 +55,10 @@ def matches(item, text):
         )
     for ch in item["channels"]:
         fields.extend([ch.value, ch.label, ch.extension])
+        if ch.kind == "email" and re.fullmatch(
+            r"[^@\s,;<>]+@alliance-leasing\.ru", ch.value.strip().casefold()
+        ):
+            fields.append("Альянс Лизинг")
         if ch.kind == "phone" and digits(text) and not re.search(r"[а-яa-z]", terms):
             number = digits(text)
             phone = digits(ch.value) + digits(ch.extension)
@@ -98,6 +102,11 @@ def directory(
             if ch.extension:
                 ch.tel += ";ext=" + digits(ch.extension)
         state = record.status if record else "flow"
+        organization = str(company or home or (record.organization if record else ""))
+        if not company and not home and normalize(organization) == "alliance leasing":
+            if name == organization:
+                name = "Альянс Лизинг"
+            organization = "Альянс Лизинг"
         item = dict(
             key=str(key),
             name=name or "Без имени",
@@ -108,9 +117,7 @@ def directory(
             branch=home,
             manager=person,
             branches=list(served),
-            organization=str(
-                company or home or (record.organization if record else "")
-            ),
+            organization=organization,
             record=record,
             topics=record.topics if record else "",
             state=state,

@@ -216,3 +216,41 @@ def test_alliance_scope_visibility_and_links(client, settings):
     result = client.post(book, {"insurer": "alliance", "q": "Координатор"}, follow=True)
     assert result.context["alliance_active"] and result.context["alliance_count"] == 1
     assert result.context["selected"]["record"] == c
+
+
+def test_manager_header_search_and_return(client):
+    from urllib.parse import quote
+    from django.utils.html import escape
+    from apps.insurers.models import LeasingManager
+
+    client.force_login(User.objects.create_user("manager-reader"))
+    branch = Branch.objects.create(branch_name="Учебный филиал")
+    manager = LeasingManager.objects.create(
+        name="Менеджер", branch=branch, email="training@ALLIANCE-LEASING.RU"
+    )
+    linked = Contact.objects.create(name="Координатор", manager=manager)
+    Channel.objects.create(contact=linked, kind="phone", value="000")
+    book = reverse("address_book:index")
+    search = client.post(book, {"q": "Альянс Лизинг", "insurer": "alliance"})
+    url = search.url + f"&contact=m{manager.pk}"
+    page = client.get(url)
+    assert page.context["selected"]["manager"] == manager
+    html = page.content.decode()
+    assert "Alliance Leasing" not in html and "images/alliance-logo.png" in html
+    assert html.count("Альянс Лизинг") >= 2
+    profile = html.split('id="profile"')[1].split("</article>")[0]
+    assert "Менеджер лизинга" in profile
+    for text in ("Из Flow", "К списку", "Правила переписки", "contacts-actions"):
+        assert text not in profile
+    detail = reverse("insurers:manager_detail", args=[manager.pk])
+    target = detail + "?book=" + quote(url, safe="")
+    assert profile.count("Карточка менеджера") == 1
+    assert f'href="{target}">Карточка менеджера</a>' in profile
+    assert f'href="{escape(url)}"' in client.get(target).content.decode()
+    regular = (
+        client.get(book, {"contact": linked.pk})
+        .content.decode()
+        .split('id="profile"')[1]
+    )
+    assert "К списку" in regular and "Правила переписки" in regular
+    assert detail in regular

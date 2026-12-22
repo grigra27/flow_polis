@@ -17,7 +17,7 @@ from .models import Channel, Route, SourceRecord
 PURPOSES = {
     "request": "Запрос счёта в СК",
     "forward": "Передача счёта в Альянс",
-    "quote": "Запрос предложения",
+    "quote": "Запрос предложения в СК",
 }
 
 

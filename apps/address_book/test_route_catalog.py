@@ -221,3 +221,85 @@ def test_large_catalog_selected_then_by_count_and_name(sample, client):
     )
     help_text = client.get(URL + "?tab=help").content.decode()
     assert "Точный подбор" in help_text and "выберите страховщика слева" in help_text
+
+
+def test_task_facets_counts_and_navigation(sample, client, settings):
+    user, i, a, b, manager, _ = sample
+    other = Insurer.objects.create(
+        insurer_name="Другой", email_primary="other@example.org"
+    )
+    settings.ALLIANCE_BRANCH_EXTRA_EMAILS = {a.pk: ["office@example.org"]}
+    add(i, a)
+    add(i, a, purpose="quote")
+    add(i, b, purpose="quote")
+    add(other, a)
+    add(other, b, purpose="quote")
+    add(other, b, purpose="quote", version=2, status="revoked")
+    add(None, a, purpose="forward", manager=manager.pk, keys=("branch:0", "manager"))
+    original = get(client)
+    assert [(option["item"], option["count"]) for option in original["purposes"]] == [
+        (None, 5),
+        ("request", 2),
+        ("forward", 1),
+        ("quote", 2),
+    ]
+    assert original["purposes"][0]["selected"] and not original["filtered"]
+    assert (
+        "Создать правило"
+        not in client.get(BOOK + "&filter_purpose=quote").content.decode()
+    )
+    grant(user)
+
+    def select(group, name, value):
+        return get(client, choice(group, name, value)["query"])
+
+    quotes = select(original, "purposes", "quote")
+    assert choice(quotes, "branches", a)["count"] == 1
+    assert choice(quotes, "insurers", other)["count"] == 0
+    pair = select(quotes, "branches", a)
+    selected = select(pair, "insurers", i)
+    (row,) = selected["rows"]
+    assert row["title"] == "Запрос предложения в СК"
+    assert [x["count"] for x in selected["purposes"]] == [2, 1, 0, 1]
+    assert choice(selected, "branches", None)["count"] == 2
+    assert choice(selected, "insurers", None)["count"] == 1
+    assert choice(selected, "purposes", "quote")["selected"]
+    assert len(select(selected, "purposes", None)["rows"]) == 2
+    assert len(select(selected, "branches", None)["rows"]) == 2
+    no_match = choice(selected, "purposes", "forward")["query"]
+    empty = client.get(URL + "?" + no_match)
+    assert not empty.context["catalog"]["rows"]
+    assert "По выбранным условиям действующих правил нет" in empty.content.decode()
+    assert "Сбросить фильтры" in empty.content.decode()
+    assert len(select(empty.context["catalog"], "insurers", None)["rows"]) == 1
+    for query in (row["query"], selected["lookup"] + "&new=1"):
+        response = client.get(URL + "?" + query)
+        assert response.context["purpose"] == "quote"
+        assert 'name="back_purpose" value="quote"' in response.content.decode()
+        assert (
+            get(client, response.context["catalog_query"])["rows"] == selected["rows"]
+        )
+        for next_query in [
+            response.context["reset_query"],
+            response.context["route_choices"][0][2],
+        ]:
+            next_page = client.get(URL + "?" + next_query)
+            assert (
+                next_page.context["catalog_query"] == response.context["catalog_query"]
+            )
+    assert Route.objects.count() == 7
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        "filter_purpose=wrong",
+        "filter_purpose=quote&filter_purpose=request",
+        "back_purpose=quote",
+        "purpose=request&filter_purpose=quote",
+        "purpose=request&back_purpose=unknown",
+        "purpose=quote&back_purpose=quote&back_purpose=quote",
+    ],
+)
+def test_task_filters_reject_unknown_and_mixed_modes(sample, client, params):
+    assert client.get(BOOK + "&" + params).status_code == 404

@@ -250,7 +250,7 @@ def _route_choices(ctx):
     for purpose, title in PURPOSES.items():
         if purpose == "quote" and ctx["payment_id"] and ctx["purpose"] != "quote":
             continue
-        params = {"tab": "route", "purpose": purpose}
+        params = {"tab": "route", "purpose": purpose, **ctx["catalog_back"]}
         for field in ("insurer", "branch", "manager", "payment", "contact"):
             value = ctx.get(field + "_id")
             if value and (field != "contact" or ctx["confirm"]):
@@ -308,30 +308,43 @@ def route_context(ctx, params):
         for k in ("purpose", "insurer", "branch", "manager", "payment", "contact")
     )
     selection = {}
-    for key, mapping in (("insurer", ctx["companies"]), ("branch", ctx["offices"])):
+    for key, mapping in (
+        ("purpose", PURPOSES),
+        ("insurer", ctx["companies"]),
+        ("branch", ctx["offices"]),
+    ):
         browse, back = "filter_" + key, "back_" + key
         if (browse if exact else back) in params:
             raise Http404
         field = back if exact else browse
         if len(params.getlist(field)) > 1:
             raise Http404
-        pk = number(params.get(field))
-        if pk and pk not in mapping:
-            raise Http404
-        if pk:
-            selection[browse] = pk
+        value = params.get(field) if key == "purpose" else number(params.get(field))
+        if value is not None:
+            if value not in mapping:
+                raise Http404
+            selection[browse] = value
     if not exact:
         ctx["catalog"] = catalog(
-            ctx, selection.get("filter_insurer"), selection.get("filter_branch")
+            ctx,
+            selection.get("filter_insurer"),
+            selection.get("filter_branch"),
+            selection.get("filter_purpose"),
         )
         return
     ctx["catalog_query"] = urlencode({"tab": "route", **selection})
+    ctx["catalog_back"] = {
+        name.replace("filter_", "back_", 1): value for name, value in selection.items()
+    }
     purpose = ctx["purpose"]
     insurer, branch, manager, payment = (
         ctx[k + "_id"] for k in ("insurer", "branch", "manager", "payment")
     )
     if purpose not in PURPOSES:
         raise Http404
+    ctx["reset_query"] = urlencode(
+        {"tab": "route", "purpose": purpose, **ctx["catalog_back"]}
+    )
     args = dict(
         purpose=purpose,
         insurer_id=insurer,

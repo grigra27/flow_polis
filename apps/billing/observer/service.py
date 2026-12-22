@@ -323,6 +323,7 @@ def observe_month(
             "due_date",
             "alliance_paid",
             "policy__policy_number",
+            "policy__leasing_manager_id",
             "policy__dfa_active",
             "policy__dfa_deactivation_date",
             "policy__branch__branch_name",

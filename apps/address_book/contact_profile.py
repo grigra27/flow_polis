@@ -54,3 +54,26 @@ def is_alliance(contact, channels) -> bool:
         )
         for ch in channels
     )
+
+
+def normalize_comment(value):
+    return value.replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
+def comment_text(contact):
+    """Merge legacy topics and the note for display only, preserving paragraphs."""
+    topics = normalize_comment(contact.topics)
+    note = normalize_comment(contact.note)
+    if not topics:
+        return note
+    if not note:
+        return topics
+
+    # Preserve the note as a whole, including any intentional blank lines.
+    existing = {line.strip().casefold() for line in note.splitlines()}
+    missing = [
+        line
+        for line in topics.splitlines()
+        if not line.strip() or line.strip().casefold() not in existing
+    ]
+    return "\n".join([*missing, note]).strip()

@@ -82,7 +82,7 @@ def test_extra_errors_open_the_right_sections(sample, client):
     page = client.post(NEW, data)
     html = page.content.decode()
     assert page.context["form"].has_error("branches")
-    assert '<details class="ce-extra" open>' not in html
+    assert "Дополнительные сведения" not in html
     # Contact validation short-circuits the formset, so also check it on its own.
     data.pop("branches")
     page = client.post(NEW, data)
@@ -92,4 +92,4 @@ def test_extra_errors_open_the_right_sections(sample, client):
     assert '<details class="ce-more" open>' in sections[2]
     assert 'value="second@example.org"' in sections[2]
     assert 'value="123"' in sections[2] and "Только для телефона" in sections[2]
-    assert '<details class="ce-extra" open>' not in html
+    assert "Дополнительные сведения" not in html

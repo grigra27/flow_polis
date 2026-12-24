@@ -95,9 +95,8 @@
             <span aria-live="polite" id="copied"></span>
         </div>
         {% if check and reviewer and edit %}{% include "address_book/review_action.html" %}{% endif %}
-        {% if r.topics or c.branches or c.all_branches or r.note or r.verified_at or c.manager %}
+        {% if c.comment or c.branches or c.all_branches or r.verified_at or c.manager %}
         <dl>
-            {% if r.topics %}<dt>По каким вопросам</dt><dd>{{ r.topics }}</dd>{% endif %}
             {% if c.all_branches %}<dt>Обслуживает</dt><dd>Все филиалы</dd>
             {% elif c.branches %}<dt>Обслуживает</dt><dd>
                 {% for b in c.branches %}
@@ -105,7 +104,7 @@
                     {% else %}<a href="{% querystring branch=b.pk contact=None page=None %}">{{ b }}</a>{% endif %}{% if not forloop.last %}, {% endif %}
                 {% endfor %}
             </dd>{% endif %}
-            {% if r.note %}<dt>Комментарий</dt><dd>{{ r.note }}</dd>{% endif %}
+            {% if c.comment %}<dt>Комментарий</dt><dd>{{ c.comment|linebreaksbr }}</dd>{% endif %}
             {% if deal_branches and not r %}<dt>Филиалы сделок</dt><dd>{{ deal_branches|join:", " }}</dd>{% endif %}
             {% if r.verified_at %}<dt>Проверено</dt><dd>{{ r.verified_at|date:"d.m.Y" }}</dd>{% endif %}
         </dl>

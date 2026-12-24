@@ -1023,7 +1023,7 @@ def editor(request, pk=None):
 
         review_url = return_url(request.GET, pk)
     before = snapshot(contact)
-    signature = token(["contact-editor-v2", request.user.pk, before])
+    signature = token(["contact-editor-v3", request.user.pk, before])
     data = request.POST if request.method == "POST" else None
     initial = {}
     src = None

@@ -1,5 +1,5 @@
 {% load static %}
-<link rel="stylesheet" href="{% static 'address_book/editor.css' %}?v=25a1">
+<link rel="stylesheet" href="{% static 'address_book/editor.css' %}?v=26a1">
 <script defer src="{% static 'address_book/editor.js' %}?v=25a1"></script>
 <section class="mgr-section ce-editor">
     <form method="post" class="book-body">{% csrf_token %}
@@ -47,20 +47,16 @@
                 </fieldset>
                 <div class="ce-meta">
                     <label>{{ form.status.label }} {{ form.status }}{{ form.status.errors }}</label>
-                    <label>Комментарий {{ form.note }}{{ form.note.errors }}</label>
+                    <div class="ce-private">
+                        <label>{{ form.private }} {{ form.private.label }}{{ form.private.errors }}</label>
+                        <small>Карточку и все способы связи увидят только редакторы адресной книги.</small>
+                    </div>
                 </div>
+                <label>{{ form.note.label }} {{ form.note }}{{ form.note.errors }}
+                    <small>Здесь можно указать, по каким вопросам обращаться к контакту.</small>
+                </label>
             </div>
         </div>
-        <details class="ce-extra"{% if form.topics.errors or form.private.errors %} open{% endif %}>
-            <summary>Дополнительные сведения</summary>
-            <div class="book-fields">
-                <label>{{ form.topics.label }} {{ form.topics }}{{ form.topics.errors }}</label>
-                <div>
-                    <label>{{ form.private }} {{ form.private.label }}{{ form.private.errors }}</label>
-                    <small>Карточку и все способы связи увидят только редакторы адресной книги.</small>
-                </div>
-            </div>
-        </details>
         {% if matches %}<div class="book-alert">Возможное совпадение.
         {% for c in matches %}<a href="{{ book }}?contact={{ c.pk }}">{{ c.name }}</a> {% endfor %}
         <label><input type="checkbox" name="separate" required> Сохранить отдельно</label></div>{% endif %}

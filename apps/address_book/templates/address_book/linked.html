@@ -5,7 +5,7 @@
     </div>
     <div class="mgr-section-body">
         {% for c in contacts %}
-        <div class="mb-2"><a href="{{ link }}&amp;contact={{ c.key }}">{{ c.name }}</a><div class="small text-muted">{{ c.topics|default:c.job }}</div></div>
+        <div class="mb-2"><a href="{{ link }}&amp;contact={{ c.key }}">{{ c.name }}</a><div class="small text-muted">{{ c.job }}</div></div>
         {% endfor %}
         <a href="{{ link }}">Все контакты <i class="bi bi-arrow-right"></i></a>
         {% if back %}<div class="mt-2"><a href="{{ back }}">← Вернуться к подборке</a></div>{% endif %}

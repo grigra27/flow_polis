@@ -54,7 +54,7 @@
                 </div>
                 {% empty %}<div>Нет способов связи</div>{% endfor %}
             </div>
-            {% if card.topics %}<div><strong>По каким вопросам</strong> · {{ card.topics }}</div>{% endif %}
+            {% if card.profile.comment %}<div><strong>Комментарий</strong> · {{ card.profile.comment|linebreaksbr }}</div>{% endif %}
             {% if card.blocked and card.warnings %}<div>{{ card.warnings|join:" " }}</div>
             {% endif %}
             {% include "address_book/review_action.html" %}

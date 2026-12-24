@@ -181,7 +181,7 @@ def test_editor(sample, client):
         "insurer": i.pk,
         "branches": [a.pk, b.pk],
         "department": "Офис",
-        "topics": "Запросы",
+        "note": "Запросы",
         "channels-TOTAL_FORMS": "1",
         "channels-INITIAL_FORMS": "0",
         "channels-0-kind": "email",
@@ -198,7 +198,7 @@ def test_editor(sample, client):
             "signature": client.get(url).context["signature"],
             "channels-INITIAL_FORMS": "1",
             "channels-0-id": new.channels.first().pk,
-            "topics": "Запросы и акты",
+            "note": "Запросы и акты",
         }
     )
     assert client.post(url, data).status_code == 302
@@ -285,7 +285,7 @@ def test_editor_empty_extra(sample, client):
         "insurer": i.pk,
         "branches": [a.pk, b.pk],
         "department": "Офис",
-        "topics": "Запросы",
+        "note": "Запросы",
         "channels-TOTAL_FORMS": "4",
         "channels-INITIAL_FORMS": "0",
         "channels-0-kind": "email",

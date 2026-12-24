@@ -157,3 +157,61 @@ def test_unchanged_history_initial_values(client, sample, purpose):
         assert card.branches.get() == branch
     else:
         assert card.insurer == insurer
+
+
+def test_comment_round_trip_and_legacy_form(client, sample):
+    user, *_, card = sample
+    grant(user)
+    card.topics = "Счета\r\nАкты"
+    card.note = "Акты\nДо 17 часов"
+    card.save()
+    url = reverse("address_book:editor", args=[card.pk])
+    page = client.get(url)
+    data = post_data(page)
+    html = page.content.decode()
+    assert 'name="topics"' not in html and '<textarea name="note"' in html
+    assert "Дополнительные сведения" not in html
+    for label in ("Сотрудник СК", "Отдел СК", "Общий ящик СК", "Менеджер лизинга"):
+        assert label in html
+    assert data["note"] == "Счета\nАкты\nДо 17 часов"
+    old = token(["contact-editor-v2", user.pk, snapshot(card)])
+    assert client.post(url, dict(data, signature=old, note="")).status_code == 409
+    data["note"] = data["note"].replace("\n", "\r\n")
+    data["name"] = "Куратор"
+    assert client.post(url, data).status_code == 302
+    card.refresh_from_db()
+    assert card.topics == "Счета\r\nАкты" and card.note == "Акты\nДо 17 часов"
+    data = post_data(client.get(url))
+    data["note"] = "Продление\r\n\r\nДо 16 часов"
+    invalid = client.post(url, dict(data, name=""))
+    assert invalid.context["form"].has_error("name")
+    assert "Продление" in invalid.content.decode()
+    card.refresh_from_db()
+    assert card.topics and card.note == "Акты\nДо 17 часов"
+    assert client.post(url, data).status_code == 302
+    card.refresh_from_db()
+    assert card.note == "Продление\n\nДо 16 часов" and not card.topics
+    data = post_data(client.get(url))
+    assert client.post(url, dict(data, note="")).status_code == 302
+    card.refresh_from_db()
+    assert not card.note and not card.topics
+
+
+def test_comment_surfaces_and_linked_preview(client, sample):
+    from .directory import directory
+
+    user, insurer, *_, card = sample
+    grant(user)
+    card.topics = "Счета"
+    card.note = "Счета\nВопросы <пример>"
+    card.save()
+    assert directory(query="Счета вопросы")[0]["record"] == card
+    for params in ({"contact": card.pk}, {"tab": "review", "contact": card.pk}):
+        html = client.get("/address-book/", params).content.decode()
+        assert html.count("Счета<br>Вопросы &lt;пример&gt;") == 1
+        assert "По каким вопросам" not in html
+    linked = client.get(reverse("insurers:detail", args=[insurer.pk])).content.decode()
+    assert card.name in linked and "Вопросы &lt;пример&gt;" not in linked
+    card.private = True
+    card.save()
+    assert not directory(query="Счета вопросы")

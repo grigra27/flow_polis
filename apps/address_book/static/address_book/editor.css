@@ -13,7 +13,10 @@
 .ce-editor .ce-options label:has(:checked) { background:#edf4ff; color:var(--v2-accent) }
 .ce-editor input[type=checkbox] { flex:none }
 .ce-editor .ce-branches small, .ce-editor h3 + small { display:block; margin:.4rem 0 .65rem; line-height:1.35 }
-.ce-editor .ce-extra .book-fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)) }
+.ce-editor .ce-private { align-self:center; line-height:1.35 }
+.ce-editor .ce-private small { display:block; margin-top:.3rem }
+.ce-editor .ce-context textarea { resize:vertical; min-height:5rem }
+.ce-editor .ce-context label small { font-weight:400 }
 .ce-editor label { font-size:.83rem }
 .ce-editor small { font-size:.8rem }
 .ce-editor h3 { margin:1.2rem 0 .6rem; font-size:1rem }

@@ -2,11 +2,24 @@ from django import forms
 from django.core.validators import validate_email
 from django.forms import inlineformset_factory
 from apps.insurers.models import Branch, Insurer
-from .contact_profile import ALLIANCE, NO_INSURER, is_alliance, job_text, serves_all
+from .contact_profile import (
+    ALLIANCE,
+    NO_INSURER,
+    comment_text,
+    normalize_comment,
+    is_alliance,
+    job_text,
+    serves_all,
+)
 from .directory import KINDS, STATES, digits
 from .models import Contact, Channel
 
 statuses = [(k, v) for k, v in STATES.items() if k != "flow"]
+
+
+class CommentField(forms.CharField):
+    def to_python(self, value):
+        return normalize_comment(super().to_python(value))
 
 
 class ContactForm(forms.ModelForm):
@@ -18,6 +31,9 @@ class ContactForm(forms.ModelForm):
     status = forms.ChoiceField(
         label="Статус контакта", choices=[s for s in statuses if s[0] != "archived"]
     )
+    note = CommentField(
+        label="Комментарий", required=False, widget=forms.Textarea(attrs={"rows": 3})
+    )
     insurer = forms.ChoiceField(label="Организация", required=False)
     position = forms.CharField(label="Должность и функции", required=False)
     branches = forms.MultipleChoiceField(
@@ -28,14 +44,11 @@ class ContactForm(forms.ModelForm):
 
     class Meta:
         model = Contact
-        # The three composite controls above are applied only when explicitly changed.
-        fields = ["name", "kind", "topics", "note", "status", "private"]
+        # The composite controls above are applied only when explicitly changed.
+        fields = ["name", "kind", "status", "private"]
         labels = {
-            "topics": "По каким вопросам",
-            "note": "Комментарий",
             "private": "Скрыть от обычных сотрудников",
         }
-        widgets = {"topics": forms.TextInput, "note": forms.TextInput}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -52,6 +65,7 @@ class ContactForm(forms.ModelForm):
             ("all", "Все филиалы"),
             *((str(b.pk), str(b)) for b in Branch.objects.all()),
         ]
+        self.initial["note"] = comment_text(card)
         self.initial["position"] = job_text(card)
         if card.pk:
             self.initial["insurer"] = (
@@ -89,6 +103,9 @@ class ContactForm(forms.ModelForm):
                 card.organization = ALLIANCE if choice == "alliance" else NO_INSURER
             elif choice:
                 card.insurer_id = int(choice)
+        if "note" in self.changed_data and self.add_prefix("note") in self.data:
+            card.note = self.cleaned_data["note"]
+            card.topics = ""
         if "position" in self.changed_data and self.add_prefix("position") in self.data:
             card.position = self.cleaned_data["position"]
             card.department = ""

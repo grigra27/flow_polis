@@ -195,7 +195,7 @@ def test_edit_and_return_to_review(client, card):
         "name": card.name,
         "kind": card.kind,
         "position": "Координатор",
-        "topics": card.topics,
+        "note": card.topics,
         "insurer": card.insurer_id,
         "channels-TOTAL_FORMS": "2",
         "channels-INITIAL_FORMS": "2",

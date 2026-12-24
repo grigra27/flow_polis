@@ -3,14 +3,14 @@ import re
 from django.db.models import Prefetch
 
 from apps.insurers.models import Branch, LeasingManager
-from .contact_profile import is_alliance, job_text, serves_all
+from .contact_profile import comment_text, is_alliance, job_text, serves_all
 from .models import Channel, Contact
 from .services import branch_mail
 
 KINDS = {
-    "person": "Сотрудник",
-    "department": "Отдел",
-    "mailbox": "Общий ящик",
+    "person": "Сотрудник СК",
+    "department": "Отдел СК",
+    "mailbox": "Общий ящик СК",
     "manager": "Менеджер лизинга",
     "branch": "Филиал",
 }
@@ -39,6 +39,7 @@ def profile_fields(contact, channels):
         if alliance
         else str(contact.insurer or "Без страховщика"),
         job=job_text(contact),
+        comment=comment_text(contact),
         all_branches=serves_all(contact),
     )
 
@@ -51,7 +52,7 @@ def matches(item, text):
     fields = [
         item["name"],
         item["organization"],
-        item["topics"],
+        item["comment"],
         item["kind_label"],
         item["job"],
         "Все филиалы" if item["all_branches"] else "",
@@ -64,7 +65,6 @@ def matches(item, text):
                 record.department,
                 record.position,
                 record.workplace,
-                record.note,
                 *record.roles,
                 *record.territories,
             ]
@@ -111,7 +111,11 @@ def directory(
         else:
             # Live leasing managers and branch mailboxes are maintained in Flow.
             profile = dict(
-                alliance=True, organization="Альянс Лизинг", job="", all_branches=False
+                alliance=True,
+                organization="Альянс Лизинг",
+                job="",
+                comment="",
+                all_branches=False,
             )
             branches = [home] if home else []
         if (
@@ -139,7 +143,6 @@ def directory(
             branches=branches,
             **profile,
             record=record,
-            topics=record.topics if record else "",
             state=state,
             state_label=STATES.get(state, state),
         )

@@ -43,16 +43,37 @@
 .contacts-avatar { display:grid; place-items:center; aspect-ratio:1; border-radius:10px; font-size:1.15rem; color:var(--v2-accent); background:#ecf3fb }
 .contacts-layout :is(.insurer-with-logo,.branch-with-logo) > span:last-child { grid-column:2; min-width:0; font-size:.875rem; color:var(--v2-muted) }
 .contacts-card { padding:1.25rem clamp(1rem,2vw,2rem); display:grid; gap:1.15rem }
-.contacts-status { color:var(--v2-muted); font-size:.86rem; font-weight:550; gap:.5rem }
-.contacts-identity { display:grid; grid-template-columns:48px minmax(0,1fr); column-gap:1.1rem; row-gap:.22rem; margin-top:.85rem; align-items:center }
+.contacts-card > header { container-type:inline-size; min-width:0 }
+.contacts-toolbar, .contacts-meta { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .65rem }
+.contacts-kind { color:var(--v2-muted); font-size:.82rem; font-weight:600; text-wrap:balance }
+.contacts-meta { margin-top:.35rem; font-size:.8rem }
+.contacts-identity { display:grid; grid-template-columns:48px minmax(0,1fr); column-gap:1.1rem; row-gap:.22rem; margin-top:.65rem; align-items:center }
 .contacts-identity .contacts-avatar { font-size:1.65rem }
 .contacts-identity h2 { font-weight:700; font-size:clamp(1.38rem,1.85vw,1.95rem); line-height:1.2; letter-spacing:-.035em }
 .contacts-job { font-size:1rem; color:var(--v2-muted) }
 .contacts-company :is(.insurer-with-logo,.branch-with-logo) > span:last-child { color:var(--v2-accent); font-size:.96rem; font-weight:550; justify-self:start }
 .contacts-company:hover span:last-child { text-decoration:underline }
 .contacts-company:focus-visible span:last-child { outline:2px solid var(--v2-accent) }
-.contacts-card .contacts-actions { margin:0 0 .85rem; gap:.45rem; justify-content:flex-end; flex-wrap:wrap }
-.contacts-card .contacts-actions > a { padding:.4rem .65rem; font-size:.88rem; white-space:normal }
+.contacts-toolbar .contacts-actions { margin-left:auto; gap:.2rem; flex-wrap:nowrap }
+.contacts-toolbar .contacts-actions > a {
+    min-height:30px; padding:.3rem .5rem; gap:.32rem; border:0; border-radius:7px;
+    background:transparent; color:#465d78; font-size:.8rem; font-weight:550; line-height:1.25; white-space:nowrap
+}
+.contacts-toolbar .contacts-actions > .btn-mgr-edit { color:var(--v2-accent); background:#eaf3ff }
+.contacts-toolbar .contacts-actions > a:hover { background:#edf2f7; color:var(--v2-title) }
+.contacts-toolbar .contacts-actions > .btn-mgr-edit:hover { background:#dbeaff; color:#104f98 }
+.contacts-toolbar .contacts-actions > .text-danger:hover { background:#fff1f2 }
+@container (max-width:32rem) {
+    .contacts-toolbar { column-gap:.4rem }
+    .contacts-toolbar .contacts-actions > a { padding-inline:.32rem; gap:.24rem; font-size:.76rem }
+}
+@container (max-width:26rem) {
+    .contacts-toolbar .contacts-actions:has(> a:nth-child(2)) { width:100%; justify-content:space-between }
+}
+@container (max-width:21rem) {
+    .contacts-toolbar .contacts-actions:has(> a:nth-child(2)) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .contacts-actions > .btn-mgr-edit { grid-column:1 / -1 }
+}
 .contacts-channels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; position:relative }
 .contacts-channel { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.7rem; background:#f5f8fc; border:1px solid #e3ebf4; border-radius:12px; padding:.85rem }
 .contacts-channel:only-of-type, .contacts-channel-wide, .contacts-channels > p { grid-column:1/-1 }

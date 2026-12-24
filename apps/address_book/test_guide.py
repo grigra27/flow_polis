@@ -156,3 +156,56 @@ def test_forward_requires_copy(guide, client):
     )
     assert client.post(url, data).status_code == 400
     assert not Route.objects.exists()
+
+
+@pytest.mark.parametrize("editor", [False, True])
+def test_faq_current_actions_and_links(guide, client, editor):
+    from html import unescape
+    import re
+
+    from .directory import KINDS
+    from .services import PURPOSES
+
+    if not editor:
+        client.force_login(User.objects.create_user("reader"))
+    book = reverse("address_book:index")
+    response = client.get(book, {"tab": "help"})
+    assert response.status_code == 200
+    faq = (
+        response.content.decode()
+        .split('id="book-help"', 1)[1]
+        .split("<!-- /book-help -->", 1)[0]
+    )
+    for label in (
+        'id="contacts"',
+        'id="letters"',
+        *KINDS.values(),
+        *PURPOSES.values(),
+        "Комментарий",
+        "Открыть правило",
+        "Совпадение по адресу",
+        "К карточке",
+        "Подставить получателей",
+        "Подставить в пустое поле",
+    ):
+        assert label in faq
+    assert "Открыть правила" not in faq
+    for action in (
+        "Добавить контакт",
+        "Исправить",
+        "Создать правило",
+        "Подтвердить контакт",
+        "Отключить правило",
+        "Включить правило",
+        "Уточнить позже",
+        "Удалённые",
+    ):
+        assert (action in faq) == editor
+    links = {unescape(url) for url in re.findall(r'href="([^"]+)"', faq)}
+    assert reverse("policies:scheduled_payments") in links
+    assert (reverse("address_book:new") in links) == editor
+    for purpose in PURPOSES:
+        assert f"{book}?tab=route&purpose={purpose}" in links
+    for url in links:
+        if url.startswith(book):
+            assert client.get(url).status_code == 200

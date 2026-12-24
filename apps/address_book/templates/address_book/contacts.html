@@ -44,18 +44,22 @@
     {% if selected %}{% with c=selected r=selected.record %}
     <article id="profile" class="mgr-section contacts-card" aria-labelledby="contact-name" tabindex="-1">
         <header>
-            <div class="book-actions contacts-actions">
-                <a class="btn-mgr-edit" href="{{ book }}?tab=route&amp;for_contact={{ c.key }}"><i class="bi bi-envelope" aria-hidden="true"></i> Правила переписки</a>
-                {% if r and edit %}
-                <a class="btn-mgr-back" href="{% url 'address_book:editor' r.pk %}{% querystring contact=r.pk %}"><i class="bi bi-pencil"></i> Исправить</a>
-                {% include "address_book/remove_action.html" with record=r %}
-                {% endif %}
+            <div class="contacts-toolbar">
+                <span class="contacts-kind">{{ c.kind_label }}</span>
+                <div class="book-actions contacts-actions">
+                    <a class="btn-mgr-edit" href="{{ book }}?tab=route&amp;for_contact={{ c.key }}"><i class="bi bi-envelope" aria-hidden="true"></i> Правила переписки</a>
+                    {% if r and edit %}
+                    <a class="btn-mgr-back" href="{% url 'address_book:editor' r.pk %}{% querystring contact=r.pk %}"><i class="bi bi-pencil"></i> Исправить</a>
+                    {% include "address_book/remove_action.html" with record=r %}
+                    {% endif %}
+                </div>
             </div>
-            <div class="book-line contacts-status">
-                <span>{{ c.kind_label }}</span>
+            {% if r.private or c.manager %}
+            <div class="contacts-meta">
                 {% if r.private %}<span class="book-state review"><i class="bi bi-lock-fill"></i> Видят только редакторы</span>{% endif %}
                 {% if c.manager %}<a href="{% url 'insurers:manager_detail' c.manager.pk %}?book={{ request.get_full_path|urlencode:'' }}">Карточка менеджера</a>{% endif %}
             </div>
+            {% endif %}
             <div class="contacts-identity">
                 <h2 id="contact-name">{{ c.name }}</h2>
                 {% if c.job and c.job != c.name %}<div class="contacts-job">{{ c.job }}</div>{% endif %}

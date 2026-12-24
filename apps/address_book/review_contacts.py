@@ -19,8 +19,10 @@ from django.views.decorators.http import require_POST
 from apps.policies.services.policy_template import can_create_from_policy
 
 from . import views
+from .contact_profile import serves_all
+from .directory import profile_fields
 from .models import Channel, Contact, SourceRecord
-from .yonote_import import mark
+from .yonote_import import CLOSED, mark
 
 LATER = "Уточнить позже"
 CONFIRMED = "Подтверждение контакта"
@@ -49,6 +51,57 @@ WARNINGS = {
 }
 
 
+def visibility_note(contact, sources, channels):
+    if not contact.private and not any(ch.private for ch in channels):
+        return ""
+    flags = set(contact.flags)
+    for source in sources:
+        if (
+            source.source == "yonote"
+            and contact.source == "yonote"
+            and source.batch == contact.batch
+        ):
+            flags.update(source.flags)
+    for channel in channels:
+        if not channel.private:
+            continue
+        channel.visibility_note = "Доступ к этому способу связи ограничен отдельно."
+        if channel.source == "manual":
+            channel.visibility_note = (
+                "Для этого способа связи вручную ограничен доступ."
+            )
+        elif channel.source == "yonote":
+            if (
+                channel.kind == "email"
+                and "Проверить почту" in flags
+                and not valid_channel(channel)
+            ):
+                channel.visibility_note = (
+                    "При импорте не удалось проверить формат адреса."
+                )
+            elif (
+                channel.kind == "phone" and "Разобрать телефон или добавочный" in flags
+            ):
+                channel.visibility_note = (
+                    "При импорте отмечена необходимость сверить номер и добавочный."
+                )
+    if not contact.private:
+        return ""
+    explanations = {
+        **WARNINGS,
+        "Проверить личные данные": "Проверьте, нет ли в записи личных сведений или ограничений на передачу данных.",
+        "Уточнить договор по пометке раздела": "Уточните договор по пометке в источнике.",
+    }
+    reasons = [
+        explanations[flag] for flag in CLOSED if flag in flags and flag in explanations
+    ]
+    if reasons:
+        return "При импорте отмечено, что нужна проверка. " + " ".join(reasons)
+    if contact.source == "manual":
+        return "В карточке вручную ограничен доступ."
+    return "В карточке ограничен доступ. Причина не указана."
+
+
 def valid_channel(ch):
     if ch.kind == "email" and not ch.extension:
         try:
@@ -75,6 +128,9 @@ def check_card(c):
     flags = set(c.flags)
     for source in c.imports:
         flags.update(source.flags)
+    c.needs_branch = (
+        not serves_all(c) and "Территория без однозначного филиала" in flags
+    )
     c.invoices = INVOICES in flags
     c.warnings = [text for flag, text in WARNINGS.items() if flag in flags]
     if any(s.status == "clarify" for s in c.imports):
@@ -83,7 +139,7 @@ def check_card(c):
     c.eligible = []
     for ch in c.visible_channels:
         if ch.private:
-            ch.reason = "Закрытый"
+            ch.reason = "Видят только редакторы"
         elif not valid_channel(ch):
             ch.reason = "Проверьте формат"
         elif ch.status in ("active", "review"):
@@ -93,7 +149,7 @@ def check_card(c):
             ch.reason = "Требует проверки"
     c.blocked = ""
     if c.private:
-        c.blocked = "Закрытая карточка. Сначала проверьте сведения в редакторе."
+        c.blocked = "Сначала проверьте данные и видимость карточки в редакторе."
     elif not (c.name.strip() or c.department.strip()) or not (
         c.insurer_id or c.branch_id or c.organization.strip()
     ):
@@ -102,7 +158,7 @@ def check_card(c):
         c.blocked = "Укажите рабочий телефон или почту в редакторе."
     elif len(c.eligible) != len(c.visible_channels):
         c.warnings.append(
-            "Закрытые и некорректные способы связи останутся без изменений."
+            "Скрытые и некорректные способы связи останутся без изменений."
         )
     c.attention = bool(c.warnings or c.blocked)
     return c
@@ -130,6 +186,12 @@ def queue_context(request, ctx):
         contacts = contacts.filter(insurer_id=ctx["insurer_id"])
     cards = []
     for contact in contacts:
+        if (
+            ctx["branch_id"]
+            and not serves_all(contact)
+            and ctx["branch"] not in contact.branches.all()
+        ):
+            continue
         check_card(contact)
         contact.later = contact.last_action == LATER
         cards.append(contact)
@@ -166,24 +228,23 @@ def queue_context(request, ctx):
     index = next((i for i, c in enumerate(cards) if c.pk == pk), 0)
     start = max(0, min(index - 3, len(cards) - 7))
     current = cards[index]
-    territories = [
-        "Все территории (без назначения получателей)"
-        if area.strip().casefold() == "all"
-        else area.strip()
-        for area in current.territories
-        if isinstance(area, str) and area.strip()
-    ]
+    nearby = cards[start : start + 7]
+    for contact in nearby:
+        contact.profile = profile_fields(contact, contact.visible_channels)
     ctx.update(
         card=current,
-        areas=list(dict.fromkeys(territories)),
+        areas=list(current.branches.all()),
         position=index + 1,
-        nearby=cards[start : start + 7],
+        nearby=nearby,
         previous=cards[index - 1] if len(cards) > 1 else None,
         following=cards[(index + 1) % len(cards)] if len(cards) > 1 else None,
     )
     # Only the displayed card needs the full source snapshot.
     current.imports = list(pending_sources().filter(contact=current))
     check_card(current)
+    ctx["visibility_note"] = visibility_note(
+        current, current.imports, current.visible_channels
+    )
     prepare(request, ctx, current)
 
 
@@ -214,6 +275,8 @@ def return_url(params, contact_id=None):
         values["filter"] = params["filter"]
     if params.get("insurer"):
         values["insurer"] = views.number(params["insurer"])
+    if params.get("branch"):
+        values["branch"] = views.number(params["branch"])
     if contact_id:
         values["contact"] = contact_id
     return reverse("address_book:index") + "?" + urlencode(values)

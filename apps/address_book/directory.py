@@ -2,7 +2,8 @@
 import re
 from django.db.models import Prefetch
 
-from apps.insurers.models import Insurer, Branch, LeasingManager
+from apps.insurers.models import Branch, LeasingManager
+from .contact_profile import is_alliance, job_text, serves_all
 from .models import Channel, Contact
 from .services import branch_mail
 
@@ -11,7 +12,6 @@ KINDS = {
     "department": "Отдел",
     "mailbox": "Общий ящик",
     "manager": "Менеджер лизинга",
-    "insurer": "Страховщик",
     "branch": "Филиал",
 }
 STATES = {
@@ -30,6 +30,19 @@ def normalize(value):
     return " ".join(value.casefold().replace("ё", "е").split())
 
 
+def profile_fields(contact, channels):
+    """Use only channels visible to the current reader when choosing a group."""
+    alliance = is_alliance(contact, channels)
+    return dict(
+        alliance=alliance,
+        organization="Альянс Лизинг"
+        if alliance
+        else str(contact.insurer or "Без страховщика"),
+        job=job_text(contact),
+        all_branches=serves_all(contact),
+    )
+
+
 def matches(item, text):
     terms = normalize(text)
     if not terms:
@@ -40,11 +53,14 @@ def matches(item, text):
         item["organization"],
         item["topics"],
         item["kind_label"],
+        item["job"],
+        "Все филиалы" if item["all_branches"] else "",
         *(str(b) for b in item["branches"]),
     ]
     if record:
         fields.extend(
             [
+                record.organization,
                 record.department,
                 record.position,
                 record.workplace,
@@ -55,10 +71,6 @@ def matches(item, text):
         )
     for ch in item["channels"]:
         fields.extend([ch.value, ch.label, ch.extension])
-        if ch.kind == "email" and re.fullmatch(
-            r"[^@\s,;<>]+@alliance-leasing\.ru", ch.value.strip().casefold()
-        ):
-            fields.append("Альянс Лизинг")
         if ch.kind == "phone" and digits(text) and not re.search(r"[а-яa-z]", terms):
             number = digits(text)
             phone = digits(ch.value) + digits(ch.extension)
@@ -88,13 +100,26 @@ def directory(
     ):
         if insurer and (not company or company.pk != insurer):
             return
-        if branch and branch not in {b.pk for b in [home, *served] if b}:
-            return
         if manager and (not person or person.pk != manager):
             return
         if kind and category != kind:
             return
         channels = list(channels)
+        if record:
+            profile = profile_fields(record, channels)
+            branches = list(served)
+        else:
+            # Live leasing managers and branch mailboxes are maintained in Flow.
+            profile = dict(
+                alliance=True, organization="Альянс Лизинг", job="", all_branches=False
+            )
+            branches = [home] if home else []
+        if (
+            branch
+            and not profile["all_branches"]
+            and all(b.pk != branch for b in branches)
+        ):
+            return
         for ch in channels:
             ch.tel = ("+" if ch.value.strip().startswith("+") else "") + digits(
                 ch.value
@@ -102,11 +127,6 @@ def directory(
             if ch.extension:
                 ch.tel += ";ext=" + digits(ch.extension)
         state = record.status if record else "flow"
-        organization = str(company or home or (record.organization if record else ""))
-        if not company and not home and normalize(organization) == "alliance leasing":
-            if name == organization:
-                name = "Альянс Лизинг"
-            organization = "Альянс Лизинг"
         item = dict(
             key=str(key),
             name=name or "Без имени",
@@ -116,8 +136,8 @@ def directory(
             insurer=company,
             branch=home,
             manager=person,
-            branches=list(served),
-            organization=organization,
+            branches=branches,
+            **profile,
             record=record,
             topics=record.topics if record else "",
             state=state,
@@ -131,22 +151,6 @@ def directory(
             kind=kind, value=value, label=label, status="flow", source="Flow"
         )
 
-    if not manager and not branch:
-        for i in Insurer.objects.all():
-            add(
-                f"i{i.pk}",
-                i.insurer_name,
-                "insurer",
-                [
-                    live("email", v, l)
-                    for v, l in [
-                        (i.email_primary, "Основной"),
-                        (i.email_secondary, "Дополнительный"),
-                    ]
-                    if v
-                ],
-                company=i,
-            )
     if not insurer:
         for b in Branch.objects.all():
             add(
@@ -169,9 +173,7 @@ def directory(
                 home=m.branch,
                 person=m,
             )
-    people = Contact.objects.select_related(
-        "insurer", "branch", "manager__branch"
-    ).defer("flags")
+    people = Contact.objects.select_related("insurer", "branch", "manager__branch")
     if insurer:
         people = people.filter(insurer_id=insurer)
     channels = Channel.objects.order_by("pk")
@@ -184,7 +186,7 @@ def directory(
     ):
         add(
             c.pk,
-            c.name or c.department or c.organization,
+            c.name or c.department or "Без имени",
             c.kind,
             c.channels.all(),
             c.insurer,

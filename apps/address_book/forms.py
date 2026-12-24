@@ -1,18 +1,12 @@
 from django import forms
 from django.core.validators import validate_email
 from django.forms import inlineformset_factory
+from apps.insurers.models import Branch, Insurer
+from .contact_profile import ALLIANCE, NO_INSURER, is_alliance, job_text, serves_all
 from .directory import KINDS, STATES, digits
 from .models import Contact, Channel
 
 statuses = [(k, v) for k, v in STATES.items() if k != "flow"]
-
-
-class TextList(forms.CharField):
-    def prepare_value(self, value):
-        return "\n".join(value) if isinstance(value, list) else value
-
-    def to_python(self, value):
-        return [v.strip() for v in (value or "").splitlines() if v.strip()]
 
 
 class ContactForm(forms.ModelForm):
@@ -24,59 +18,94 @@ class ContactForm(forms.ModelForm):
     status = forms.ChoiceField(
         label="Статус контакта", choices=[s for s in statuses if s[0] != "archived"]
     )
-    roles = TextList(
-        label="Роли · по одной в строке",
+    insurer = forms.ChoiceField(label="Организация", required=False)
+    position = forms.CharField(label="Должность и функции", required=False)
+    branches = forms.MultipleChoiceField(
+        label="Обслуживаемые филиалы",
         required=False,
-        widget=forms.Textarea(attrs={"rows": 2}),
-    )
-    territories = TextList(
-        label="Территории · по одной в строке",
-        required=False,
-        widget=forms.Textarea(attrs={"rows": 2}),
+        widget=forms.CheckboxSelectMultiple,
     )
 
     class Meta:
         model = Contact
-        fields = [
-            "name",
-            "kind",
-            "insurer",
-            "organization",
-            "branch",
-            "department",
-            "position",
-            "workplace",
-            "branches",
-            "territories",
-            "roles",
-            "topics",
-            "note",
-            "status",
-            "private",
-        ]
+        # The three composite controls above are applied only when explicitly changed.
+        fields = ["name", "kind", "topics", "note", "status", "private"]
         labels = {
-            "insurer": "Страховщик",
-            "organization": "Другая организация",
-            "branch": "Свой филиал лизинга",
-            "department": "Подразделение",
-            "position": "Должность",
-            "workplace": "Работает в",
-            "branches": "Обслуживает · филиалы сделки",
             "topics": "По каким вопросам",
-            "note": "Общая рабочая заметка",
+            "note": "Комментарий",
             "private": "Скрыть от обычных сотрудников",
         }
-        widgets = {
-            k: forms.TextInput
-            for k in [
-                "organization",
-                "department",
-                "position",
-                "workplace",
-                "topics",
-                "note",
+        widgets = {"topics": forms.TextInput, "note": forms.TextInput}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        card = self.instance
+        companies = [
+            ("none", NO_INSURER),
+            ("alliance", ALLIANCE),
+            *((str(i.pk), str(i)) for i in Insurer.objects.all()),
+        ]
+        if not card.pk:
+            companies.insert(0, ("", "Выберите организацию"))
+        self.fields["insurer"].choices = companies
+        self.fields["branches"].choices = [
+            ("all", "Все филиалы"),
+            *((str(b.pk), str(b)) for b in Branch.objects.all()),
+        ]
+        self.initial["position"] = job_text(card)
+        if card.pk:
+            self.initial["insurer"] = (
+                str(card.insurer_id)
+                if card.insurer_id
+                else ("alliance" if is_alliance(card, card.channels.all()) else "none")
+            )
+            self.initial["branches"] = (
+                ["all"]
+                if serves_all(card)
+                else [str(b.pk) for b in card.branches.all()]
+            )
+        elif self.initial.get("branch"):
+            # A forward request from history already knows its home branch.
+            self.initial["branches"] = [str(self.initial["branch"])]
+
+    def clean_insurer(self):
+        value = self.cleaned_data["insurer"]
+        if self.instance.pk and not value and self.add_prefix("insurer") in self.data:
+            raise forms.ValidationError("Выберите организацию или «Без страховщика».")
+        return value
+
+    def clean_branches(self):
+        values = self.cleaned_data["branches"]
+        if "all" in values and len(values) > 1:
+            raise forms.ValidationError("Выберите все филиалы или отметьте отдельные.")
+        return values
+
+    def save(self, commit=True):
+        card = self.instance
+        if "insurer" in self.changed_data or not card.pk:
+            choice = self.cleaned_data["insurer"]
+            if choice in ("alliance", "none"):
+                card.insurer = None
+                card.organization = ALLIANCE if choice == "alliance" else NO_INSURER
+            elif choice:
+                card.insurer_id = int(choice)
+        if "position" in self.changed_data and self.add_prefix("position") in self.data:
+            card.position = self.cleaned_data["position"]
+            card.department = ""
+            card.roles = []
+        if "branches" in self.changed_data:
+            card.territories = [
+                t for t in card.territories if t.strip().casefold() != "all"
             ]
-        }
+            if "all" in self.cleaned_data["branches"]:
+                card.territories.append("all")
+        return super().save(commit=commit)
+
+    def _save_m2m(self):
+        super()._save_m2m()
+        if "branches" in self.changed_data or self.initial.get("branch"):
+            values = self.cleaned_data["branches"]
+            self.instance.branches.set([] if "all" in values else values)
 
 
 class ChannelForm(forms.ModelForm):
@@ -103,7 +132,7 @@ class ChannelForm(forms.ModelForm):
             "value": "Телефон или почта",
             "extension": "Добавочный",
             "label": "Подпись",
-            "private": "Закрытый",
+            "private": "Скрыть от обычных сотрудников",
         }
         widgets = {k: forms.TextInput for k in ["value", "extension", "label"]}
 

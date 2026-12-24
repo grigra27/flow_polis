@@ -1,5 +1,6 @@
 """Exercise the full editor POST, including the values in closed details."""
 import pytest
+from django.forms import model_to_dict
 from django.urls import reverse
 
 from .test_book import grant, sample
@@ -30,7 +31,8 @@ def test_closed_fields_survive_email_update(sample, client):
     data = fields(client, url)
     form = page.context["form"]
     for field in form:
-        assert html.count(f'name="{field.html_name}"') == 1
+        count = len(field.field.choices) if field.name == "branches" else 1
+        assert html.count(f'name="{field.html_name}"') == count
         data[field.name] = field.value() or ""
     for channel in page.context["channels"]:
         for field in channel.visible_fields():
@@ -38,7 +40,7 @@ def test_closed_fields_survive_email_update(sample, client):
             if field.value():
                 data[field.html_name] = field.value()
     data["channels-0-value"] = "updated@example.org"
-    before = form.initial
+    before = model_to_dict(card)
     assert client.post(url, data).status_code == 302
     card.refresh_from_db()
     phone.refresh_from_db()
@@ -57,6 +59,7 @@ def test_closed_fields_survive_email_update(sample, client):
         "roles",
         "topics",
         "private",
+        "version",
     ):
         assert getattr(card, name) == before[name]
     assert phone.private and phone.extension == "912" and phone.label == "Приёмная"
@@ -70,7 +73,7 @@ def test_extra_errors_open_the_right_sections(sample, client):
     data = fields(client)
     data.update(
         {
-            "branch": "9999999",
+            "branches": ["9999999"],
             "channels-0-value": "first@example.org",
             "channels-1-value": "second@example.org",
             "channels-1-extension": "123",
@@ -78,9 +81,10 @@ def test_extra_errors_open_the_right_sections(sample, client):
     )
     page = client.post(NEW, data)
     html = page.content.decode()
-    assert '<details class="ce-extra" open>' in html
+    assert page.context["form"].has_error("branches")
+    assert '<details class="ce-extra" open>' not in html
     # Contact validation short-circuits the formset, so also check it on its own.
-    data.pop("branch")
+    data.pop("branches")
     page = client.post(NEW, data)
     html = page.content.decode()
     sections = html.split('<fieldset class="ce-method">')

@@ -10,13 +10,13 @@
     <details class="ce-more"{% if f.extension.errors or f.label.errors or f.private.errors %} open{% endif %}>
         <summary>Добавочный, подпись и доступ<span class="visually-hidden"> для способа связи {{ forloop.counter }}</span>
             {% if f.extension.value %}<span class="book-state">доб. {{ f.extension.value }}</span>{% endif %}
-            <span class="book-state review ce-lock"><i class="bi bi-lock-fill" aria-hidden="true"></i> Закрытый</span>
+            <span class="book-state review ce-lock"><i class="bi bi-lock-fill" aria-hidden="true"></i> Видят только редакторы</span>
         </summary>
         <div class="ce-row">
             <label>{{ f.extension.label }} {{ f.extension }}{{ f.extension.errors }}</label>
             <label>{{ f.label.label }} {{ f.label }}{{ f.label.errors }}</label>
             <label>{{ f.private }} {{ f.private.label }}{{ f.private.errors }}</label>
         </div>
-        <small>Подпись поясняет назначение, например «Бухгалтерия». Закрытый телефон или адрес видят только редакторы.</small>
+        <small>Подпись поясняет назначение, например «Бухгалтерия». Галочка скроет от обычных сотрудников только этот телефон или адрес.</small>
     </details>
 </fieldset>

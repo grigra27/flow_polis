@@ -1,2 +1,4 @@
-{% load insurer_tags %}
-{% if c.insurer %}{% insurer_logo c.insurer size=size %}{% elif c.branch %}{% branch_logo c.branch size=size %}{% else %}{{ c.organization|default:"Организация уточняется" }}{% endif %}
+{% load insurer_tags static %}
+{% if c.insurer %}{% insurer_logo c.insurer size=size %}
+{% elif c.profile.alliance %}<img src="{% static 'images/alliance-logo.png' %}" width="26" height="26" class="me-2" alt="">Альянс Лизинг
+{% else %}Без страховщика{% endif %}

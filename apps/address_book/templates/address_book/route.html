@@ -101,7 +101,7 @@
     {% else %}
     <div id="route-result" class="rules-grid{% if confirm and scope %} rules-editable{% endif %}">
         <section class="mgr-section rules-current">
-            {% if confirm and scope and pool and not expired %}
+            {% if confirm and scope and route_rows and not expired %}
             <div id="route-preview" hidden>
                 <h3>Итог</h3>
                 <dl aria-live="polite" aria-atomic="true">
@@ -121,17 +121,17 @@
                 <dt>Кому</dt><dd>{% for address in answer.to %}<strong>{{ address }}</strong><br>{% endfor %}</dd>
                 <dt>Копия</dt><dd>{% for address in answer.cc %}{{ address }}<br>{% empty %}Без копии{% endfor %}</dd>
             </dl>
-            {% if confirm and scope and pool and not expired %}</details>{% endif %}
+            {% if confirm and scope and route_rows and not expired %}</details>{% endif %}
             {% elif disabled %}
             <p>Правило отключено. Общее правило его не заменяет.</p>
             {% elif not insurer and purpose != 'forward' or not branch and purpose == 'forward' %}
             <p>{% if purpose == 'forward' %}Выберите филиал сделки{% else %}Выберите страховщика{% endif %} и нажмите «Показать правило».</p>
             {% elif answer.reason == "Нет подтверждённого правила для этого назначения." %}
-            <p><strong>Для таких писем получатели ещё не выбраны.</strong> {% if confirm and pool %}Отметьте нужные адреса в форме.{% else %}Уточните адреса у администратора книги.{% endif %}</p>
+            <p><strong>Для таких писем получатели ещё не выбраны.</strong> {% if confirm and route_rows %}Отметьте нужные адреса в форме.{% elif not confirm %}Уточните адреса у администратора книги.{% endif %}</p>
             {% else %}
             <p class="book-alert">{{ answer.reason }}</p>
             {% endif %}
-            {% if not confirm or not scope or not pool %}
+            {% if not confirm or not scope or not route_rows %}
             <div class="rules-use">
                 {% if purpose == 'quote' %}
                 Для запроса предложения в СК адреса можно сверить здесь. В запрос счёта они не подставляются.
@@ -177,7 +177,7 @@
             {% if saved_until and not editing %}<p>Срок действия по {{ saved_until|date:"d.m.Y" }} включительно.</p>{% endif %}
             {% if expired %}
             <p class="book-alert">Срок действия истёк. Включить правило с прошедшей датой нельзя.</p>
-            {% elif pool %}
+            {% elif route_rows %}
             {% if disabled and not can_enable %}<p class="book-alert">Сохранённые адреса нельзя использовать без проверки. Выберите получателей заново.</p>{% endif %}
             <script defer src="{% static 'address_book/route_roles.js' %}?v=22a"></script>
             <form method="post" id="route-save" data-purpose="{{ purpose }}" autocomplete="off">
@@ -203,7 +203,7 @@
                 <small>Сохранение не отправляет письмо.</small>
             </form>
             {% else %}<p>Нет доступных адресов. Проверьте почту в <a href="{{ book }}">контактах</a>.</p>{% endif %}
-            {% if expired or not pool %}<p><a href="{{ book }}?{{ catalog_query }}">Отмена</a></p>{% endif %}
+            {% if expired or not route_rows %}<p><a href="{{ book }}?{{ catalog_query }}">Отмена</a></p>{% endif %}
             {% if not creating and not disabled and not expired and replace_needed %}
             <form method="post" class="rules-disable">
                 {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">

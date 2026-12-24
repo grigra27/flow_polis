@@ -108,10 +108,8 @@ def test_flow(sample, client):
         "manager@example.org"
         in client.post(URL, {"q": "manager@example.org"}, follow=True).content.decode()
     )
-    assert (
-        "main@example.org"
-        in client.post(URL, {"q": "main@example.org"}, follow=True).content.decode()
-    )
+    result = client.post(URL, {"q": "main@example.org"}, follow=True)
+    assert not result.context["results"] and result.context["selected"] is None
     assert client.get(URL + "new/").status_code == 403
 
 

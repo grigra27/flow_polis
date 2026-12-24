@@ -1,11 +1,12 @@
 {% load static %}
-<link rel="stylesheet" href="{% static 'address_book/editor.css' %}?v=24a1">
+<link rel="stylesheet" href="{% static 'address_book/editor.css' %}?v=25a1">
+<script defer src="{% static 'address_book/editor.js' %}?v=25a1"></script>
 <section class="mgr-section ce-editor">
     <form method="post" class="book-body">{% csrf_token %}
         <input type="hidden" name="signature" value="{{ signature }}">
         <header>
             <h2>{% if form.instance.pk %}Редактирование контакта{% else %}Новый контакт{% endif %}
-                <span class="book-state review ce-lock"><i class="bi bi-lock-fill" aria-hidden="true"></i> Карточка скрыта</span>
+                <span class="book-state review ce-lock"><i class="bi bi-lock-fill" aria-hidden="true"></i> Видят только редакторы</span>
             </h2>
             <small>Укажите имя или название и хотя бы один телефон или адрес почты без статуса «Архив».</small>
         </header>
@@ -17,6 +18,7 @@
                     <label>{{ form.kind.label }} {{ form.kind }}{{ form.kind.errors }}</label>
                 </div>
                 <h3>Способы связи</h3>
+                <small class="ce-visibility">У каждого телефона и адреса свой доступ. Сотрудники увидят способ связи, только если открыты и он, и сама карточка.</small>
                 {{ channels.management_form }}{{ channels.non_form_errors }}
                 {% for f in channels %}
                     {% if forloop.first or f.instance.pk or f.value.value or f.extension.value or f.label.value or f.private.value or f.errors %}
@@ -33,31 +35,30 @@
             <div class="ce-context">
                 <label>{{ form.insurer.label }} {{ form.insurer }}{{ form.insurer.errors }}</label>
                 <label>{{ form.position.label }} {{ form.position }}{{ form.position.errors }}</label>
-                <label class="ce-branches">Обслуживаемые филиалы {{ form.branches }}{{ form.branches.errors }}</label>
+                <fieldset class="ce-branches">
+                    <legend>{{ form.branches.label }}</legend>
+                    {{ form.branches.errors }}
+                    <div class="ce-options">
+                        {% for option in form.branches %}
+                            <label>{{ option.tag }} {{ option.choice_label }}</label>
+                        {% endfor %}
+                    </div>
+                    <small>«Все филиалы» включает и будущие. Можно выбрать отдельные филиалы.</small>
+                </fieldset>
                 <div class="ce-meta">
                     <label>{{ form.status.label }} {{ form.status }}{{ form.status.errors }}</label>
                     <label>Комментарий {{ form.note }}{{ form.note.errors }}</label>
                 </div>
             </div>
         </div>
-        <details class="ce-extra"{% if form.organization.errors or form.branch.errors or form.department.errors or form.workplace.errors or form.territories.errors or form.roles.errors or form.topics.errors or form.private.errors %} open{% endif %}>
+        <details class="ce-extra"{% if form.topics.errors or form.private.errors %} open{% endif %}>
             <summary>Дополнительные сведения</summary>
             <div class="book-fields">
-                <label>{{ form.organization.label }} {{ form.organization }}{{ form.organization.errors }}</label>
-                <label>{{ form.branch.label }} {{ form.branch }}{{ form.branch.errors }}</label>
-                <label>{{ form.department.label }} {{ form.department }}{{ form.department.errors }}</label>
-                <label>{{ form.workplace.label }} {{ form.workplace }}{{ form.workplace.errors }}</label>
                 <label>{{ form.topics.label }} {{ form.topics }}{{ form.topics.errors }}</label>
                 <div>
                     <label>{{ form.private }} {{ form.private.label }}{{ form.private.errors }}</label>
-                    <small>Карточку увидят только редакторы адресной книги.</small>
+                    <small>Карточку и все способы связи увидят только редакторы адресной книги.</small>
                 </div>
-                <label>{{ form.territories.label }} {{ form.territories }}{{ form.territories.errors }}
-                    <small>Города или регионы, которые обслуживает контакт.</small>
-                </label>
-                <label>{{ form.roles.label }} {{ form.roles }}{{ form.roles.errors }}
-                    <small>Чем занимается человек, например «Куратор». Роли не влияют на доступ.</small>
-                </label>
             </div>
         </details>
         {% if matches %}<div class="book-alert">Возможное совпадение.

@@ -106,8 +106,8 @@ def search(request):
 
 
 def listing(request, ctx):
-    import re
     from time import time
+    from .contact_profile import is_alliance
 
     term = ""
     if "search" in request.GET:
@@ -117,6 +117,10 @@ def listing(request, ctx):
         term = item[2]
     ctx["search_text"] = term
     params = request.GET
+    chosen = params.get("contact")
+    if chosen and chosen.startswith("i") and chosen[1:].isdecimal():
+        # A legacy insurer link must not silently select a different contact.
+        raise Http404
     # Count the same visible, filtered records that can be opened by this user.
     rows = directory(
         reviewer=ctx["reviewer"],
@@ -125,7 +129,6 @@ def listing(request, ctx):
         branch=ctx["branch_id"],
         manager=ctx["manager_id"],
     )
-    chosen = params.get("contact")
     groups = defaultdict(list)
     visible = []
     for row in rows:
@@ -137,13 +140,7 @@ def listing(request, ctx):
         row["channels"] = channels
         company = row["insurer"]
         row["group"] = company.pk if company else None
-        if any(
-            ch.kind == "email"
-            and re.fullmatch(
-                r"[^@\s,;<>]+@alliance-leasing\.ru", ch.value.strip().casefold()
-            )
-            for ch in channels
-        ):
+        if row["alliance"]:
             row["group"] = "alliance"
         if channels:
             groups[row["group"]].append(row)
@@ -162,16 +159,17 @@ def listing(request, ctx):
     constrained = scope is not None or params.get("unassigned") == "1"
     selected = next((r for r in rows if r["key"] == chosen), None)
     if constrained:
-        # Saved links may still refer to the original company or unassigned list.
-        if (
-            selected
-            and selected["group"] != scope
-            and not (
-                selected["group"] == "alliance"
-                and selected["insurer"] == ctx["insurer"]
-            )
-        ):
-            selected = None
+        # Keep old links to a contact that moved between organization groups.
+        if selected and selected["group"] != scope:
+            if not (
+                (selected["group"] == "alliance" and scope is None)
+                or (
+                    scope == "alliance"
+                    and selected["insurer"]
+                    and is_alliance(None, selected["channels"])
+                )
+            ):
+                selected = None
         rows = groups.get(scope, [])
     if not selected and chosen and chosen.isdecimal() and len(chosen) <= 18:
         if Contact.objects.filter(pk=chosen, status="archived").exists():
@@ -219,9 +217,12 @@ def listing(request, ctx):
                 ).values("branch_id")
             )
         if record and ctx["reviewer"]:
-            from .review_contacts import prepare, valid_channel
+            from .review_contacts import prepare, valid_channel, visibility_note
 
             ctx["sources"] = record.sources.order_by("-pk").defer("raw")
+            ctx["visibility_note"] = visibility_note(
+                record, ctx["sources"], selected["channels"]
+            )
             ctx["assignable"] = (
                 ctx["confirm"]
                 and record.status == "active"
@@ -283,6 +284,9 @@ def _recipient_choices(pool, selected, current, existing, manager_scope=False):
     by_address = {}
     marked_addresses = {pool[k]["value"].casefold() for k in preferred}
     for key in sorted(pool, key=priority):
+        # Filter before deduplication. Keep the full pool for signatures and POST.
+        if key in ("email_primary", "email_secondary") and key not in roles:
+            continue
         channel = pool[key]
         address = channel["value"].casefold()
         if address not in by_address:
@@ -1019,7 +1023,7 @@ def editor(request, pk=None):
 
         review_url = return_url(request.GET, pk)
     before = snapshot(contact)
-    signature = token([request.user.pk, before])
+    signature = token(["contact-editor-v2", request.user.pk, before])
     data = request.POST if request.method == "POST" else None
     initial = {}
     src = None

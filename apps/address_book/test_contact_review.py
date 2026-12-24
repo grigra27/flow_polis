@@ -253,8 +253,9 @@ def test_quick_queue_order_navigation_and_later(client, reviewer):
         and 'name="checked"' not in html
     )
     assert (
-        "Все территории (без назначения получателей)" in html
-        and "Север &lt;учебный&gt;" in html
+        "Все филиалы" in html
+        and "Север &lt;учебный&gt;" not in html
+        and "Все территории" not in html
     )
     assert {k: n for k, _, n in page.context["filters"]} == dict(
         all=7, invoices=3, quick=3, attention=4, later=0

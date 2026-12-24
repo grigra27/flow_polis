@@ -145,3 +145,9 @@
 @media(max-width:560px) {
     .firm-special { grid-template-columns:minmax(0,1fr) }
 }
+
+.contacts-identity img.contacts-avatar { object-fit:contain; background:white }
+.contacts-identity .contacts-org { color:var(--v2-muted); font-size:.94rem; font-weight:550 }
+.contacts-privacy { margin:.85rem 0 0; font-size:.85rem }
+.contacts-card .contacts-branch-link .branch-with-logo { display:inline-flex!important; align-items:center; gap:.4rem }
+.contacts-card .contacts-branch-link .branch-with-logo > span:last-child { color:var(--v2-accent) }

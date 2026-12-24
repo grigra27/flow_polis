@@ -23,16 +23,17 @@
     <section id="contacts-list" class="mgr-section contacts-list" aria-labelledby="contacts-title">
         <div class="mgr-section-head book-line contacts-tools">
             <h2 id="contacts-title">Контакты <span class="mgr-section-head-badge">{{ results|length }}</span></h2>
+            {% if insurer and not selected %}<a href="{% url 'insurers:detail' insurer.pk %}?book={{ request.get_full_path|urlencode:'' }}">Карточка страховщика</a>{% endif %}
             {% if edit %}<a href="{% url 'address_book:removed' %}"><i class="bi bi-trash3" aria-hidden="true"></i> Удалённые</a>{% endif %}
         </div>
         <nav class="contacts-scroll" aria-label="Список контактов" data-page="{{ active_company|default:'other' }}">
             {% for c in results %}
             <a class="contacts-row" href="{% if alliance_active %}{% querystring contact=c.key page=None insurer=None unassigned=None alliance='1' %}{% else %}{% querystring contact=c.key page=None %}{% endif %}#profile" {% if selected.key == c.key %}aria-current="true"{% endif %}>
-                <strong>{% if c.record.private %}<i class="bi bi-lock-fill" aria-label="Закрытый контакт"></i> {% endif %}{{ c.name }}</strong>
+                <strong>{% if c.record.private %}<i class="bi bi-lock-fill" aria-label="Видят только редакторы"></i> {% endif %}{{ c.name }}</strong>
                 {% if c.state == 'review' %}<span class="book-state review">{{ c.state_label }}</span>{% endif %}
-                {% if c.record.position or not c.insurer and c.organization and c.organization != c.name %}<small>{% firstof c.record.position c.organization %}</small>{% endif %}
+                {% if c.job and c.job != c.name %}<small>{{ c.job }}</small>{% endif %}
                 {% for ch in c.channels %}
-                <span class="channel-line"><i aria-hidden="true" class="bi {% if ch.kind == 'phone' %}bi-telephone{% else %}bi-envelope{% endif %}"></i><span>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}{% if ch.private %} · Закрытый{% endif %}{% if ch.status == 'archived' %} · Архив{% elif ch.status == 'review' and c.state != 'review' %} · На проверке{% endif %}</span></span>
+                <span class="channel-line"><i aria-hidden="true" class="bi {% if ch.kind == 'phone' %}bi-telephone{% else %}bi-envelope{% endif %}"></i><span>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}{% if ch.private %} · Видят только редакторы{% endif %}{% if ch.status == 'archived' %} · Архив{% elif ch.status == 'review' and c.state != 'review' %} · На проверке{% endif %}</span></span>
                 {% empty %}<small>{{ c.kind_label }} · Нет адресов и телефонов</small>{% endfor %}
             </a>
             {% empty %}
@@ -48,18 +49,21 @@
                 {% if c.kind == "manager" and c.manager and not r %}
                 <a class="contacts-back" href="{% url 'insurers:manager_detail' c.manager.pk %}?book={{ request.get_full_path|urlencode:'' }}">Карточка менеджера</a>
                 {% else %}
-                <span>{% if r.private %}<span class="book-state review"><i class="bi bi-lock-fill"></i> Закрытый контакт</span>{% endif %}
+                <span>{% if r.private %}<span class="book-state review"><i class="bi bi-lock-fill"></i> Видят только редакторы</span>{% endif %}
                 <span class="book-state {{ c.state }}">{{ c.state_label }}</span></span>
                 <a class="contacts-back" href="#contacts-list">К списку ↑</a>
                 {% endif %}
             </div>
             <div class="contacts-identity">
                 <h2 id="contact-name">{{ c.name }}</h2>
-                {% if r.position or r.department %}<div class="contacts-job">{{ r.position }}{% if r.position and r.department %} · {% endif %}{{ r.department }}</div>{% endif %}
+                {% if c.job and c.job != c.name %}<div class="contacts-job">{{ c.job }}</div>{% endif %}
                 {% if c.insurer %}<a class="contacts-company" href="{% url 'insurers:detail' c.insurer.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% insurer_logo c.insurer size='large' %}</a>
-                {% elif c.branch %}<a class="contacts-company" href="{% url 'insurers:branch_detail' c.branch.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% branch_logo c.branch size='large' %}</a>
-                {% else %}<i class="bi bi-person contacts-avatar" aria-hidden="true"></i>{% if c.organization %}<div class="contacts-org">{{ c.organization }}</div>{% endif %}{% endif %}
+                {% elif c.alliance %}
+                <img class="contacts-avatar" src="{% static 'images/alliance-logo.png' %}" width="48" height="48" alt="">
+                <div class="contacts-org">{{ c.organization }}</div>
+                {% else %}<i class="bi bi-person contacts-avatar" aria-hidden="true"></i><div class="contacts-org">{{ c.organization }}</div>{% endif %}
             </div>
+            {% if reviewer and r.private %}<p class="book-alert contacts-privacy">Сотрудникам не видны карточка и все её способы связи. {{ visibility_note }}</p>{% endif %}
             {% if c.kind != "manager" or not c.manager or r %}
             <div class="book-actions contacts-actions">
                 {% if assignable %}
@@ -81,8 +85,9 @@
             <div class="contacts-channel{% if ch.value|length > 32 %} contacts-channel-wide{% endif %}">
                 <i class="bi {% if ch.kind == 'phone' %}bi-telephone{% else %}bi-envelope{% endif %}" aria-hidden="true"></i>
                 <div>
-                    <small>{% if ch.kind == 'phone' %}Телефон{% else %}Электронная почта{% endif %}{% if ch.label %} · {{ ch.label }}{% endif %}{% if ch.private %} · Закрытый{% endif %}{% if ch.status == 'review' %} · На проверке{% elif ch.status == 'archived' %} · Архив{% endif %}</small>
+                    <small>{% if ch.kind == 'phone' %}Телефон{% else %}Электронная почта{% endif %}{% if ch.label %} · {{ ch.label }}{% endif %}{% if ch.private %} · Видят только редакторы{% endif %}{% if ch.status == 'review' %} · На проверке{% elif ch.status == 'archived' %} · Архив{% endif %}</small>
                     {% if ch.kind == "phone" %}<a href="tel:{{ ch.tel }}">{{ ch.value }}{% if ch.extension %} <span>доб. {{ ch.extension }}</span>{% endif %}</a>{% else %}<strong>{{ ch.value }}</strong>{% endif %}
+                    {% if reviewer and ch.private %}<small>{{ ch.visibility_note }}</small>{% endif %}
                 </div>
                 <button type="button" class="btn-mgr-back" data-copy="{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}" aria-label="Скопировать {% if ch.kind == 'phone' %}телефон{% else %}почту{% endif %} {{ ch.value }}" title="Скопировать"><i class="bi bi-copy" aria-hidden="true"></i></button>
             </div>
@@ -90,16 +95,18 @@
             <span aria-live="polite" id="copied"></span>
         </div>
         {% if check and reviewer and edit %}{% include "address_book/review_action.html" %}{% endif %}
-        {% if r.topics or r.roles or r.workplace or c.branches or r.territories or r.note or r.verified_at or c.manager %}
+        {% if r.topics or c.branches or c.all_branches or r.note or r.verified_at or c.manager %}
         <dl>
             {% if r.topics %}<dt>По каким вопросам</dt><dd>{{ r.topics }}</dd>{% endif %}
-            {% if r.roles %}<dt>Роль</dt><dd>{{ r.roles|join:", " }}</dd>{% endif %}
-            {% if r.workplace %}<dt>Работает в</dt><dd>{{ r.workplace }}</dd>{% endif %}
-            {% if c.branches %}<dt>Обслуживает</dt><dd>{% for b in c.branches %}<a href="{{ book }}?branch={{ b.pk }}">{{ b }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
-            {% if r.territories %}<dt>Территории</dt><dd>{{ r.territories|join:", " }}</dd>{% endif %}
-            {% if r.note %}<dt>Рабочая заметка</dt><dd>{{ r.note }}</dd>{% endif %}
-            {% if c.manager and c.branch %}<dt>Закреплённый филиал</dt><dd>{{ c.branch }}</dd>{% endif %}
-            {% if deal_branches %}<dt>Филиалы сделок</dt><dd>{{ deal_branches|join:", " }}</dd>{% endif %}
+            {% if c.all_branches %}<dt>Обслуживает</dt><dd>Все филиалы</dd>
+            {% elif c.branches %}<dt>Обслуживает</dt><dd>
+                {% for b in c.branches %}
+                    {% if not r %}<a class="contacts-branch-link" href="{% url 'insurers:branch_detail' b.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% branch_logo b size='small' %}</a>
+                    {% else %}<a href="{% querystring branch=b.pk contact=None page=None %}">{{ b }}</a>{% endif %}{% if not forloop.last %}, {% endif %}
+                {% endfor %}
+            </dd>{% endif %}
+            {% if r.note %}<dt>Комментарий</dt><dd>{{ r.note }}</dd>{% endif %}
+            {% if deal_branches and not r %}<dt>Филиалы сделок</dt><dd>{{ deal_branches|join:", " }}</dd>{% endif %}
             {% if r.verified_at %}<dt>Проверено</dt><dd>{{ r.verified_at|date:"d.m.Y" }}</dd>{% endif %}
         </dl>
         {% endif %}

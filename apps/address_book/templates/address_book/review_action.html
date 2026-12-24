@@ -3,6 +3,7 @@
     <input type="hidden" name="signature" value="{{ review_signature }}">
     {% if people %}<input type="hidden" name="next" value="{{ following.pk|default:'' }}">
     {% else %}<input type="hidden" name="origin" value="contacts">{% endif %}
+    {% if check.needs_branch %}<div class="book-alert">При импорте не удалось точно определить филиал. Сверьте источник и выберите обслуживаемые филиалы в редакторе.</div>{% endif %}
     {% if check.blocked %}<div class="book-alert">{{ check.blocked }}</div>
     {% else %}
     <div class="rv-effect">

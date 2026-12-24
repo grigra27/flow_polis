@@ -1,0 +1,22 @@
+<fieldset class="ce-method">
+    <legend class="visually-hidden">Способ связи {{ forloop.counter }}</legend>
+    {% for h in f.hidden_fields %}{{ h }}{{ h.errors }}{% endfor %}
+    {{ f.non_field_errors }}
+    <div class="ce-row">
+        <label>{{ f.kind.label }} {{ f.kind }}{{ f.kind.errors }}</label>
+        <label>{{ f.value.label }} {{ f.value }}{{ f.value.errors }}</label>
+        <label>{{ f.status.label }} {{ f.status }}{{ f.status.errors }}</label>
+    </div>
+    <details class="ce-more"{% if f.extension.errors or f.label.errors or f.private.errors %} open{% endif %}>
+        <summary>Добавочный, подпись и доступ<span class="visually-hidden"> для способа связи {{ forloop.counter }}</span>
+            {% if f.extension.value %}<span class="book-state">доб. {{ f.extension.value }}</span>{% endif %}
+            <span class="book-state review ce-lock"><i class="bi bi-lock-fill" aria-hidden="true"></i> Закрытый</span>
+        </summary>
+        <div class="ce-row">
+            <label>{{ f.extension.label }} {{ f.extension }}{{ f.extension.errors }}</label>
+            <label>{{ f.label.label }} {{ f.label }}{{ f.label.errors }}</label>
+            <label>{{ f.private }} {{ f.private.label }}{{ f.private.errors }}</label>
+        </div>
+        <small>Подпись поясняет назначение, например «Бухгалтерия». Закрытый телефон или адрес видят только редакторы.</small>
+    </details>
+</fieldset>

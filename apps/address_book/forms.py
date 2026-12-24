@@ -64,7 +64,7 @@ class ContactForm(forms.ModelForm):
             "branches": "Обслуживает · филиалы сделки",
             "topics": "По каким вопросам",
             "note": "Общая рабочая заметка",
-            "private": "Только ответственным",
+            "private": "Скрыть от обычных сотрудников",
         }
         widgets = {
             k: forms.TextInput

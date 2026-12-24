@@ -1,0 +1,33 @@
+.book .ce-editor { border-radius:14px }
+.ce-editor .ce-main { display:grid; grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); gap:1.5rem }
+.ce-editor .ce-context, .ce-editor .ce-name, .ce-editor .ce-row { display:grid; align-items:start; gap:.8rem; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.ce-editor .ce-name { grid-template-columns:minmax(0,2fr) minmax(9rem,1fr) }
+.ce-editor .ce-context { border-left:1px solid var(--v2-border); padding-left:1.5rem; align-content:start }
+.ce-editor .ce-meta { display:grid; gap:.8rem; min-width:0 }
+.ce-editor select[multiple] { height:8.8rem; padding:.3rem }
+.ce-editor select[multiple] option { padding:.14rem .35rem; border-radius:4px }
+.ce-editor label { font-size:.83rem }
+.ce-editor small { font-size:.8rem }
+.ce-editor h3 { margin:1.2rem 0 .6rem; font-size:1rem }
+.ce-editor .ce-method { margin:0 0 .6rem; padding:.75rem; background:#f5f8fc; border:1px solid #dce7f4; border-radius:10px; min-width:0 }
+.ce-editor .ce-row { grid-template-columns:minmax(7rem,1fr) minmax(0,2fr) minmax(8.6rem,1.1fr) }
+.ce-editor .ce-row label:has(input[type=checkbox]) { align-self:center }
+.ce-editor :is(.ce-more,.ce-add) { border:0; padding:0 }
+.ce-editor .ce-more { margin-top:.55rem; font-size:.8rem }
+.ce-editor .ce-lock { vertical-align:middle; margin-left:.4rem }
+.ce-editor form:not(:has([name=private]:checked)) header .ce-lock,
+.ce-editor .ce-more:not(:has(input:checked)) .ce-lock { display:none }
+.ce-editor .ce-add > summary { list-style:none; padding:.35rem 0; width:fit-content }
+.ce-editor .ce-add > summary::-webkit-details-marker { display:none }
+.ce-editor .ce-add[open] > summary,
+.ce-editor .ce-add:not([open]) ~ .ce-add:not([open]) { display:none }
+.ce-editor .book-actions { border-top:1px solid var(--v2-border); padding-top:.9rem }
+.ce-editor .errorlist { padding-left:1.1rem; margin-bottom:.2rem }
+@media(max-width:1020px) {
+    .ce-editor .ce-main { grid-template-columns:minmax(0,1fr); gap:1rem }
+    .ce-editor .ce-context { padding-left:0; border:0 }
+}
+@media(max-width:600px) {
+    .ce-editor .ce-context, .ce-editor .ce-name, .ce-editor .ce-row { grid-template-columns:minmax(0,1fr); gap:.55rem }
+    .ce-editor .book-actions button { white-space:normal }
+}

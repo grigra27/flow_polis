@@ -1,30 +1,68 @@
-<section class="mgr-section">
-    <h2 class="mgr-section-head mgr-section-head-title">{% if form.instance.pk %}Редактирование{% else %}Новый контакт{% endif %}</h2>
+{% load static %}
+<link rel="stylesheet" href="{% static 'address_book/editor.css' %}?v=24a1">
+<section class="mgr-section ce-editor">
     <form method="post" class="book-body">{% csrf_token %}
         <input type="hidden" name="signature" value="{{ signature }}">
-        <p>Укажите имя или название и хотя бы один телефон или адрес почты без статуса «Архив».</p>
-        <details class="mb-3">
-            <summary>Как заполнить дополнительные поля</summary>
-            <ul class="mb-0 mt-2">
-                <li><strong>Подпись</strong> поясняет, для чего нужен номер или адрес, например «Бухгалтерия».</li>
-                <li><strong>Только ответственным</strong> — карточку видят только те, кто может редактировать адресную книгу.</li>
-                <li><strong>Закрытый</strong> — только редакторы видят этот телефон или адрес. Остальная карточка остаётся доступной, если её не скрыли целиком.</li>
-                <li><strong>Территории</strong> — города или регионы, которые обслуживает контакт.</li>
-                <li><strong>Роли</strong> — чем занимается человек, например «Куратор» или «Бухгалтер». Роли не влияют на доступ.</li>
-            </ul>
-        </details>
+        <header>
+            <h2>{% if form.instance.pk %}Редактирование контакта{% else %}Новый контакт{% endif %}
+                <span class="book-state review ce-lock"><i class="bi bi-lock-fill" aria-hidden="true"></i> Карточка скрыта</span>
+            </h2>
+            <small>Укажите имя или название и хотя бы один телефон или адрес почты без статуса «Архив».</small>
+        </header>
         {{ form.non_field_errors }}
-        <div class="book-fields">{% for field in form %}<label>{{ field.label }} {{ field }}{{ field.errors }}</label>{% endfor %}</div>
-        <h3 class="mt-4">Способы связи</h3>
-        <p>Пустые строки можно пропустить. Для отзыва выберите «Архив». Сохранение не назначает адресата для писем.</p>
-        {{ channels.management_form }}{{ channels.non_form_errors }}
-        {% for f in channels %}
-        {{ f.non_field_errors }}{% for h in f.hidden_fields %}{{ h }}{{ h.errors }}{% endfor %}
-        <div class="book-fields methods">{% for field in f.visible_fields %}<label>{{ field.label }} {{ field }}{{ field.errors }}</label>{% endfor %}</div>
-        {% endfor %}
+        <div class="ce-main">
+            <div>
+                <div class="ce-name">
+                    <label>{{ form.name.label }} {{ form.name }}{{ form.name.errors }}</label>
+                    <label>{{ form.kind.label }} {{ form.kind }}{{ form.kind.errors }}</label>
+                </div>
+                <h3>Способы связи</h3>
+                {{ channels.management_form }}{{ channels.non_form_errors }}
+                {% for f in channels %}
+                    {% if forloop.first or f.instance.pk or f.value.value or f.extension.value or f.label.value or f.private.value or f.errors %}
+                        {% include "address_book/editor_channel.html" %}
+                    {% else %}
+                        <details class="ce-add">
+                            <summary><i class="bi bi-plus-lg" aria-hidden="true"></i> Добавить телефон или почту</summary>
+                            {% include "address_book/editor_channel.html" %}
+                        </details>
+                    {% endif %}
+                {% endfor %}
+                <small>Пустые строки можно пропустить. Для отзыва выберите «Архив».</small>
+            </div>
+            <div class="ce-context">
+                <label>{{ form.insurer.label }} {{ form.insurer }}{{ form.insurer.errors }}</label>
+                <label>{{ form.position.label }} {{ form.position }}{{ form.position.errors }}</label>
+                <label class="ce-branches">Обслуживаемые филиалы {{ form.branches }}{{ form.branches.errors }}</label>
+                <div class="ce-meta">
+                    <label>{{ form.status.label }} {{ form.status }}{{ form.status.errors }}</label>
+                    <label>Комментарий {{ form.note }}{{ form.note.errors }}</label>
+                </div>
+            </div>
+        </div>
+        <details class="ce-extra"{% if form.organization.errors or form.branch.errors or form.department.errors or form.workplace.errors or form.territories.errors or form.roles.errors or form.topics.errors or form.private.errors %} open{% endif %}>
+            <summary>Дополнительные сведения</summary>
+            <div class="book-fields">
+                <label>{{ form.organization.label }} {{ form.organization }}{{ form.organization.errors }}</label>
+                <label>{{ form.branch.label }} {{ form.branch }}{{ form.branch.errors }}</label>
+                <label>{{ form.department.label }} {{ form.department }}{{ form.department.errors }}</label>
+                <label>{{ form.workplace.label }} {{ form.workplace }}{{ form.workplace.errors }}</label>
+                <label>{{ form.topics.label }} {{ form.topics }}{{ form.topics.errors }}</label>
+                <div>
+                    <label>{{ form.private }} {{ form.private.label }}{{ form.private.errors }}</label>
+                    <small>Карточку увидят только редакторы адресной книги.</small>
+                </div>
+                <label>{{ form.territories.label }} {{ form.territories }}{{ form.territories.errors }}
+                    <small>Города или регионы, которые обслуживает контакт.</small>
+                </label>
+                <label>{{ form.roles.label }} {{ form.roles }}{{ form.roles.errors }}
+                    <small>Чем занимается человек, например «Куратор». Роли не влияют на доступ.</small>
+                </label>
+            </div>
+        </details>
         {% if matches %}<div class="book-alert">Возможное совпадение.
         {% for c in matches %}<a href="{{ book }}?contact={{ c.pk }}">{{ c.name }}</a> {% endfor %}
         <label><input type="checkbox" name="separate" required> Сохранить отдельно</label></div>{% endif %}
-        <div class="book-actions"><button class="btn-mgr-edit">{% if review_url %}Сохранить и вернуться к проверке{% else %}Сохранить контакт{% endif %}</button><a class="btn-mgr-back" href="{% if review_url %}{{ review_url }}{% else %}{{ book }}{% querystring source=None %}{% endif %}">Отмена</a></div>
+        <div class="book-actions"><button class="btn-mgr-edit">{% if review_url %}Сохранить и вернуться к проверке{% else %}Сохранить контакт{% endif %}</button><a class="btn-mgr-back" href="{% if review_url %}{{ review_url }}{% else %}{{ book }}{% querystring source=None %}{% endif %}">Отмена</a><small>Сохранение не назначает адресата для писем.</small></div>
     </form>
 </section>

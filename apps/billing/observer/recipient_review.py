@@ -124,6 +124,8 @@ def review(month, today, user):
                 dict(
                     insurer=policy.insurer.insurer_name,
                     branch=policy.branch.branch_name,
+                    insurer_obj=policy.insurer,
+                    branch_obj=policy.branch,
                     insurer_id=key[0],
                     branch_id=key[1],
                     cases=[],

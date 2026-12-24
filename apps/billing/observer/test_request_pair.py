@@ -98,3 +98,27 @@ def test_pair_changed_requires_review(pair, client, monkeypatch, change):
             "Ручная проверка"
             in client.get(index(), MONTH, secure=True).content.decode()
         )
+
+
+def test_waiting_pair_display_keeps_signed_binding(client, tmp_path, monkeypatch):
+    # An existing signed waiting result for one request with two recipients.
+    ledger = str(tmp_path.resolve())
+    monkeypatch.setattr(one_invoice, "LEDGER", ledger)
+    monkeypatch.setenv(one_case.ENV, "synthetic")
+    owner = User.objects.create_superuser("waiting-owner")
+    client.force_login(owner)
+    pair = signed_payment(owner, "WAIT", ledger, second=SECOND, waiting=True)
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    with read_only(monkeypatch):
+        listing = client.get(index(), MONTH, secure=True)
+        card = client.get(
+            detail(pair.content_object.payment_schedule), MONTH, secure=True
+        )
+        assert card.context["one_reply"]["status"] == "absent"
+        assert not card.context["handover"]
+        for page in (listing, card):
+            html = page.content.decode()
+            assert "Прямого ответа пока нет" in html
+            assert "Не отправляйте запрос повторно" in html
+            assert "private@training.example" not in html
+    assert before == {p.name: p.read_bytes() for p in tmp_path.iterdir()}

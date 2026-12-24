@@ -1,4 +1,5 @@
 {% extends "billing/observer/base.html" %}
+{% load insurer_tags %}
 {% block observation %}
 <nav class="ob-line ob-period" aria-label="Месяц срока запроса">
     <div class="ob-month">
@@ -11,33 +12,44 @@
 </nav>
 <section class="mgr-section ob-list">
     <div class="mgr-section-head">
-        <h3>Адресаты по сроку запроса · {{ pairs|length }} пар</h3>
-        <strong>Адрес подтверждён по правилу · {{ confirmed }} из {{ total }}</strong>
+        <h3>Группы по страховщику и филиалу · {{ pairs|length }}</h3>
+        <strong>Взносы с подтверждённым адресом · {{ confirmed }} из {{ total }}</strong>
     </div>
     <div class="mgr-section-body">
         {% for due,count in breakdown %}<span class="ob-tag">Платёж · {{ due|date:"F Y" }} · {{ count }}</span> {% endfor %}
-        <p class="ob-muted mt-2 mb-0">Учитывается срок запроса, даже если платёж в следующем месяце. Проверьте переписку вне Flow. Отправка выключена.</p>
+        <p class="ob-muted mt-2 mb-0">В списке взносы, по которым в выбранном месяце нужно запросить счёт. Платёж может быть в следующем месяце. Сверьте переписку вне Flow.</p>
     </div>
     {% if pairs %}
     <div class="ob-scroll" role="region" tabindex="0" aria-label="Адресаты запросов">
-        <table>
-            <thead><tr><th>Страховщик · филиал</th><th>Взносов</th><th>Срок запроса · дело</th><th>Адресат и проверка</th><th>Правило филиала</th></tr></thead>
+        <table class="ob-recipients">
+            <thead><tr><th scope="col">Страховщик · филиал</th><th scope="col">Взносов</th><th scope="col">Срок запроса и полис</th><th scope="col">Адресат и проверка</th><th scope="col">Правило филиала</th></tr></thead>
             <tbody>
             {% for g in pairs %}
             <tr>
-                <td data-label="Страховщик"><strong>{{ g.insurer }}</strong><small>{{ g.branch }}</small></td>
+                <td data-label="Страховщик и филиал">
+                    <div class="ob-orgs">
+                        {% insurer_logo g.insurer_obj size='small' %}
+                        {% branch_logo g.branch_obj size='small' %}
+                    </div>
+                </td>
                 <td data-label="Взносов"><strong>{{ g.cases|length }}</strong><small class="ob-tag {% if g.ready == g.cases|length %}ob-requested{% else %}ob-gap{% endif %}">Подтверждено · {{ g.ready }}</small></td>
-                <td class="text-break" data-label="Срок · дело">
+                <td class="text-break" data-label="Срок запроса и полис">
                     {% for c in g.cases %}
-                    <div class="mb-1"><strong>{{ c.deadline|date:"d.m" }}</strong> · <a target="_blank" rel="noopener noreferrer" href="{% url 'digital_employees:payment' c.pk %}?period={{ c.due|date:'Y-m' }}">{{ c.number|default:"К делу" }} ↗</a>
-                        <small>Платёж {{ c.due|date:"d.m.Y" }} · {{ c.timing }}</small>
+                    <div class="mb-1"><strong>{{ c.deadline|date:"d.m" }}</strong> · <a target="_blank" rel="noopener noreferrer" href="{% url 'digital_employees:payment' c.pk %}?period={{ c.due|date:'Y-m' }}">{{ c.number|default:"К взносу" }} ↗</a>
+                        <small>Платёж {{ c.due|date:"d.m.Y" }} · {% if c.timing == "Месяц платежа пока вне очереди." %}{% if c.due >= today %}Пока только в плане{% else %}Проверьте этот взнос вручную{% endif %}{% else %}{{ c.timing }}{% endif %}</small>
                     </div>
                     {% endfor %}
                 </td>
                 <td class="text-wrap" data-label="Проверка">
                     {% for c in g.cases %}
                     {% if g.mixed or forloop.first %}
-                    <div class="text-break">{% if g.mixed %}{{ c.number|default:"Взнос" }} · {% endif %}{% if c.address %}<strong>{{ c.address }}</strong> · {% endif %}{{ c.reason }}</div>
+                    <div class="text-break">
+                        {% if g.mixed %}{{ c.number|default:"Взнос" }} · {% endif %}
+                        {% if c.address %}<strong>{{ c.address }}</strong> · {% endif %}
+                        {% if c.reason == "Нет подтверждённого правила для этого назначения." %}
+                        Уточните, кому отправить запрос. В адресной книге пока нет подтверждённого правила.
+                        {% else %}{{ c.reason }}{% endif %}
+                    </div>
                     {% endif %}
                     {% endfor %}
                     {% if g.history %}<small>{{ g.history }}</small>{% endif %}
@@ -48,6 +60,6 @@
             </tbody>
         </table>
     </div>
-    {% else %}<p class="mgr-section-body">В этом месяце нет ожидающих первого запроса взносов.</p>{% endif %}
+    {% else %}<p class="mgr-section-body">В этом месяце нет взносов, для которых нужно впервые запросить счёт.</p>{% endif %}
 </section>
 {% endblock %}

@@ -1,18 +1,39 @@
-{% if item.next_action %}
-    {{ item.next_action }}<small class="d-block text-muted">{% if item.state == "pending" %}Срок запроса{% else %}Ориентир передачи{% endif %} · {{ item.action_due|date:"d.m.Y" }}</small>
-{% elif not item.proposal %}
-    Нет активного предложения
-{% elif "Риск дубля" in item.issues.0 %}
-    Сверить адресатов и время попыток. До проверки ничего не отправлять.
+{% if "Риск дубля" in item.issues.0 %}
+    Сверьте адресатов и время попыток. До проверки ничего не отправляйте.
 {% elif item.state == "unknown" %}
-    Сверить историю отправок вручную. Дождаться подтверждения результата.
-{% elif item.state == "forwarded" and item.issues %}
-    Передача принята SMTP. Сверить историю вручную. Повторно не отправлять.
-{% elif item.state == "pending" and item.issues|length == 1 and "несколько адресов" in item.issues.0 %}
-    Уточнить адресата запроса у ответственного сотрудника.
+    Сверьте историю отправок. До подтверждения не отправляйте письмо повторно.
+{% elif not item.proposal %}
+    {% if not item.task %}Проверьте, почему по взносу нет задачи в «Очередных взносах».
+    {% elif item.task.period.status == "archived" %}Период в архиве. Доступна только история.
+    {% else %}Сверьте месяц задачи с датой платежа. Пока не отправляйте письмо.{% endif %}
 {% elif item.state == "forwarded" %}
-    По данным SMTP · {{ item.proposal }}. Доставка не подтверждена.
+    {% if item.issues %}Сверьте историю отправок вручную.{% else %}По счёту больше ничего делать не нужно.{% endif %}
+    {% if item.visible_forward_copy %}Если получение копии не подтвердили, не отправляйте счёт повторно.{% else %}Повторно не отправляйте.{% endif %}
+    {% if not item.is_card %}Доставка не подтверждена.{% endif %}
+{% elif item.state == "marked" %}
+    Проверьте отправленные письма и отметку в задаче. До сверки не отправляйте повторно.
+{% elif item.state == "queued" %}
+    Дождитесь результата отправки. Не создавайте второе письмо.
+{% elif item.state == "preparation" %}
+    Письмо не удалось подготовить. Проверьте адреса и вложения в задаче.
+{% elif item.state == "refused" %}
+    Уточните адрес и причину отказа. Проверьте историю перед повторной отправкой.
+{% elif item.state == "conflict" %}
+    Сверьте статус письма с историей попыток. Не отправляйте повторно до проверки.
+{% elif item.state == "draft" %}
+    Проверьте черновик и уточните, не отправил ли сотрудник письмо вне Flow.
+{% elif item.state == "cancelled" %}
+    Уточните причину отмены и проверьте переписку перед новым запросом.
+{% elif item.next_action %}
+    {{ item.next_action }}<small class="d-block text-muted">{% if item.state == "pending" %}Срок запроса{% else %}План отправки в Альянс{% endif %} · {{ item.action_due|date:"d.m.Y" }}</small>
+{% elif item.state == "pending" and item.issues|length == 1 and "несколько адресов" in item.issues.0 %}
+    Уточните у ответственного сотрудника, на какой адрес запросить счёт.
+{% elif item.issues %}
+    Сверьте замечания с историей задачи и перепиской до отправки.
+{% elif item.state == "pending" %}
+    Уточните, не запрашивал ли сотрудник счёт вне Flow. Сверьте адрес страховщика.
+{% elif item.state == "requested" %}
+    Проверьте ответ страховщика. Не дублируйте запрос.
 {% else %}
     {{ item.proposal }}
 {% endif %}
-{% if item.transfer_note %}<small class="d-block text-muted">{{ item.transfer_note }}</small>{% endif %}

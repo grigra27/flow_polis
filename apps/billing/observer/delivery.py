@@ -24,6 +24,14 @@ class AttemptFact:
     finished_at: datetime | None
     outcome: str
 
+    @property
+    def label(self):
+        return {
+            SMTP_ACCEPTED: "письмо отправлено",
+            PROVIDER_SUCCESS: "есть отметка об успехе, отправка не подтверждена",
+            REFUSED: "почтовая служба отклонила письмо",
+        }.get(self.outcome, self.outcome)
+
 
 @dataclass
 class Letter:

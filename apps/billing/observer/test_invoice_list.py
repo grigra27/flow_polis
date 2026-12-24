@@ -23,7 +23,7 @@ from .test_observer import (
 pytestmark = pytest.mark.django_db
 
 
-def signed_payment(user, number, ledger, *, second=None):
+def signed_payment(user, number, ledger, *, second=None, waiting=False):
     p = make_payment(number, status="requested")
     task = p.billing_task
     task.requested_at = timezone.now()
@@ -86,13 +86,18 @@ def signed_payment(user, number, ledger, *, second=None):
             at=1,
         )
         if step == "result":
-            data.update(
-                status="preliminary",
-                detail="clear",
-                pdf="ocr",
-                bill=2940000,
-                plan=2940000,
-            )
+            if waiting:
+                data.update(
+                    status="absent", detail="absent", pdf="none", plan=None, bill=None
+                )
+            else:
+                data.update(
+                    status="preliminary",
+                    detail="clear",
+                    pdf="ocr",
+                    bill=2940000,
+                    plan=2940000,
+                )
         data["signature"] = invoice.signature(data)
         book.save(step, data)
         previous = fingerprint(data)

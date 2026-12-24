@@ -1,12 +1,12 @@
 {% if handover %}
 <section class="mgr-section" aria-labelledby="handover-title">
   <div class="mgr-section-head">
-    <h2 class="mgr-section-head-title" id="handover-title">Проект передачи в лизинг</h2>
-    <span class="ob-tag ob-queued">Реальная отправка выключена</span>
+    <h2 class="mgr-section-head-title" id="handover-title">Проект письма в Альянс</h2>
+    <span class="ob-tag ob-queued">Без отправки писем</span>
   </div>
   <div class="mgr-section-body">
     <p>Запрос № {{ handover.request_no }} · Прямой ответ с одним PDF · Сверка {{ handover.when }} МСК</p>
-    <p class="ob-notice">По счёту {{ handover.bill }}. Сумму и номер полиса нужно сверить по оригиналу. В Flow остался результат разбора, оригинала нет. Вложение заблокировано до отдельного допуска.</p>
+    <p class="ob-notice">По счёту {{ handover.bill }}. Сверьте сумму и номер полиса с оригиналом. Здесь показан результат сверки. К этому проекту файл не приложен.</p>
     <p class="{% if not handover.rule.ready %}ob-notice{% else %}ob-muted{% endif %}">{{ handover.rule.reason }}</p>
     {% if handover.rule.ready %}
     <dl class="row mb-1">
@@ -17,7 +17,7 @@
     <details><summary>Текст проекта · {{ handover.subject }}</summary>
       <div class="py-3 text-break">{{ handover.body|linebreaksbr }}</div>
     </details>
-    <small>Перед передачей сверьте адреса и проверьте, не отправил ли сотрудник счёт из Flow или вне системы. Проект не добавляет письмо в очередь.</small>
+    <small>Сверьте адреса и проверьте, не отправил ли сотрудник счёт из Flow или вне системы. Проект не ставит письмо в очередь.</small>
   </div>
 </section>
 {% endif %}

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% load static %}
-{% block title %}{{ employee.name }} · Цифровые сотрудники · Флоу{% endblock %}
+{% load static insurer_tags %}
+{% block title %}{{ employee.name }} · {% if row %}{{ row.payment.policy.policy_number|default:"Взнос" }}{% elif request.GET.recipients == "1" %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %} · Флоу{% endblock %}
 {% block extra_css %}
 {{ block.super }}
 {% if row %}
@@ -8,7 +8,7 @@
 {% else %}
 <link rel="stylesheet" href="{% static 'billing/css/period_list.css' %}?v=2026-11-14">
 {% endif %}
-<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261217">
+<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261224-30a">
 {% endblock %}
 {% block content %}
 <div class="observer mgr-root billing-workspace {% if row %}billing-task{% else %}billing-list billing-period-list{% endif %}">
@@ -18,21 +18,26 @@
     <nav aria-label="Навигация" class="mgr-breadcrumb">
         <a href="{% url 'core:dashboard' %}"><i class="bi bi-house"></i> Главная</a>
         <span class="sep">/</span>
-        <a href="{{ index_url }}{{ filters }}">Цифровые сотрудники · {{ employee.name }}</a>
+        <a href="{{ index_url }}{{ filters }}">{{ employee.name }} · Очередные взносы</a>
         <span class="sep">/</span>
         <span class="current">{{ row.payment.policy.policy_number|default:"Без номера" }}</span>
     </nav>
     {% endif %}
     <header class="mgr-page-header">
-        <div>
+        <div class="ob-heading">
             {% if row %}
-            <div class="mgr-page-kicker"><i class="bi bi-receipt-cutoff"></i> Очередной взнос · {{ month|date:"F Y" }}</div>
-            <h1 class="mgr-page-title">{{ row.payment.policy.policy_number|default:"Без номера" }} · Взнос № {{ row.payment.installment_number }}</h1>
-            <div class="mgr-page-subtitle">{{ row.payment.policy.insurer.insurer_name }} · {{ row.payment.policy.branch.branch_name }} · Кластер {{ row.cluster }}</div>
+            {% with policy=row.payment.policy %}
+            <div class="mgr-page-kicker">Полис · {{ month|date:"F Y" }}</div>
+            <h1 class="mgr-page-title">{{ policy.policy_number|default:"Без номера" }} · Взнос № {{ row.payment.installment_number }}</h1>
+            <div class="ob-parties">
+                {% insurer_logo policy.insurer size='small' %}
+                {% branch_logo policy.branch size='small' %}
+                <span class="ob-muted">Кластер {{ row.cluster }}</span>
+            </div>
+            {% endwith %}
             {% else %}
-            <div class="mgr-page-kicker">Цифровые сотрудники</div>
-            <h1 class="mgr-page-title">Очередные взносы</h1>
-            <div class="mgr-page-subtitle">{{ employee.description }}</div>
+            <div class="mgr-page-kicker">Рабочий стол · {{ today|date:"d.m.Y" }}</div>
+            <h1 class="mgr-page-title">{% if request.GET.recipients == "1" %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %}</h1>
             {% endif %}
         </div>
         <div class="ob-person" title="{{ employee.description }}">
@@ -40,8 +45,8 @@
             <div>
                 <strong>{{ employee.name }}</strong>
                 <div>{{ employee.position }}</div>
-                <div class="ob-mode"><i class="bi bi-eye"></i> {% if address_groups %}Разбор адресов · Отправка отключена{% elif one_reply %}Проверка одного запроса{% else %}Наблюдение · Действия отключены{% endif %}</div>
             </div>
+            <span class="ob-mode"><i class="bi bi-eye"></i> Без отправки писем</span>
         </div>
         {% if row %}
         <div class="mgr-header-actions">
@@ -50,9 +55,9 @@
         {% endif %}
     </header>
     {% if archived %}
-    <p class="ob-notice">Архив · {{ period.label }}. Доступна только сверка по текущему графику. Предложений нет.</p>
-    {% elif not period %}
-    <p class="ob-notice">Нет периода в биллинге за {{ month|date:"F Y"|lower }}. Показан график без активных предложений.</p>
+    <p class="ob-notice">Архив · {{ period.label }}. Можно сверить взносы с текущим графиком. Подсказок о следующих шагах нет.</p>
+    {% elif not period and request.GET.recipients != "1" %}
+    <p class="ob-notice">Нет периода за {{ month|date:"F Y"|lower }} в «Очередных взносах». Показан только график платежей.</p>
     {% endif %}
     {% block observation %}{% endblock %}
 </div>

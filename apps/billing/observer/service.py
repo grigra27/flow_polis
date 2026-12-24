@@ -28,18 +28,18 @@ from ..services import (
 REQUEST = Email.KIND_BILLING_INSURER_REQUEST
 FORWARD = Email.KIND_BILLING_ALLIANCE_FORWARD
 STATES = {
-    "gap": "Разрыв в задачах",
+    "gap": "Нет задачи по взносу",
     "unknown": "Итог неизвестен",
-    "preparation": "Сбой подготовки",
-    "refused": "Отказ подтверждён",
-    "conflict": "Расхождение в письме",
-    "queued": "В очереди",
-    "forwarded": "Передача принята SMTP",
-    "requested": "Запрос принят SMTP",
-    "marked": "Отметка без подтверждения SMTP",
+    "preparation": "Не удалось подготовить письмо",
+    "refused": "Письмо отклонено",
+    "conflict": "Данные отправки расходятся",
+    "queued": "В очереди на отправку",
+    "forwarded": "Счёт отправлен в Альянс",
+    "requested": "Запрос отправлен",
+    "marked": "Есть отметка, отправка не подтверждена",
     "draft": "Черновик",
     "cancelled": "Письмо отменено",
-    "pending": "Нет подтверждения запроса",
+    "pending": "Нет подтверждённого запроса",
 }
 
 
@@ -327,7 +327,9 @@ def observe_month(
             "policy__dfa_active",
             "policy__dfa_deactivation_date",
             "policy__branch__branch_name",
+            "policy__branch__logo",
             "policy__insurer__insurer_name",
+            "policy__insurer__logo",
             "policy__insurer__email_primary",
             "policy__insurer__email_secondary",
             "billing_task__period__year",

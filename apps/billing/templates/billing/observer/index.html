@@ -1,5 +1,5 @@
 {% extends "billing/observer/base.html" %}
-{% load currency_filters %}
+{% load currency_filters insurer_tags %}
 {% block observation %}
 <div class="ob-line ob-period">
     <div class="ob-month">
@@ -7,8 +7,6 @@
         <h2>{{ month|date:"F Y"|capfirst }}</h2>
         {% if following %}<a aria-label="Следующий месяц" href="?period={{ following|date:'Y-m' }}">›</a>{% endif %}
     </div>
-    {% if can_review_recipients %}<a class="btn-mgr-edit" href="?period={{ code }}&amp;recipients=1"><i class="bi bi-person-check"></i> Адресаты по сроку запроса</a>{% endif %}
-    <span class="ob-muted">Расчёт на {{ today|date:"d.m.Y" }}</span>
     <a href="{{ index_url }}">Текущий месяц</a>
     {% if archives %}
     <details class="ob-archive">
@@ -16,8 +14,9 @@
         <div class="ob-panel">{% for archive in archives %}<a href="?period={{ archive.code }}">{{ archive.label }}</a>{% endfor %}</div>
     </details>
     {% endif %}
+    {% if address_groups %}<a class="ob-shortcut" href="#addresses"><i class="bi bi-person-lines-fill"></i> Проверить адреса · {{ address_groups|length }}</a>{% endif %}
+    {% if can_review_recipients %}<a class="btn-mgr-edit ob-shortcut" href="?period={{ code }}&amp;recipients=1"><i class="bi bi-person-check"></i> Адресаты по сроку запроса</a>{% endif %}
 </div>
-{% include "billing/observer/addresses.html" %}
 <nav class="ob-stats" aria-label="Сверка по выбранным фильтрам">
     {% for key,label,count in counters %}
     <a class="ob-panel ob-stat ob-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>
@@ -26,7 +25,7 @@
     </a>
     {% endfor %}
 </nav>
-<section class="mgr-section ob-list" aria-label="Рабочий список">
+<section id="ob-worklist" class="mgr-section ob-list" aria-label="Рабочий список">
     <form class="ob-filters" method="get" role="search">
         <input type="hidden" name="scope" value="{{ scope }}">
         <label>Период<select name="period">
@@ -53,32 +52,53 @@
         <button type="submit">Применить</button><a href="?period={{ code }}">Сбросить</a>
     </form>
     <div class="mgr-section-head">
-        <h3>{% if scope == 'review' %}Исключения{% else %}{{ scope_label }}{% endif %} · {{ page.paginator.count }}</h3>
-        <span class="ob-muted">Ориентир передачи за 14 календарных дней до платежа</span>
+        <h3>{{ scope_label }} · {{ page.paginator.count }}</h3>
+        <span class="ob-muted">Счёт в Альянс · ориентир за 14 дней до платежа</span>
     </div>
     {% if page.object_list %}
     <div class="ob-scroll" role="region" tabindex="0" aria-label="Взносы">
-        <table>
-            <thead><tr><th>Полис / филиал</th><th>Страховщик</th><th>Взнос</th><th>Срок запроса</th><th>Ориентир передачи</th><th>Платёж</th><th>Состояние</th><th>Следующий шаг</th></tr></thead>
+        <table class="ob-payments">
+            <thead>
+                <tr>
+                    <th scope="col">Полис</th>
+                    <th scope="col">Страховщик и филиал</th>
+                    <th scope="col">Взнос и дата платежа</th>
+                    <th scope="col">Сроки</th>
+                    <th scope="col">Состояние</th>
+                    <th scope="col">Следующий шаг</th>
+                </tr>
+            </thead>
             <tbody>
             {% for item in page %}
             {% with policy=item.payment.policy %}
             <tr{% if "Риск дубля" in item.issues.0 %} class="ob-risk"{% endif %}>
-                <td data-label="Полис / филиал"><a href="{% url 'digital_employees:payment' item.payment.pk %}{% querystring period=code %}">{{ policy.policy_number|default:"Без номера" }} ›</a>
-                    <small>{{ policy.branch.branch_name }} · Кластер {{ item.cluster }}</small>
-                    {% if item.invoice_label %}
-                    <small><span class="ob-tag ob-{{ item.invoice_tone }}">Сверка · {{ item.invoice_label }}</span></small>
-                    {% endif %}
+                <td data-label="Полис">
+                    <a href="{% url 'digital_employees:payment' item.payment.pk %}{% querystring period=code %}">{{ policy.policy_number|default:"Без номера" }} ›</a>
+                    <small>Год {{ item.payment.year_number }} · Взнос № {{ item.payment.installment_number }}</small>
                 </td>
-                <td data-label="Страховщик">{{ policy.insurer.insurer_name }}</td>
-                <td data-label="Взнос" class="ob-num">{{ item.payment.amount|rub_compact }} ₽<small>Год {{ item.payment.year_number }} · № {{ item.payment.installment_number }}</small></td>
-                <td data-label="Срок запроса">{{ item.deadline|date:"d.m.Y" }}{% if item.task and item.task.invoice_request_deadline != item.deadline %}<small>В задаче {{ item.task.invoice_request_deadline|date:"d.m.Y" }}</small>{% endif %}</td>
-                <td data-label="Ориентир передачи">{{ item.transfer|date:"d.m.Y" }}</td>
-                <td data-label="Платёж">{{ item.payment.due_date|date:"d.m.Y" }}</td>
-                <td data-label="Состояние"><span class="ob-tag ob-{{ item.state }}">{{ item.label }}</span>
+                <td data-label="Страховщик и филиал">
+                    <div class="ob-orgs">
+                        {% insurer_logo policy.insurer size='small' %}
+                        {% branch_logo policy.branch size='small' %}
+                    </div>
+                    <small class="ob-cluster">Кластер {{ item.cluster }}</small>
+                </td>
+                <td data-label="Взнос и дата платежа" class="ob-num">
+                    {{ item.payment.amount|rub_compact }} ₽<small>{{ item.payment.due_date|date:"d.m.Y" }}</small>
+                </td>
+                <td data-label="Сроки">
+                    <div class="ob-dates">
+                        <span>Запрос</span><strong>{{ item.deadline|date:"d.m.Y" }}</strong>
+                        {% if item.task and item.task.invoice_request_deadline != item.deadline %}<span class="ob-alert">В задаче</span><span class="ob-alert">{{ item.task.invoice_request_deadline|date:"d.m.Y" }}</span>{% endif %}
+                        <span>В Альянс</span><span>{{ item.transfer|date:"d.m.Y" }}</span>
+                    </div>
+                </td>
+                <td data-label="Состояние">
+                    <span class="ob-tag ob-{{ item.state }}">{{ item.label }}</span>
+                    {% if item.invoice_label %}<small><span class="ob-tag ob-{{ item.invoice_tone }}">Сверка · {{ item.invoice_label }}</span></small>{% endif %}
                     {% if item.issues %}<small class="ob-alert"><i class="bi bi-exclamation-triangle"></i> {{ item.issues.0 }}{% if item.issues|length > 1 %} <b>+{{ item.issues|length|add:"-1" }}</b>{% endif %}</small>{% endif %}
                 </td>
-                <td data-label="Следующий шаг">{% include "billing/observer/step.html" with item=item only %}</td>
+                <td data-label="Следующий шаг" class="ob-next">{% include "billing/observer/step.html" with item=item only %}</td>
             </tr>
             {% endwith %}
             {% endfor %}
@@ -96,5 +116,7 @@
     </nav>
     {% endif %}
 </section>
-<p class="ob-muted">Расчёт по графику неоплаченных очередных взносов активных полисов с брокером. Задачи связаны по взносу, включая задачи другого периода. Разбор может пересекаться с другими группами.</p>
+<p class="ob-muted">Здесь показаны неоплаченные взносы по действующим полисам с участием брокера. Взнос может относиться к нескольким группам. Задача может быть в другом месяце.</p>
+{% include "billing/observer/addresses.html" %}
+{% if address_groups %}<a class="ob-return" href="#ob-worklist">↑ К списку взносов</a>{% endif %}
 {% endblock %}

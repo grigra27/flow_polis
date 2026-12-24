@@ -64,7 +64,7 @@ def test_list_card_overrides_and_copy(reviewer, monkeypatch):
         }
         card = reviewer.get(detail(q), MONTH, secure=True).content.decode()
         assert "Кому · two@example.org" in card and "Исключение для взноса" in card
-        assert "Реальная отправка выключена" in card and "вне Flow" in card
+        assert "Без отправки писем" in card and "вне Flow" in card
     route(p, "email_primary", "email_secondary", version=2)
     pending = next(x for x in group(reviewer)["items"] if x["pk"] == p.pk)
     assert not pending["project"]["to"] and "копия" in pending["rule"]["reason"]

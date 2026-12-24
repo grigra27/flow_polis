@@ -20,7 +20,7 @@ from .delivery import PREPARATION, SMTP_ACCEPTED
 
 from ..models import BillingPeriod
 from ..services import add_months, parse_period_code, visible_period_months
-from .service import STATES, observe_month
+from .service import FORWARD, STATES, observe_month
 
 
 def _timeline(row):
@@ -56,7 +56,7 @@ def _timeline(row):
                     (
                         attempt.finished_at,
                         source,
-                        f"{label} · {attempt.outcome}",
+                        f"{label} · {attempt.label}",
                         email.sent_by if attempt.outcome == SMTP_ACCEPTED else None,
                     )
                 )
@@ -112,9 +112,9 @@ def _list_context(params, month, rows):
     # Карточки — альтернативные срезы одних и тех же отфильтрованных данных.
     groups = {
         "all": ("По графику", selected),
-        "found": ("Найдено задач", [r for r in selected if r.task]),
+        "found": ("С задачей", [r for r in selected if r.task]),
         "missing": ("Без задачи", [r for r in selected if not r.task]),
-        "review": ("Требуют разбора", [r for r in selected if r.issues]),
+        "review": ("Нужно проверить", [r for r in selected if r.issues]),
     }
     scope = params.get("scope", "all")
     if scope not in groups:
@@ -247,6 +247,31 @@ def observer(request, payment_id=None):
     from .handover import routes
 
     routes(context)
+    if payment_id is not None:
+        row = context["row"]
+        row.is_card = True
+        # The card prefetches only recipients visible to this viewer.
+        row.visible_forward_copy = show_cc and any(
+            recipient.recipient_type == "cc"
+            for letter in row.letters
+            if letter.accepted and letter.email.kind == FORWARD
+            for recipient in letter.email.recipients.all()
+        )
+    # The original issue strings participate in review signatures. Translate
+    # only the rendered rows, after all eligibility and revision checks.
+    for item in [context["row"]] if payment_id is not None else context["page"]:
+        item.issues = [
+            issue.replace("без подтверждения SMTP", "без подтверждения отправки")
+            .replace(
+                "Получен подтверждённый отказ SMTP.",
+                "Почтовая служба отклонила письмо.",
+            )
+            .replace(
+                "Источник писем недоступен. Нет типа объекта задачи.",
+                "Не удалось проверить письма по задаче. Обратитесь к администратору.",
+            )
+            for issue in item.issues
+        ]
     response = render(request, template, context)
     # no-referrer may turn Origin into null on a browser POST.
     response.headers["Referrer-Policy"] = (

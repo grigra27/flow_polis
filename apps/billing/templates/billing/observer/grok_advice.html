@@ -2,11 +2,11 @@
     <strong>Билли · рекомендация Grok</strong>
     {% if advice.reason %}
         <p class="mb-1">{{ advice.reason }}</p>
-        <div class="ob-muted text-break">Квитанция MCP · {{ advice.receipt }} · версия {{ advice.version }}</div>
+        <div class="ob-muted text-break">Номер проверки · {{ advice.receipt }} · версия {{ advice.version }}</div>
     {% elif advice.waiting %}
-        <p class="mb-1">Ожидаем квитанцию. Обновите карточку через две минуты.</p>
+        <p class="mb-1">Ждём подтверждения результата. Обновите карточку через две минуты.</p>
     {% else %}
-        <p class="mb-1">Рекомендация не подтверждена. Повтор закрыт.</p>
+        <p class="mb-1">Рекомендация не подтверждена. Повторная проверка недоступна.</p>
     {% endif %}
     <div>Сверьте оригинал вручную. Решение принимает сотрудник. Оплата и отправка не согласованы.</div>
 </aside>

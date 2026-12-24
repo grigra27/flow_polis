@@ -2,22 +2,22 @@
 <section id="addresses" class="mgr-section" style="scroll-margin-top:110px">
     <div class="mgr-section-head">
         <strong class="mgr-section-head-title"><i class="bi bi-person-check"></i> Адресаты запросов · {{ address_groups|length }}</strong>
-        <span class="ob-muted">Реальная отправка выключена</span>
+        <span class="ob-muted">Без отправки писем</span>
     </div>
     <div class="mgr-section-body">
-        <p class="ob-muted mb-2">Состав группы за {{ month|date:"F Y" }} не зависит от фильтров. Решение действует только для отмеченных дел этой версии. Справочник не меняется.</p>
+        <p class="ob-muted mb-2">Здесь все группы за {{ month|date:"F Y" }}, независимо от фильтров. Выбор действует только для отмеченных взносов, пока данные не изменятся. Адресная книга останется без изменений.</p>
         {% for g in address_groups %}
         <details class="border-top py-2" {% if row %}open{% endif %}>
             <summary>
                 <strong>{{ g.insurer }} · {{ g.branch }}</strong> · {{ g.items|length }}
                 <span class="ob-tag {% if g.decision %}ob-requested{% else %}ob-gap{% endif %}">
-                    {% if g.purpose == "used" %}Уже использован{% else %}Новый запрос{% endif %}{% if g.decision %} · Решение № {{ g.version }}{% endif %}
+                    {% if g.purpose == "used" %}Адрес отправленного запроса{% else %}Новый запрос{% endif %}{% if g.decision %} · Решение № {{ g.version }}{% endif %}
                 </span>
             </summary>
             {% if g.purpose == "used" %}
             <p class="my-2">Адрес из отправленного запроса отсутствует в справочнике. Подтверждение относится только к прошлой переписке. Повторно не отправлять.</p>
             {% else %}
-            <p class="my-2">Связанных исходящих в Flow нет. Отправлял ли сотрудник запрос из Outlook или другим способом? До ответа запрос заблокирован.</p>
+            <p class="my-2">В Flow нет писем по этим взносам. Уточните, не отправлял ли сотрудник запрос вне Flow. До проверки не отправляйте.</p>
             {% endif %}
             {% if g.purpose == "new" %}
             {% for item in g.items %}
@@ -48,12 +48,12 @@
             <form method="post" action="{% url 'digital_employees:addresses' %}">
                 {% csrf_token %}<input type="hidden" name="token" value="{{ g.token }}">
                 <fieldset class="my-2">
-                    <legend class="fs-6 fw-semibold">{% if g.purpose == "used" %}Фактический получатель{% else %}Ручной выбор из карточки страховщика{% endif %}</legend>
+                    <legend class="fs-6 fw-semibold">{% if g.purpose == "used" %}Адрес в отправленном письме{% else %}Ручной выбор из карточки страховщика{% endif %}</legend>
                     {% for address in g.options %}
                     <label class="d-block"><input type="radio" name="address" value="{{ address }}" required {% if g.decision.address == address %}checked{% endif %}> {{ address }}</label>
                     {% empty %}В карточке страховщика нет адресов для ручного выбора.{% endfor %}
                 </fieldset>
-                <strong>Включите нужные дела. Снимите отметку, чтобы исключить дело.</strong>
+                <strong>Отметьте взносы для выбранного адреса. Остальные останутся вне решения.</strong>
                 {% for item in g.items %}
                 <div class="border-top my-2 pt-2">
                     <label><input type="checkbox" name="members" value="{{ item.pk }}" {% if item.issues %}disabled{% elif item.address %}checked{% endif %}> Взнос № {{ item.pk }} · {{ item.due|date:"d.m.Y" }}</label>
@@ -61,9 +61,9 @@
                     {% if item.excluded %}<span class="ob-tag">Исключено</span>{% endif %}
                     {% if item.issues %}<div class="ob-notice">{{ item.issues|join:" " }}</div>{% endif %}
                     {% if item.used %}
-                    <div class="ob-muted">SMTP принял запрос {{ item.sent_at|date:"d.m.Y H:i" }} · Кому {{ item.used }}</div>
+                    <div class="ob-muted">Запрос отправлен {{ item.sent_at|date:"d.m.Y H:i" }} · Кому {{ item.used }}. Доставка не подтверждена.</div>
                     {% else %}
-                    {% if item.prepared %}<p class="ob-tag">Проект подготовлен по расписанию. Письмо не отправлено.</p>{% endif %}
+                    {% if item.prepared %}<p class="ob-tag">Билли подготовил проект по расписанию. Письмо не отправлено.</p>{% endif %}
                     <details {% if item.pk == row.payment.pk %}open{% endif %}>
                         <summary>Проект запроса · {% if item.rule.ready %}{{ item.rule.to.0 }}{% else %}Ожидает проверки{% endif %}</summary>
                         <div class="bg-light rounded p-3 my-2">

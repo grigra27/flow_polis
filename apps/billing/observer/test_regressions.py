@@ -83,9 +83,17 @@ def test_finished_scope_is_invoice_not_payment(admin):
     response = admin.get(index(), MONTH)
     card = admin.get(detail(payment), MONTH)
     assert counts(response) == (1, 1, 0, 0)
+    assert "Доставка не подтверждена" in response.content.decode()
+    assert "Отправка не подтверждает доставку." in card.content.decode()
     assert card.context["row"].proposal == CLOSED
     for text in (response.content.decode(), card.content.decode()):
-        assert CLOSED in text and "Проверить оплату" not in text
+        assert (
+            "Счёт отправлен в Альянс" in text
+            and "По счёту больше ничего делать не нужно" in text
+            and text.count("Повторно не отправляйте") == 1
+            and "получение копии" not in text
+            and "Проверить оплату" not in text
+        )
 
 
 def test_two_successes_same_id(admin):
@@ -117,7 +125,10 @@ def test_success_not_always_smtp(case, admin):
     row = response.context["row"]
     assert row.requests == 0 and row.issues
     text = response.content.decode()
-    assert "Успех провайдера" in text and "· принято SMTP" not in text
+    assert (
+        "есть отметка об успехе, отправка не подтверждена" in text
+        and "· письмо отправлено" not in text
+    )
     assert "opaque" not in text and "smtp sent count" not in text
 
 
@@ -172,7 +183,10 @@ def test_failed_attempt_ambiguous(message, admin):
     row = response.context["row"]
     assert row.state == "unknown" and row.requests == 0
     text = response.content.decode()
-    assert "итог неизвестен" in text.lower() and "отказ подтверждён" not in text
+    assert (
+        "итог неизвестен" in text.lower()
+        and "почтовая служба отклонила письмо" not in text.lower()
+    )
     assert "повтор" not in row.proposal.lower()
     if message:
         assert message not in text
@@ -195,7 +209,7 @@ def test_missing_type_is_incomplete(admin, monkeypatch):
         page = admin.get(index(), MONTH)
         card = admin.get(detail(payment), MONTH)
     assert counts(page) == (1, 1, 0, 1)
-    assert "источник писем недоступен" in card.content.decode().lower()
+    assert "не удалось проверить письма по задаче" in card.content.decode().lower()
     assert "Связанных писем в Flow нет" not in card.content.decode()
 
 
@@ -239,14 +253,17 @@ def test_cache_and_id_after_change_of_user(client, settings, monkeypatch):
     [
         (
             "forwarded",
-            "Передача принята SMTP. Сверить историю вручную. Повторно не отправлять.",
+            "Сверьте историю отправок вручную.",
         ),
-        ("duplicate", "Сверить адресатов и время попыток"),
-        ("unknown", "Дождаться подтверждения результата"),
-        ("pending", "Уточнить адресата запроса у ответственного сотрудника"),
-        ("marked", "Сверить исключения вручную"),
-        ("archived", "Нет активного предложения"),
-        ("missing", "Нет активного предложения"),
+        ("duplicate", "Сверьте адресатов и время попыток"),
+        ("unknown", "До подтверждения не отправляйте письмо повторно"),
+        (
+            "pending",
+            "Уточните у ответственного сотрудника, на какой адрес запросить счёт",
+        ),
+        ("marked", "Проверьте отправленные письма и отметку в задаче"),
+        ("archived", "Период в архиве"),
+        ("missing", "почему по взносу нет задачи"),
     ],
 )
 def test_next_step_with_multiple_addresses(case, expected, admin, monkeypatch):
@@ -283,4 +300,66 @@ def test_next_step_with_multiple_addresses(case, expected, admin, monkeypatch):
     for response in (page, card):
         text = response.content.decode()
         assert expected in text
-        assert ("Уточнить адресата запроса" in text) == (case == "pending")
+        if case == "forwarded":
+            assert text.count("Повторно не отправляйте") == 1
+        assert ("на какой адрес запросить счёт" in text) == (case == "pending")
+
+
+@pytest.mark.parametrize(
+    "status,kind,label",
+    [
+        ("requested", REQUEST, "Запрос отправлен"),
+        ("sent_to_leasing", FORWARD, "Счёт отправлен в Альянс"),
+        ("sent_to_leasing", None, "Есть отметка, отправка не подтверждена"),
+    ],
+)
+def test_staff_facing_history(admin, monkeypatch, status, kind, label):
+    from django.template.loader import render_to_string
+
+    payment = make_payment(status=status)
+    if kind:
+        mail(payment, "sent", kind=kind)
+    with read_only(monkeypatch):
+        page = admin.get(index(), MONTH)
+        card = admin.get(detail(payment), MONTH)
+        row = card.context["row"]
+        text = render_to_string(
+            "billing/observer/history.html",
+            dict(row=row, timeline=card.context["timeline"]),
+        )
+        assert page.context["page"][0].label == row.label == label
+        assert label in page.content.decode() and label in card.content.decode()
+        assert "Билли не проверяет" not in card.content.decode()
+        if kind:
+            assert "Письмо отправлено." in text
+            assert "Отправка не подтверждает доставку." in card.content.decode()
+            assert "Попытка № 1 · письмо отправлено" in text
+        else:
+            assert not row.requests and not row.forwards
+            assert "Связанных писем в Flow нет" in text
+            assert "без подтверждения отправки" in card.content.decode()
+        for word in ("SMTP", "IMAP", "INBOX", "Message-ID", "допуск"):
+            assert (
+                word not in text
+                and word not in page.content.decode()
+                and word not in card.content.decode()
+            )
+
+
+def test_copy_warning_only_for_visible_forward_copy(admin, monkeypatch):
+    from .test_observer import OutboundEmailRecipient, User
+
+    payment = make_payment(status="sent_to_leasing")
+    email = mail(payment, "sent", kind=FORWARD)
+    OutboundEmailRecipient.objects.create(
+        email=email, recipient_type="cc", address="copy@example.org"
+    )
+    owner = User.objects.create_superuser("editor")
+    for privileged in (False, True):
+        if privileged:
+            admin.force_login(owner)
+        with read_only(monkeypatch):
+            html = admin.get(detail(payment), MONTH).content.decode()
+            assert ("copy@example.org" in html) == privileged
+            assert ("получение копии" in html) == privileged
+            assert html.lower().count("повторно") == 1

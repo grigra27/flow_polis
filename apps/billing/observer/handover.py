@@ -29,46 +29,43 @@ def advise(row, receipt, month):
     if not row.proposal or not enabled():
         return
     if row.state == "forwarded" and row.forwards == 1:
-        row.transfer_note = "По данным Flow передано. Отсутствие подтверждения копии не требует повторной отправки."
         return
     if row.state != "requested" or row.requests != 1 or row.forwards:
         return
     row.action_due = row.transfer
     status = (receipt or {}).get("status")
     if row.issues or len(row.letters) != 1:
-        row.next_action = "Сверить историю и исключения вручную."
+        row.next_action = "Сверьте историю писем с отметками в задаче. До проверки не отправляйте запрос снова."
     elif not daily.in_scope(month, timezone.localdate()):
-        row.next_action = "Проверить ответ вручную. Месяц вне почтового допуска."
+        row.next_action = (
+            "Проверка за этот месяц здесь недоступна. Не дублируйте запрос."
+        )
     elif status == "absent":
         moment = next_check(timezone.now())
         row.next_action = (
-            "Дождаться прямого ответа. По расписанию следующая проверка "
+            "Прямого ответа пока нет. Не отправляйте запрос повторно. Следующая проверка по расписанию "
             + moment.strftime("%d.%m в %H:%M МСК.")
             if moment
             else "Проверить ответ вручную. Срок наблюдения истёк."
         )
     elif status in ("same", "preliminary") and receipt.get("equal"):
-        row.next_action = (
-            "Сверить оригинал перед передачей. Суммы совпали предварительно."
-        )
+        row.next_action = "Суммы предварительно совпадают. Перед отправкой в Альянс сверьте оригинал счёта."
     elif status in ("different", "preliminary"):
-        row.next_action = (
-            "Разобрать расхождение сумм по оригиналу. Передача заблокирована."
-        )
+        row.next_action = "Суммы расходятся. Сверьте оригинал со страховщиком. Пока не отправляйте счёт в Альянс."
     elif status == "policy":
         row.next_action = (
-            "Сверить номер полиса по оригиналу. Принадлежность счёта не доказана."
+            "Неясно, к какому полису относится счёт. Сверьте номер в оригинале."
         )
     elif status == "withdrawal":
-        row.next_action = "Проверить отзыв или замену документа. Счёт не передавать."
+        row.next_action = "Уточните у страховщика, не заменили ли счёт. Пока не отправляйте его в Альянс."
     elif status:
-        row.next_action = "Проверить вручную. " + receipt.get(
-            "message", "Сверка не подтверждена."
+        row.next_action = receipt.get(
+            "message", "Результат не подтверждён. Проверьте ответ вручную."
         )
     else:
         row.awaiting_check = True
         row.next_action = (
-            "Сверить использованный адрес и допуск. Результат проверки недоступен."
+            "Сверьте переписку по отправленному запросу. Не дублируйте его."
         )
 
 
@@ -109,7 +106,7 @@ def project(request, row, receipt, month):
         or any(e.event_type == BillingTaskEvent.EVENT_SYNCED for e in row.events)
     ):
         row.next_action = (
-            "Сверить изменения сотрудника и историю передачи. Проект закрыт."
+            "Проверьте изменения в задаче и историю отправок. Проект письма недоступен."
         )
         return
     rule = resolve(row.payment, "forward")
@@ -172,9 +169,9 @@ def routes(context):
             if group["purpose"] == "used" and row.state == "requested":
                 row.action_due = row.transfer
                 row.next_action = (
-                    "Адрес подтверждён. Для этого запроса нет отдельного почтового допуска."
+                    "Адрес подтверждён. Сверьте ответ в переписке. Не дублируйте запрос."
                     if item.get("address")
-                    else "Подтвердить адрес отправленного запроса. Без допуска почта не проверяется."
+                    else "Подтвердите адрес из отправленного запроса. Не отправляйте его повторно."
                 )
             elif group["purpose"] == "new" and row.state == "pending":
                 row.action_due = row.deadline
@@ -186,9 +183,11 @@ def routes(context):
                         else message
                         for message in row.issues
                     ]
-                    row.next_action = "Адрес по правилу. Уточнить, был ли запрос вне Flow. До сверки не отправлять."
+                    row.next_action = "Адрес есть в правиле. Уточните, не запрашивал ли сотрудник счёт вне Flow. До проверки не отправляйте."
                 else:
-                    row.next_action = rule["reason"] + " Проверьте отправки вне Flow."
+                    row.next_action = (
+                        rule["reason"] + " Проверьте правило и переписку вне Flow."
+                    )
 
 
 def enabled():

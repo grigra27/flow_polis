@@ -272,7 +272,11 @@ def test_protocol(case, admin, monkeypatch):
         assert {r.payment.installment_number for r in page.context["page"]} == {1, 2}
         extra = "номера 1 и 2"
     if case >= 25:
-        assert "Ответ не проверен" in text and "повтор" not in row.proposal.lower()
+        assert ("Результат проверки ответа здесь не показан." in text) == bool(
+            row.requests
+        )
+        assert "Ответ не проверен" not in text
+        assert "повтор" not in row.proposal.lower()
     if case == 25:
         assert "Изменен статус" in text and row.state == "marked" and not row.letters
     if case == 26:
@@ -296,7 +300,7 @@ def test_protocol(case, admin, monkeypatch):
             row.state == "unknown"
             and row.issues
             and not row.requests
-            and "подтверждённый отказ" not in text
+            and "почтовая служба отклонила письмо" not in text.lower()
         )
     if case == 32:
         assert len(row.letters) == 2 and not row.requests and row.state == "refused"

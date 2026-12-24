@@ -272,7 +272,7 @@ def test_selection(change, cluster, transfer, warning, admin, monkeypatch):
     row = card.context["row"]
     assert row.cluster == cluster and row.transfer.isoformat() == transfer
     assert row.state == "pending" and row.requests == row.forwards == 0
-    assert "Записей нет" in card.content.decode()
+    assert "По этому взносу пока нет событий" in card.content.decode()
     if warning:
         assert warning in row.issues[0]
 
@@ -439,16 +439,18 @@ def test_mail(
     assert (row.requests, row.forwards) == (requests, forwards)
     assert sum(len(letter.attempts) for letter in row.letters) == len(attempts)
     text = card.content.decode()
-    assert "Ответ не проверен" in text and "Оплата не подтверждена" in text
+    assert ("Результат проверки ответа здесь не показан." in text) == bool(row.requests)
+    assert "Ответ не проверен" not in text
+    assert "Оплата не подтверждена" in text
     assert "доставлено" not in text.lower() and "повтор" not in row.proposal.lower()
     if state == "marked" or (state == "unknown" and kind == FORWARD):
-        assert "без подтверждения SMTP" in text
+        assert "без подтверждения отправки" in text
     if state == "unknown":
         assert "проверка человеком" in text
     if attempts == ("failed", "sent"):
         assert (
-            "Попытка № 2 · принято SMTP" in text
-            and "Попытка № 1 · подтверждённый отказ SMTP" in text
+            "Попытка № 2 · письмо отправлено" in text
+            and "Попытка № 1 · почтовая служба отклонила письмо" in text
         )
 
 
@@ -609,7 +611,7 @@ def test_profile_and_dates_are_independent(settings, admin, monkeypatch):
     response = admin.get(index(), MONTH)
     assert "Билли" in response.content.decode()
     assert "Специалист по очередным взносам" in response.content.decode()
-    assert "Действия отключены" in response.content.decode()
+    assert "Без отправки писем" in response.content.decode()
     settings.DIGITAL_EMPLOYEES = {
         "billy": dict(
             name="Тестовое имя",
@@ -669,7 +671,7 @@ def test_history_permissions_and_escaping(superuser, client, monkeypatch):
     text = card.content.decode()
     assert address in text and "Демо Оператор" in text
     assert "&lt;script&gt;unsafe()" in text and "<script>unsafe()" not in text
-    assert "Изменен статус" in text and "принято SMTP" in text
+    assert "Изменен статус" in text and "письмо отправлено" in text
     assert ("Счёт.pdf" in text) == superuser
     assert ("cc@audit.example" in text) == superuser
     assert (

@@ -1,0 +1,16 @@
+.observer .ba-summary, .observer .ba-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+}
+.observer .ba-summary {
+    justify-content: space-between;
+    padding: 12px 16px;
+    color: var(--muted);
+    font-size: 14px;
+}
+.observer .ba-summary strong, .observer .ba-summary b { color: var(--ink); }
+.observer .ba-summary div > strong:first-child { font-size: 16px; margin-right: 8px; }
+.observer .ba-line, .observer .ba-summary > strong { flex-basis: 100%; }
+.observer .ba-summary .ba-alert { color: #924411; }

@@ -26,6 +26,12 @@ def next_check(now):
 
 
 def advise(row, receipt, month):
+    # Only a result already disclosed by the existing reader may change the
+    # reminder. A hidden result must not be inferred from the owner's ledger.
+    if receipt and (receipt.get("invoice") or not receipt.get("ticket")):
+        row.waiting_resolved = receipt.get("status") != "absent"
+        if row.waiting_resolved:
+            row.waiting = None
     if not row.proposal or not enabled():
         return
     if row.state == "forwarded" and row.forwards == 1:
@@ -43,7 +49,7 @@ def advise(row, receipt, month):
     elif status == "absent":
         moment = next_check(timezone.now())
         row.next_action = (
-            "Прямого ответа пока нет. Не отправляйте запрос повторно. Следующая проверка по расписанию "
+            "Прямого ответа пока нет в проверенной служебной почте. Не отправляйте запрос повторно. Следующая проверка по расписанию "
             + moment.strftime("%d.%m в %H:%M МСК.")
             if moment
             else "Проверить ответ вручную. Срок наблюдения истёк."
@@ -58,15 +64,17 @@ def advise(row, receipt, month):
         )
     elif status == "withdrawal":
         row.next_action = "Уточните у страховщика, не заменили ли счёт. Пока не отправляйте его в Альянс."
-    elif status:
+    elif not status and receipt and receipt.get("invoice") and receipt.get("ticket"):
+        row.next_action = (
+            "Сверьте счёт из ответа с графиком. Не отправляйте запрос повторно."
+        )
+    elif status or (receipt and receipt.get("message")):
         row.next_action = receipt.get(
             "message", "Результат не подтверждён. Проверьте ответ вручную."
         )
     else:
         row.awaiting_check = True
-        row.next_action = (
-            "Сверьте переписку по отправленному запросу. Не дублируйте его."
-        )
+        row.next_action = "Результат проверки здесь не показан. Не дублируйте запрос."
 
 
 @sensitive_variables()
@@ -159,7 +167,7 @@ def routes(context):
     for pk in pairs:
         waiting[pk].next_action = (
             "Один запрос на два адреса. Повторно не отправляйте. "
-            "Результата сверки пока нет. Если ответов несколько, проверьте их вручную."
+            "Результат проверки здесь не показан. Если ответов несколько, сверьте их вручную."
         )
     for group in context.get("address_groups", ()):
         for item in group["items"]:
@@ -167,6 +175,13 @@ def routes(context):
             if not row or not row.proposal:
                 continue
             if group["purpose"] == "used" and row.state == "requested":
+                if (
+                    row.issues
+                    or len(row.letters) != 1
+                    or hasattr(row, "waiting_resolved")
+                ):
+                    # Keep the warning or the visible result above the old address.
+                    continue
                 row.action_due = row.transfer
                 row.next_action = (
                     "Адрес подтверждён. Сверьте ответ в переписке. Не дублируйте запрос."

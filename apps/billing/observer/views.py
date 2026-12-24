@@ -20,7 +20,10 @@ from .delivery import PREPARATION, SMTP_ACCEPTED
 
 from ..models import BillingPeriod
 from ..services import add_months, parse_period_code, visible_period_months
+from . import attention
+from .invoice_list import annotate_page, label as invoice_label
 from .service import FORWARD, STATES, observe_month
+from .waiting import annotate_waiting
 
 
 def _timeline(row):
@@ -75,7 +78,8 @@ def _timeline(row):
 PAGE_SIZE = 25
 
 
-def _list_context(params, month, rows):
+def _list_context(request, month, rows, period, today):
+    params = request.GET
     branches = {}
     insurers = {}
     selected = []
@@ -109,6 +113,15 @@ def _list_context(params, month, rows):
         if params.get(key):
             options.setdefault(params[key], "Нет в этом месяце")
 
+    # Resolve only requested cases matching the ordinary filters. The existing
+    # reader checks the viewer, session and signed audience before disclosure.
+    requests = [r for r in selected if r.state == "requested" and len(r.letters) == 1]
+    if requests:
+        annotate_page(request, month, period, requests)
+    for row in selected:
+        attention.classify(row, today, invoice_tone=getattr(row, "invoice_tone", None))
+    selected.sort(key=lambda row: row.attention_priority)
+
     # Карточки — альтернативные срезы одних и тех же отфильтрованных данных.
     groups = {
         "all": ("По графику", selected),
@@ -116,10 +129,12 @@ def _list_context(params, month, rows):
         "missing": ("Без задачи", [r for r in selected if not r.task]),
         "review": ("Нужно проверить", [r for r in selected if r.issues]),
     }
+    attention_groups = attention.groups(selected)
+    scopes = {**groups, **attention_groups}
     scope = params.get("scope", "all")
-    if scope not in groups:
+    if scope not in scopes:
         scope = "all"
-    page = Paginator(groups[scope][1], PAGE_SIZE).get_page(params.get("page"))
+    page = Paginator(scopes[scope][1], PAGE_SIZE).get_page(params.get("page"))
     archives = list(
         BillingPeriod.objects.filter(status=BillingPeriod.STATUS_ARCHIVED).order_by(
             "-year", "-month"
@@ -134,7 +149,10 @@ def _list_context(params, month, rows):
         "months": months.items(),
         "page": page,
         "scope": scope,
-        "scope_label": groups[scope][0],
+        "scope_label": scopes[scope][0],
+        "attention_counters": [
+            (key, label, len(items)) for key, (label, items) in attention_groups.items()
+        ],
         "counters": [
             (key, label, len(items)) for key, (label, items) in groups.items()
         ],
@@ -216,6 +234,7 @@ def observer(request, payment_id=None):
         )
         if not rows:
             return HttpResponseNotFound()
+        annotate_waiting([rows[0]], today)
         context.update(row=rows[0], timeline=_timeline(rows[0]), show_files=show_files)
         from .one_reply import panel
 
@@ -223,14 +242,26 @@ def observer(request, payment_id=None):
         from .handover import project
 
         context["handover"] = project(request, rows[0], context["one_reply"], month)
+        result = context["one_reply"] or {}
+        tone = (
+            invoice_label(result)[1]
+            if result.get("invoice") and not result.get("ticket")
+            else None
+        )
+        attention.classify(rows[0], today, invoice_tone=tone)
         template = "billing/observer/payment.html"
     else:
         context["can_review_recipients"] = allowed(request)
         period, rows = observe_month(month)
-        context.update(_list_context(request.GET, month, rows))
-        from .invoice_list import annotate_page
-
-        annotate_page(request, month, period, context["page"])
+        annotate_waiting(rows, today)
+        context.update(_list_context(request, month, rows, period, today))
+        # Preserve page-local historical badges for other states, without
+        # re-reading requests or opening unrelated letters outside this page.
+        remaining = [
+            r for r in context["page"] if r.state != "requested" and len(r.letters) == 1
+        ]
+        if remaining:
+            annotate_page(request, month, period, remaining)
         from .handover import advise
 
         for item in context["page"]:

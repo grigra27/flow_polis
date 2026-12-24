@@ -100,7 +100,8 @@
             </div>
             <div class="mgr-section-body d-grid gap-3">
                 <div class="ob-advice">
-                    <div class="mgr-page-kicker">Следующий шаг</div>
+                    <div class="mgr-page-kicker">{% if row.attention and row.attention != "waiting" %}<span class="ob-category ob-pick-{{ row.attention }}">{{ row.attention_label }}</span>{% if not row.address_info_only %} · {% endif %}{% endif %}{% if not row.address_info_only %}Следующий шаг{% endif %}</div>
+                    {% if row.attention_reason %}<p class="ob-alert mb-2">{{ row.attention_reason }}</p>{% endif %}
                     {% if row.next_action %}
                     {% include "billing/observer/step.html" with item=row only %}
                     {% elif one_reply.message %}
@@ -110,7 +111,7 @@
                     {% endif %}
                 </div>
                 {% if row.issues %}
-                <ul class="ob-notice{% if 'Риск дубля' in row.issues.0 %} ob-risk{% endif %}">
+                <ul class="ob-notice{% if row.address_info_only %} ob-reference{% elif 'Риск дубля' in row.issues.0 %} ob-risk{% endif %}">
                     {% for issue in row.issues %}<li>{{ issue }}</li>{% endfor %}
                 </ul>
                 {% endif %}

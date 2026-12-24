@@ -1,0 +1,23 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'billing/observer/activity.css' %}?v=32a">
+<section class="ba-summary ob-panel" aria-label="Что сделал Билли">
+    <div><strong>Что сделал Билли</strong> <span>По всем месяцам · МСК</span></div>
+    <div>Дальше по плану {{ next }}</div>
+    {% if counts %}
+        <div class="ba-line">
+            <b>Проверка завершена {{ at }}</b>
+            <span>Проверено запросов <b>{{ counts.checked }}</b></span>
+            <span>Найдено ответов <b>{{ counts.found }}</b></span>
+            <span>Ждём ответа <b>{{ counts.waiting }}</b></span>
+            <span>Подготовлено новых проектов <b>{{ counts.created }}</b></span>
+            {% if counts.uncertain %}<strong class="ba-alert">Ответ не подтверждён · {{ counts.uncertain }}</strong>{% endif %}
+            {% if counts.exceptions %}<strong class="ba-alert">Нужна помощь с запросами · {{ counts.exceptions }}</strong>{% endif %}
+        </div>
+    {% elif failed %}
+        <strong class="ba-alert">Ошибка проверки {{ at }}. Полного итога нет.</strong>
+    {% elif stale %}
+        <strong class="ba-alert">Нет итога за {{ due }}. Предыдущая сводка от {{ at }}.</strong>
+    {% else %}
+        <strong class="ba-alert">Нет сводки за {{ due }}. Результат проверки неизвестен.</strong>
+    {% endif %}
+</section>

@@ -1,0 +1,69 @@
+"""Presentation only. Keep original issues, proposals and signed fields intact."""
+from .book_rules import MULTIPLE
+
+LABELS = {
+    "help": "Нужна помощь",
+    "addresses": "Уточнить адреса",
+    "info": "Для сведения",
+    "waiting": "Ждём ответа",
+}
+
+
+def classify(row, today, *, invoice_tone=None):
+    only_address = row.issues == [MULTIPLE]
+    row.address_info_only = (
+        only_address and row.state == "forwarded" and row.forwards == 1
+    )
+    waiting = row.waiting
+    urgent = (
+        waiting.get("urgent")
+        if isinstance(waiting, dict)
+        else getattr(waiting, "urgent", False)
+    )
+    overdue = row.state == "pending" and row.proposal and row.deadline < today
+    # Preserve every non-address issue. A second issue always wins over an old address.
+    other = [issue for issue in row.issues if issue != MULTIPLE]
+    reason = ""
+    priority = 3
+    if any(issue.startswith("Риск дубля") for issue in other):
+        group, priority = "help", 0
+    elif other or row.state in {
+        "unknown",
+        "conflict",
+        "preparation",
+        "refused",
+        "marked",
+    }:
+        group = "help"
+        if row.state != "gap" or row.payment.alliance_paid:
+            priority = 1
+    elif invoice_tone in {"conflict", "gap", "queued"}:
+        group, priority = "help", 1
+        reason = "Нужна ручная сверка ответа."
+    elif urgent or overdue:
+        group, priority = "help", 2
+    elif row.address_info_only:
+        group, priority = "info", 4
+    elif row.state == "pending" and only_address and row.proposal:
+        group = "addresses"
+    elif waiting:
+        group = "waiting"
+    else:
+        group = ""
+    if overdue:
+        reason = "Срок запроса прошёл. Сверьте задачу и переписку вне Flow."
+    row.attention = group
+    row.attention_label = LABELS.get(group, "")
+    row.attention_reason = reason
+    row.attention_priority = priority
+
+
+def groups(rows):
+    """Urgent requests still belong to the waiting list."""
+    return {
+        key: (
+            label,
+            [r for r in rows if r.attention == key or (key == "waiting" and r.waiting)],
+        )
+        for key, label in LABELS.items()
+    }

@@ -6,6 +6,9 @@
     {% if not item.task %}Проверьте, почему по взносу нет задачи в «Очередных взносах».
     {% elif item.task.period.status == "archived" %}Период в архиве. Доступна только история.
     {% else %}Сверьте месяц задачи с датой платежа. Пока не отправляйте письмо.{% endif %}
+{% elif item.address_info_only and item.state == "forwarded" %}
+    Письмо уже отправлено в Альянс. Уточнять адрес для прошлого запроса не нужно. Повторно не отправляйте.{% if item.visible_forward_copy %} Подтверждение получения копии для этого не требуется.{% endif %}
+    {% if not item.is_card %}Доставка не подтверждена.{% endif %}
 {% elif item.state == "forwarded" %}
     {% if item.issues %}Сверьте историю отправок вручную.{% else %}По счёту больше ничего делать не нужно.{% endif %}
     {% if item.visible_forward_copy %}Если получение копии не подтвердили, не отправляйте счёт повторно.{% else %}Повторно не отправляйте.{% endif %}
@@ -24,6 +27,11 @@
     Проверьте черновик и уточните, не отправил ли сотрудник письмо вне Flow.
 {% elif item.state == "cancelled" %}
     Уточните причину отмены и проверьте переписку перед новым запросом.
+{% elif item.waiting and not item.issues %}
+    <strong class="ob-tag {% if item.waiting.urgent %}ob-gap{% else %}ob-queued{% endif %}">Ждём ответа · {{ item.waiting.elapsed }}</strong>
+    <small class="d-block">Ориентир отправки в Альянс · {{ item.waiting.deadline|date:"d.m.Y" }}{% if item.waiting.overdue %} · срок прошёл{% endif %}</small>
+    {% if item.waiting.urgent %}<strong>Проверьте служебную почту сегодня.</strong>{% else %}Проверьте служебную почту не позднее этой даты.{% endif %}
+    <small class="d-block text-muted">{% if item.next_action %}{{ item.next_action }}{% else %}Не отправляйте запрос повторно.{% endif %}</small>
 {% elif item.next_action %}
     {{ item.next_action }}<small class="d-block text-muted">{% if item.state == "pending" %}Срок запроса{% else %}План отправки в Альянс{% endif %} · {{ item.action_due|date:"d.m.Y" }}</small>
 {% elif item.state == "pending" and item.issues|length == 1 and "несколько адресов" in item.issues.0 %}

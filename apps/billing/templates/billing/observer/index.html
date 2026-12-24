@@ -1,29 +1,40 @@
 {% extends "billing/observer/base.html" %}
 {% load currency_filters insurer_tags %}
+{% load billy_activity %}
 {% block observation %}
+{% billy_activity %}
 <div class="ob-line ob-period">
     <div class="ob-month">
-        {% if previous %}<a aria-label="Предыдущий месяц" href="?period={{ previous|date:'Y-m' }}">‹</a>{% endif %}
+        {% if previous %}<a aria-label="Предыдущий месяц" href="{% querystring period=previous|date:'Y-m' page=None %}">‹</a>{% endif %}
         <h2>{{ month|date:"F Y"|capfirst }}</h2>
-        {% if following %}<a aria-label="Следующий месяц" href="?period={{ following|date:'Y-m' }}">›</a>{% endif %}
+        {% if following %}<a aria-label="Следующий месяц" href="{% querystring period=following|date:'Y-m' page=None %}">›</a>{% endif %}
     </div>
     <a href="{{ index_url }}">Текущий месяц</a>
     {% if archives %}
     <details class="ob-archive">
         <summary>Архив периодов</summary>
-        <div class="ob-panel">{% for archive in archives %}<a href="?period={{ archive.code }}">{{ archive.label }}</a>{% endfor %}</div>
+        <div class="ob-panel">{% for archive in archives %}<a href="{% querystring period=archive.code page=None %}">{{ archive.label }}</a>{% endfor %}</div>
     </details>
     {% endif %}
     {% if address_groups %}<a class="ob-shortcut" href="#addresses"><i class="bi bi-person-lines-fill"></i> Проверить адреса · {{ address_groups|length }}</a>{% endif %}
     {% if can_review_recipients %}<a class="btn-mgr-edit ob-shortcut" href="?period={{ code }}&amp;recipients=1"><i class="bi bi-person-check"></i> Адресаты по сроку запроса</a>{% endif %}
 </div>
-<nav class="ob-stats" aria-label="Сверка по выбранным фильтрам">
-    {% for key,label,count in counters %}
-    <a class="ob-panel ob-stat ob-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>
-        <span>{{ label }}</span><strong>{{ count }}</strong>
-        <span class="ob-track"><span style="width: {% widthratio count counters.0.2 100 %}%"></span></span>
-    </a>
-    {% endfor %}
+<nav class="ob-switcher" aria-label="Отбор взносов">
+    <div class="ob-focus" role="group" aria-label="Что требует внимания">
+        {% for key,label,count in attention_counters %}
+        <a class="ob-pick ob-pick-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>
+            <i aria-hidden="true" class="bi {% if key == 'help' %}bi-exclamation-circle{% elif key == 'addresses' %}bi-envelope-at{% elif key == 'info' %}bi-info-circle{% else %}bi-clock{% endif %}"></i>
+            <span>{{ label }}</span><strong>{{ count }}</strong>
+        </a>
+        {% endfor %}
+    </div>
+    <div class="ob-stats" role="group" aria-label="Сверка по выбранным фильтрам">
+        {% for key,label,count in counters %}
+        <a class="ob-stat ob-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>
+            <span>{% if key == "review" %}Все замечания{% else %}{{ label }}{% endif %}</span><strong>{{ count }}</strong>
+        </a>
+        {% endfor %}
+    </div>
 </nav>
 <section id="ob-worklist" class="mgr-section ob-list" aria-label="Рабочий список">
     <form class="ob-filters" method="get" role="search">
@@ -52,7 +63,7 @@
         <button type="submit">Применить</button><a href="?period={{ code }}">Сбросить</a>
     </form>
     <div class="mgr-section-head">
-        <h3>{{ scope_label }} · {{ page.paginator.count }}</h3>
+        <h3>{% if scope == "review" %}Все замечания{% else %}{{ scope_label }}{% endif %} · {{ page.paginator.count }}</h3>
         <span class="ob-muted">Счёт в Альянс · ориентир за 14 дней до платежа</span>
     </div>
     {% if page.object_list %}
@@ -96,7 +107,13 @@
                 <td data-label="Состояние">
                     <span class="ob-tag ob-{{ item.state }}">{{ item.label }}</span>
                     {% if item.invoice_label %}<small><span class="ob-tag ob-{{ item.invoice_tone }}">Сверка · {{ item.invoice_label }}</span></small>{% endif %}
-                    {% if item.issues %}<small class="ob-alert"><i class="bi bi-exclamation-triangle"></i> {{ item.issues.0 }}{% if item.issues|length > 1 %} <b>+{{ item.issues|length|add:"-1" }}</b>{% endif %}</small>{% endif %}
+                    {% if item.attention and item.attention != "waiting" %}
+                    <small class="ob-category ob-pick-{{ item.attention }}">{{ item.attention_label }}</small>
+                    {% endif %}
+                    {% if item.attention_reason %}<small class="ob-alert">{{ item.attention_reason }}</small>{% endif %}
+                    {% if item.issues %}
+                    <small{% if not item.address_info_only %} class="ob-alert"{% endif %}>{{ item.issues.0 }}{% if item.issues|length > 1 %} <b>+{{ item.issues|length|add:"-1" }}</b>{% endif %}</small>
+                    {% endif %}
                 </td>
                 <td data-label="Следующий шаг" class="ob-next">{% include "billing/observer/step.html" with item=item only %}</td>
             </tr>
@@ -116,7 +133,7 @@
     </nav>
     {% endif %}
 </section>
-<p class="ob-muted">Здесь показаны неоплаченные взносы по действующим полисам с участием брокера. Взнос может относиться к нескольким группам. Задача может быть в другом месяце.</p>
+<p class="ob-muted">Здесь показаны неоплаченные взносы по действующим полисам с участием брокера. Если срок передачи в Альянс наступил, взнос из «Ждём ответа» также виден в «Нужна помощь». Задача может быть в другом месяце.</p>
 {% include "billing/observer/addresses.html" %}
 {% if address_groups %}<a class="ob-return" href="#ob-worklist">↑ К списку взносов</a>{% endif %}
 {% endblock %}

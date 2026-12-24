@@ -117,6 +117,17 @@ def test_contacts_second_page_and_roles(client, manage):
         "Подтвердить контакт",
     ]:
         assert (text in html) == manage
+    header = html.split('id="profile"')[1].split("</header>")[0]
+    assert header.count("Правила переписки") == 1
+    assert header.index("Правила переписки") < header.index("<h2")
+    assert "К списку" not in header and "На проверке" not in header
+    if manage:
+        assert (
+            header.index("Правила переписки")
+            < header.index("Исправить")
+            < header.index("Удалить")
+            < header.index("<h2")
+        )
     source_page = client.get(book, {"contact": f"i{company.pk}"})
     assert source_page.status_code == 404
     assert "contacts.js" not in client.get(book, {"tab": "help"}).content.decode()
@@ -245,7 +256,8 @@ def test_manager_header_search_and_return(client):
     assert html.count("Альянс Лизинг") >= 2
     profile = html.split('id="profile"')[1].split("</article>")[0]
     assert "Менеджер лизинга" in profile
-    for text in ("Из Flow", "К списку", "Правила переписки", "contacts-actions"):
+    assert f'href="{book}?tab=route&amp;for_contact=m{manager.pk}"' in profile
+    for text in ("Из Flow", "К списку", "Исправить", "Удалить"):
         assert text not in profile
     detail = reverse("insurers:manager_detail", args=[manager.pk])
     target = detail + "?book=" + quote(url, safe="")
@@ -257,7 +269,8 @@ def test_manager_header_search_and_return(client):
         .content.decode()
         .split('id="profile"')[1]
     )
-    assert "К списку" in regular and "Правила переписки" in regular
+    assert "К списку" not in regular
+    assert f'href="{book}?tab=route&amp;for_contact={linked.pk}"' in regular
     assert detail in regular
 
 
@@ -414,3 +427,55 @@ def test_visibility_explanations_do_not_change_access(client):
     assert Channel.objects.filter(private=True).count() == 1
     help_html = client.get(book, {"tab": "help"}).content.decode()
     assert "Видят только редакторы" in help_html and "Должность и функции" in help_html
+
+
+def test_branch_mailbox_in_manager_filter(client, monkeypatch):
+    from apps.insurers.models import LeasingManager
+
+    client.force_login(User.objects.create_user("reader"))
+    branch = Branch.objects.create(branch_name="Архангельск")
+    manager = LeasingManager.objects.create(
+        name="Менеджер", branch=branch, email="person@example.org"
+    )
+    monkeypatch.setattr(
+        "apps.address_book.directory.branch_mail",
+        lambda pk: ["shared@example.org"] if pk == branch.pk else [],
+    )
+    book = reverse("address_book:index")
+    key = f"b{branch.pk}"
+    for kind in ("manager", "branch"):
+        page = client.get(book, {"kind": kind, "branch": branch.pk, "contact": key})
+        assert set(page.context["kinds"]) == {
+            "person",
+            "department",
+            "mailbox",
+            "manager",
+        }
+        assert {row["key"] for row in page.context["results"]} == {
+            key,
+            f"m{manager.pk}",
+        }
+        selected = page.context["selected"]
+        assert selected["key"] == key and selected["branch"] == branch
+        assert selected["manager"] is None and selected["record"] is None
+        assert selected["kind"] == "manager" and selected["alliance"]
+        profile = page.content.decode().split('id="profile"')[1].split("</article>")[0]
+        assert "Общий ящик филиала" in profile and "shared@example.org" in profile
+        assert "Менеджер лизинга" in profile and "Карточка менеджера" not in profile
+        assert f'href="{book}?tab=route&amp;for_contact={key}"' in profile
+        assert profile.count("Правила переписки") == 1
+    assert LeasingManager.objects.count() == 1
+
+
+@pytest.mark.parametrize("state, count", [("review", 0), ("active", 2)])
+def test_review_label_only_for_different_channel_status(client, state, count):
+    client.force_login(User.objects.create_user("reader"))
+    card = Contact.objects.create(name="Отдел", status=state)
+    for kind, value in [("email", "team@example.org"), ("phone", "000")]:
+        Channel.objects.create(contact=card, kind=kind, value=value, status="review")
+    page = client.get(reverse("address_book:index"), {"contact": card.pk})
+    html = page.content.decode()
+    channels = html.split('class="contacts-channels"')[1].split('id="copied"')[0]
+    assert "team@example.org" in channels and "000" in channels
+    assert channels.count("На проверке") == count
+    assert "На проверке" in html.split('id="profile"')[0]

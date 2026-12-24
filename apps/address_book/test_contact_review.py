@@ -94,8 +94,8 @@ def test_queue_confirmation_and_next(client, card, reviewer):
     assert audit.data["actor"] == reviewer.pk and len(audit.raw["sources"]) == 2
     assert client.post(decision(card), data).status_code == 409
     text = client.get(BOOK, {"contact": card.pk}).content.decode()
-    assert f"?tab=route&amp;contact={card.pk}&amp;insurer={card.insurer_id}" in text
-    assert "Открыть правила" in text
+    assert f'href="{BOOK}?tab=route&amp;for_contact={card.pk}"' in text
+    assert "Открыть правила" not in text
 
 
 def test_list_and_manual_review(client, card):

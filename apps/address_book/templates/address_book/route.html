@@ -1,6 +1,8 @@
 {% load static insurer_tags %}
 <link rel="stylesheet" href="{% static 'address_book/rules.css' %}?v=22a">
-{% if catalog %}
+{% if contact_rules %}
+{% include "address_book/route_contact.html" with card=contact_rules %}
+{% elif catalog %}
 {% include "address_book/route_catalog.html" %}
 {% else %}
 <div class="ab-rules">

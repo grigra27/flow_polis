@@ -44,7 +44,6 @@
 .contacts-layout :is(.insurer-with-logo,.branch-with-logo) > span:last-child { grid-column:2; min-width:0; font-size:.875rem; color:var(--v2-muted) }
 .contacts-card { padding:1.25rem clamp(1rem,2vw,2rem); display:grid; gap:1.15rem }
 .contacts-status { color:var(--v2-muted); font-size:.86rem; font-weight:550; gap:.5rem }
-.contacts-back { display:none }
 .contacts-identity { display:grid; grid-template-columns:48px minmax(0,1fr); column-gap:1.1rem; row-gap:.22rem; margin-top:.85rem; align-items:center }
 .contacts-identity .contacts-avatar { font-size:1.65rem }
 .contacts-identity h2 { font-weight:700; font-size:clamp(1.38rem,1.85vw,1.95rem); line-height:1.2; letter-spacing:-.035em }
@@ -52,9 +51,8 @@
 .contacts-company :is(.insurer-with-logo,.branch-with-logo) > span:last-child { color:var(--v2-accent); font-size:.96rem; font-weight:550; justify-self:start }
 .contacts-company:hover span:last-child { text-decoration:underline }
 .contacts-company:focus-visible span:last-child { outline:2px solid var(--v2-accent) }
-.contacts-actions:not(:empty) { margin-top:1rem; gap:.55rem }
-.contacts-actions form { margin:0 }
-.contacts-card header > small { margin-top:.55rem }
+.contacts-card .contacts-actions { margin:0 0 .85rem; gap:.45rem; justify-content:flex-end; flex-wrap:wrap }
+.contacts-card .contacts-actions > a { padding:.4rem .65rem; font-size:.88rem; white-space:normal }
 .contacts-channels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; position:relative }
 .contacts-channel { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.7rem; background:#f5f8fc; border:1px solid #e3ebf4; border-radius:12px; padding:.85rem }
 .contacts-channel:only-of-type, .contacts-channel-wide, .contacts-channels > p { grid-column:1/-1 }
@@ -80,7 +78,6 @@
 @media(max-width:850px) {
     .contacts-layout { grid-template-columns:minmax(0,1fr) }
     .contacts-list { position:static; max-height:clamp(315px,52dvh,490px) }
-    .contacts-back { display:inline-block }
     .contacts-card { padding:1rem; gap:1rem }
 }
 @media(max-width:600px) {
@@ -92,7 +89,6 @@
     .contacts-card dl { grid-template-columns:minmax(0,1fr); gap:.15rem }
     .contacts-card dd + dt { margin-top:.45rem }
     .contacts-channel { padding:.7rem; gap:.5rem }
-    .contacts-card .contacts-actions { gap:.5rem }
 }
 .contacts-office :is(.branch-with-logo,.insurer-with-logo) > span:last-child { display:none }
 .contacts-channel:has(+ .contacts-channel-wide):first-child { grid-column:1/-1 }
@@ -118,7 +114,6 @@
 .channel-line { display:flex; gap:.55rem; color:#284e79; font-size:.9rem }
 .channel-line i { font-size:.81rem; color:var(--v2-accent) }
 .contacts-card { padding:1.2rem; min-width:0; overflow-wrap:anywhere }
-.contacts-back { display:inline-block }
 .contacts-channels { grid-template-columns:minmax(0,1fr) }
 @media(max-width:1100px) {
     .contacts-layout { grid-template-columns:minmax(0,38fr) minmax(0,62fr) }

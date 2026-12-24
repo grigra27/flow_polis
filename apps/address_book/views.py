@@ -121,11 +121,15 @@ def listing(request, ctx):
     if chosen and chosen.startswith("i") and chosen[1:].isdecimal():
         # A legacy insurer link must not silently select a different contact.
         raise Http404
+    # Keep old branch mailbox bookmarks in the leasing manager filter.
+    ctx["contact_kind"] = (
+        "manager" if params.get("kind") == "branch" else params.get("kind")
+    )
     # Count the same visible, filtered records that can be opened by this user.
     rows = directory(
         reviewer=ctx["reviewer"],
         query=term,
-        kind=params.get("kind"),
+        kind=ctx["contact_kind"],
         branch=ctx["branch_id"],
         manager=ctx["manager_id"],
     )
@@ -217,24 +221,11 @@ def listing(request, ctx):
                 ).values("branch_id")
             )
         if record and ctx["reviewer"]:
-            from .review_contacts import prepare, valid_channel, visibility_note
+            from .review_contacts import prepare, visibility_note
 
             ctx["sources"] = record.sources.order_by("-pk").defer("raw")
             ctx["visibility_note"] = visibility_note(
                 record, ctx["sources"], selected["channels"]
-            )
-            ctx["assignable"] = (
-                ctx["confirm"]
-                and record.status == "active"
-                and not record.private
-                and (record.insurer_id or record.branch_id)
-                and any(
-                    ch.kind == "email"
-                    and ch.status == "active"
-                    and not ch.private
-                    and valid_channel(ch)
-                    for ch in selected["channels"]
-                )
             )
             prepare(request, ctx, record)
         if (
@@ -305,7 +296,7 @@ def _recipient_choices(pool, selected, current, existing, manager_scope=False):
 
 
 def route_context(ctx, params, user_id):
-    from .route_catalog import catalog, _query
+    from .route_catalog import catalog, contact_rules, _query
     from .route_state import (
         checked_saved,
         legacy_manager,
@@ -313,6 +304,10 @@ def route_context(ctx, params, user_id):
         visible_history,
     )
     from .services import forward_manager_scope
+
+    if "for_contact" in params:
+        ctx["contact_rules"] = contact_rules(ctx, params["for_contact"])
+        return
 
     for field in ("new", "edit", "legacy_branch"):
         if field in params and params.getlist(field) != ["1"]:
@@ -902,6 +897,15 @@ def index(request):
         raise PermissionDenied
     if not ctx["confirm"] and tab == "route" and request.method == "POST":
         raise PermissionDenied
+    if "for_contact" in params:
+        if request.method != "GET":
+            return HttpResponse(status=405)
+        if (
+            params.getlist("tab") != ["route"]
+            or set(params) != {"tab", "for_contact"}
+            or len(params.getlist("for_contact")) != 1
+        ):
+            raise Http404
     if "q" in params:
         return HttpResponse("Повторите поиск из формы адресной книги.", status=400)
     if tab == "help":

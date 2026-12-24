@@ -12,7 +12,6 @@ KINDS = {
     "department": "Отдел СК",
     "mailbox": "Общий ящик СК",
     "manager": "Менеджер лизинга",
-    "branch": "Филиал",
 }
 STATES = {
     "review": "На проверке",
@@ -159,8 +158,8 @@ def directory(
             add(
                 f"b{b.pk}",
                 b.branch_name,
-                "branch",
-                [live("email", a, "Общий") for a in branch_mail(b.pk)],
+                "manager",
+                [live("email", a, "Общий ящик филиала") for a in branch_mail(b.pk)],
                 home=b,
             )
         for m in LeasingManager.objects.select_related("branch"):

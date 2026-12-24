@@ -3,9 +3,11 @@ from collections import Counter
 from urllib.parse import urlencode
 
 from django.db.models import Exists, OuterRef, Q
+from django.http import Http404
 from django.utils import timezone
 
 from apps.policies.models import PaymentSchedule
+from .directory import directory
 from .models import Route
 from .services import PURPOSES, forward_manager_scope, matches_payment, suggest
 from .route_state import legacy_manager
@@ -33,6 +35,11 @@ def _current(disabled=False):
 
 
 def _rows(ctx, back, disabled=False):
+    for row, _ in _entries(ctx, back, disabled):
+        yield row
+
+
+def _entries(ctx, back, disabled=False):
     rules = list(_current(disabled))
     payments = dict(
         PaymentSchedule.objects.filter(
@@ -113,7 +120,7 @@ def _rows(ctx, back, disabled=False):
                 rule.version,
             ):
                 continue
-        yield dict(
+        row = dict(
             purpose=purpose,
             title=PURPOSES[purpose],
             insurer=ctx["companies"].get(insurer),
@@ -135,6 +142,7 @@ def _rows(ctx, back, disabled=False):
                 **back,
             ),
         )
+        yield row, targets
 
 
 def catalog(ctx, insurer, branch, purpose=None):
@@ -199,4 +207,102 @@ def catalog(ctx, insurer, branch, purpose=None):
         insurers=list(facets("insurer", ctx["companies"].values())),
         branches=list(facets("branch", ctx["offices"].values())),
         lookup=_query(purpose=purpose or "request", **back),
+    )
+
+
+def _create_query(card, emails):
+    from .review_contacts import valid_channel
+
+    if not any(ch.status in ("active", "flow") and valid_channel(ch) for ch in emails):
+        return None
+    record = card["record"]
+    if record:
+        if record.status != "active":
+            return None
+        if record.insurer_id:
+            return _query(
+                new=1, purpose="request", contact=record.pk, insurer=record.insurer_id
+            )
+        if record.branch_id or card["branches"]:
+            return _query(
+                new=1, purpose="forward", contact=record.pk, branch=record.branch_id
+            )
+    elif card["manager"]:
+        # The branch of the deal is not necessarily the manager's home branch.
+        return _query(new=1, purpose="forward", manager=card["manager"].pk)
+    elif card["branch"]:
+        return _query(new=1, purpose="forward", branch=card["branch"].pk)
+
+
+def _assigned(card, channel_keys, branch, target):
+    key, stamp = target["key"], target["stamp"]
+    if card["record"]:
+        return key in channel_keys
+    manager = card["manager"]
+    if manager:
+        return (
+            key in ("manager", "backup", f"fixed:{manager.pk}")
+            and len(stamp) == 3
+            and type(stamp[1]) is int
+            and stamp[1] == manager.pk
+        )
+    # suggest has already validated the branch mailbox index and live address.
+    return branch == card["branch"] and key.startswith("branch:")
+
+
+def contact_rules(ctx, key):
+    # Resolve the exact visible key, never the directory's default selection.
+    cards = directory(reviewer=ctx["reviewer"])
+    card = next((c for c in cards if c["key"] == key), None)
+    if not card:
+        raise Http404
+    record = card["record"]
+    if not (record and ctx["reviewer"]) and not any(
+        ch.kind in ("phone", "email") and ch.value.strip() for ch in card["channels"]
+    ):
+        raise Http404
+    # Access to a card does not make its private or archived channels eligible.
+    private = bool(record and record.private)
+    emails = [
+        ch
+        for ch in card["channels"]
+        if not private
+        and ch.kind == "email"
+        and ch.value.strip()
+        and not ch.private
+        and ch.status != "archived"
+    ]
+    addresses = {ch.value.strip().casefold() for ch in emails}
+    channel_keys = {f"channel:{ch.pk}" for ch in emails if ch.pk}
+    direct, matches = [], []
+    if addresses:
+        for row, targets in _entries(ctx, {}):
+            # suggest returns live values in target order within each role.
+            live = {role: iter(row[role]) for role in ("to", "cc")}
+            assigned, coincident = [], []
+            for target in targets:
+                role = target["role"]
+                address = next(live[role])
+                if address.casefold() not in addresses:
+                    continue
+                recipients = (
+                    assigned
+                    if _assigned(card, channel_keys, row["branch"], target)
+                    else coincident
+                )
+                recipients.append(("Кому" if role == "to" else "Копия", address))
+            if assigned or coincident:
+                # One row per rule, even for two roles or mixed evidence.
+                row.pop("to")
+                row.pop("cc")
+                row.update(assigned=assigned, coincident=coincident)
+                (direct if assigned else matches).append(row)
+    return dict(
+        key=key,
+        name=card["name"],
+        private=private,
+        has_email=bool(emails),
+        organization=card["organization"],
+        create_query=_create_query(card, emails) if ctx["confirm"] and emails else None,
+        groups=[("Действующие правила", direct), ("Совпадение по адресу", matches)],
     )

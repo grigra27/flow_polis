@@ -1,0 +1,67 @@
+{% load static insurer_tags %}
+<link rel="stylesheet" href="{% static 'address_book/route_catalog.css' %}?v=22b1">
+<section class="route-catalog" aria-labelledby="contact-rules-heading">
+    <div class="book-line">
+        <div>
+            <h2 id="contact-rules-heading">{{ card.name }}</h2>
+            <small>{{ card.organization }}</small>
+        </div>
+        <div class="book-actions">
+            <a class="btn-mgr-back" href="{{ book }}?contact={{ card.key }}#profile">К карточке</a>
+            <a href="{{ book }}?tab=route">Все правила</a>
+            {% if confirm and card.create_query %}<a class="btn-mgr-edit" href="{{ book }}?{{ card.create_query }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Создать правило</a>{% endif %}
+        </div>
+    </div>
+    {% for heading, rows in card.groups %}
+    {% if rows or forloop.first %}
+    <section class="mgr-section">
+        <div class="book-body">
+            <h2>{{ heading }} <span class="book-state">{{ rows|length }}</span></h2>
+            {% if not rows %}
+            <p>У контакта нет действующих правил с прямой привязкой.</p>
+            {% if card.private %}<p>Карточка закрыта. Её адреса не используются в правилах переписки.</p>
+            {% elif not card.has_email %}<p>В карточке нет открытой электронной почты для переписки.</p>{% endif %}
+            {% elif forloop.first %}
+            <p>Здесь показаны только адреса этого контакта. Откройте правило, чтобы увидеть всех получателей.</p>
+            {% else %}
+            <p>В этих правилах указан тот же адрес, но сама карточка к ним не привязана.</p>
+            {% endif %}
+        </div>
+        {% if rows %}
+        <table class="mgr-table rc-table" aria-label="{{ heading }}">
+            <thead><tr>
+                <th scope="col">Задача</th><th scope="col">Страховщик</th><th scope="col">Филиал</th>
+                <th scope="col">Роль и адрес</th><th scope="col">Действия</th>
+            </tr></thead>
+            <tbody>
+            {% for row in rows %}
+            <tr>
+                <td>
+                    <a class="book-pick" href="{{ book }}?{{ row.query }}"><strong>{{ row.title }}</strong></a>
+                    {% if row.payment %}<small>Исключение · взнос № {{ row.payment }}</small>{% endif %}
+                    {% if row.until %}<small>По {{ row.until|date:"d.m.Y" }} включительно</small>{% endif %}
+                </td>
+                <td>
+                    <span class="rc-label">Страховщик</span>
+                    {% if row.insurer %}{% insurer_logo row.insurer size='small' %}{% else %}Все страховщики{% endif %}
+                </td>
+                <td>
+                    <span class="rc-label">Филиал</span>
+                    {% if row.branch %}<div>{% branch_logo row.branch size='small' %}</div>{% elif row.payment %}<small>Филиал не указан</small>{% else %}<small>Все филиалы без своего правила</small>{% endif %}
+                    {% if row.manager %}<small>{% if row.manager_scope %}Только менеджер{% else %}Менеджер{% endif %} · {{ row.manager.full_name|default:row.manager }}</small>{% endif %}
+                </td>
+                <td>
+                    {% for role, address in row.assigned %}<div><strong>{{ role }}</strong> · {{ address }}</div>{% endfor %}
+                    {% if row.assigned and row.coincident %}<small>Совпадение по адресу без прямой привязки</small>{% endif %}
+                    {% for role, address in row.coincident %}<div><strong>{{ role }}</strong> · {{ address }}</div>{% endfor %}
+                </td>
+                <td><a href="{{ book }}?{{ row.query }}">Открыть правило</a></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </section>
+    {% endif %}
+    {% endfor %}
+</section>

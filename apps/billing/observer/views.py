@@ -188,6 +188,17 @@ def observer(request, payment_id=None):
         "code": month.strftime("%Y-%m"),
         "employee": settings.DIGITAL_EMPLOYEES["billy"],
     }
+    from .addresses import allowed
+
+    if payment_id is None and request.GET.get("recipients") == "1":
+        if not allowed(request):
+            return HttpResponseForbidden()
+        from .recipient_review import review
+
+        context.update(review(month, today, request.user))
+        response = render(request, "billing/observer/recipient_review.html", context)
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
     if payment_id is not None:
         if payment_id > 2**63 - 1:
             return HttpResponseNotFound()
@@ -214,6 +225,7 @@ def observer(request, payment_id=None):
         context["handover"] = project(request, rows[0], context["one_reply"], month)
         template = "billing/observer/payment.html"
     else:
+        context["can_review_recipients"] = allowed(request)
         period, rows = observe_month(month)
         context.update(_list_context(request.GET, month, rows))
         from .invoice_list import annotate_page

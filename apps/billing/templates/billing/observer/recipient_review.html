@@ -1,0 +1,53 @@
+{% extends "billing/observer/base.html" %}
+{% block observation %}
+<nav class="ob-line ob-period" aria-label="Месяц срока запроса">
+    <div class="ob-month">
+        {% if previous %}<a aria-label="Предыдущий месяц" href="?period={{ previous|date:'Y-m' }}&amp;recipients=1">‹</a>{% endif %}
+        <h2>{{ month|date:"F Y"|capfirst }}</h2>
+        {% if following %}<a aria-label="Следующий месяц" href="?period={{ following|date:'Y-m' }}&amp;recipients=1">›</a>{% endif %}
+    </div>
+    <a href="?period={{ code }}&amp;recipients=1">Обновить после изменения правил</a>
+    <a href="{{ index_url }}?period={{ code }}">← Рабочий стол</a>
+</nav>
+<section class="mgr-section ob-list">
+    <div class="mgr-section-head">
+        <h3>Адресаты по сроку запроса · {{ pairs|length }} пар</h3>
+        <strong>Адрес подтверждён по правилу · {{ confirmed }} из {{ total }}</strong>
+    </div>
+    <div class="mgr-section-body">
+        {% for due,count in breakdown %}<span class="ob-tag">Платёж · {{ due|date:"F Y" }} · {{ count }}</span> {% endfor %}
+        <p class="ob-muted mt-2 mb-0">Учитывается срок запроса, даже если платёж в следующем месяце. Проверьте переписку вне Flow. Отправка выключена.</p>
+    </div>
+    {% if pairs %}
+    <div class="ob-scroll" role="region" tabindex="0" aria-label="Адресаты запросов">
+        <table>
+            <thead><tr><th>Страховщик · филиал</th><th>Взносов</th><th>Срок запроса · дело</th><th>Адресат и проверка</th><th>Правило филиала</th></tr></thead>
+            <tbody>
+            {% for g in pairs %}
+            <tr>
+                <td data-label="Страховщик"><strong>{{ g.insurer }}</strong><small>{{ g.branch }}</small></td>
+                <td data-label="Взносов"><strong>{{ g.cases|length }}</strong><small class="ob-tag {% if g.ready == g.cases|length %}ob-requested{% else %}ob-gap{% endif %}">Подтверждено · {{ g.ready }}</small></td>
+                <td class="text-break" data-label="Срок · дело">
+                    {% for c in g.cases %}
+                    <div class="mb-1"><strong>{{ c.deadline|date:"d.m" }}</strong> · <a target="_blank" rel="noopener noreferrer" href="{% url 'digital_employees:payment' c.pk %}?period={{ c.due|date:'Y-m' }}">{{ c.number|default:"К делу" }} ↗</a>
+                        <small>Платёж {{ c.due|date:"d.m.Y" }} · {{ c.timing }}</small>
+                    </div>
+                    {% endfor %}
+                </td>
+                <td class="text-wrap" data-label="Проверка">
+                    {% for c in g.cases %}
+                    {% if g.mixed or forloop.first %}
+                    <div class="text-break">{% if g.mixed %}{{ c.number|default:"Взнос" }} · {% endif %}{% if c.address %}<strong>{{ c.address }}</strong> · {% endif %}{{ c.reason }}</div>
+                    {% endif %}
+                    {% endfor %}
+                    {% if g.history %}<small>{{ g.history }}</small>{% endif %}
+                </td>
+                <td class="text-wrap" data-label="Правило"><a target="_blank" rel="noopener noreferrer" href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;insurer={{ g.insurer_id }}&amp;branch={{ g.branch_id }}&amp;{% if g.edit %}edit{% else %}new{% endif %}=1#route-editor">{% if g.edit %}Изменить{% else %}Создать{% endif %} правило ↗</a></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p class="mgr-section-body">В этом месяце нет ожидающих первого запроса взносов.</p>{% endif %}
+</section>
+{% endblock %}

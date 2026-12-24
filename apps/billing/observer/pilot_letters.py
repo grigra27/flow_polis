@@ -128,13 +128,37 @@ def original(payment, mail):
     )
 
 
-def project(cfg, kind):
+def forward_month(payment_id):
+    from apps.policies.models import PaymentSchedule
+    from .daily import in_scope
+
+    month = (
+        PaymentSchedule.objects.values_list("due_date", flat=True)
+        .get(pk=payment_id)
+        .replace(day=1)
+    )
+    need(in_scope(month, timezone.localdate()))
+    return month
+
+
+def slot(cfg, kind):
+    # Neither rotating the policy nor changing the source document reopens a payment.
+    if kind == "forward":
+        need(type(cfg[kind]) is int and cfg[kind] > 0)
+        return fingerprint(["DE-29D", kind, cfg[kind]])
+    return sha("DE-18D/" + kind)
+
+
+def project(cfg, kind, *, preflight=False):
     user = get_user_model().objects.get(pk=cfg["owner"])
     need(can_view_digital_employees(user) and user.is_superuser and handover.enabled())
     pk = cfg[kind]
     need(pk is not None)
     period, rows = observe_month(
-        handover.MONTH, payment_id=pk, show_cc=True, show_files=True
+        forward_month(pk) if kind == "forward" else handover.MONTH,
+        payment_id=pk,
+        show_cc=True,
+        show_files=True,
     )
     need(period and period.status == BillingPeriod.STATUS_ACTIVE and len(rows) == 1)
     row = rows[0]
@@ -198,7 +222,7 @@ def project(cfg, kind):
         )
         letter = row.letters[0]
         need(letter.accepted and not letter.uncertain and not letter.discrepancies)
-        files = [original(pk, letter.email.pk)]
+        files = [] if preflight else [original(pk, letter.email.pk)]
         draft = build_alliance_forward_email_payload(t, [])
         resolve = getattr(handover, "resolve", None)
         rule = resolve(p, "forward") if resolve else {}
@@ -241,7 +265,11 @@ def compose(cfg, kind, gmail):
     plan = fingerprint([cfg, kind, revision, content, files])
     # One stable request key per slot, including across a command restart.
     args = dict(
-        request_id="de18d_" + kind + "_" + sha(str(cfg["owner"]))[:24],
+        request_id=(
+            "de29d_forward_" + slot(cfg, kind)[:40]
+            if kind == "forward"
+            else "de18d_request_" + sha(str(cfg["owner"]))[:24]
+        ),
         mode="new",
         publish=False,
         content=content,
@@ -322,7 +350,7 @@ def exchange(action, data):
     cfg = control("policy.json")
     kind = data["kind"]
     gmail = validate(cfg)
-    book = Book(dict(ledger=LEDGER, rule=dict(parent=sha("DE-18D/" + kind))))
+    book = Book(dict(ledger=LEDGER, rule=dict(parent=slot(cfg, kind))))
     need(book.read("result") is None)
     plan, args, files = compose(cfg, kind, gmail)
     need(control("policy.json") == cfg and validate(cfg) == gmail)
@@ -338,6 +366,7 @@ def exchange(action, data):
             plan=plan,
         )
     if action == "prepare":
+        need(book.unused())
         book.save("start", dict(plan=plan))
         return dict(tool="compose_draft", arguments=args)
     need(book.read("start") == dict(plan=plan))

@@ -3,9 +3,12 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import os
+from django.db.models import Count
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from apps.communications.models import OutboundEmailRecipient
+from . import daily
 from .book_rules import MULTIPLE, resolve
 from ..models import BillingTask, BillingTaskEvent
 
@@ -18,7 +21,7 @@ def next_check(now):
     for day in (today, today + timedelta(days=1)):
         for hour in (10, 18):
             moment = datetime.combine(day, time(hour), MSK)
-            if moment > now and moment.date() < date(2027, 2, 1):
+            if moment > now:
                 return moment
 
 
@@ -34,7 +37,7 @@ def advise(row, receipt, month):
     status = (receipt or {}).get("status")
     if row.issues or len(row.letters) != 1:
         row.next_action = "Сверить историю и исключения вручную."
-    elif month != MONTH:
+    elif not daily.in_scope(month, timezone.localdate()):
         row.next_action = "Проверить ответ вручную. Месяц вне почтового допуска."
     elif status == "absent":
         moment = next_check(timezone.now())
@@ -63,6 +66,7 @@ def advise(row, receipt, month):
             "message", "Сверка не подтверждена."
         )
     else:
+        row.awaiting_check = True
         row.next_action = (
             "Сверить использованный адрес и допуск. Результат проверки недоступен."
         )
@@ -73,7 +77,7 @@ def project(request, row, receipt, month):
     advise(row, receipt, month)
     if not (
         enabled()
-        and month == MONTH
+        and daily.in_scope(month, timezone.localdate())
         and receipt
         and receipt.get("invoice")
         and receipt.get("status") in ("same", "preliminary")
@@ -127,6 +131,39 @@ def routes(context):
         return
     rows = [context["row"]] if "row" in context else context["page"]
     mapping = {row.payment.pk: row for row in rows}
+    # The list does not fetch mail details. Count To only, once for the page.
+    waiting = {
+        row.letters[0].email.pk: row
+        for row in mapping.values()
+        if getattr(row, "awaiting_check", False)
+    }
+    if "row" in context:
+        # The card already prefetches recipients, including CC when permitted.
+        pairs = [
+            pk
+            for pk, row in waiting.items()
+            if sum(
+                r.recipient_type == OutboundEmailRecipient.TYPE_TO
+                for r in row.letters[0].email.recipients.all()
+            )
+            == 2
+        ]
+    else:
+        pairs = (
+            OutboundEmailRecipient.objects.filter(
+                email_id__in=waiting.keys(),
+                recipient_type=OutboundEmailRecipient.TYPE_TO,
+            )
+            .values("email_id")
+            .annotate(total=Count("pk"))
+            .filter(total=2)
+            .values_list("email_id", flat=True)
+        )
+    for pk in pairs:
+        waiting[pk].next_action = (
+            "Один запрос на два адреса. Повторно не отправляйте. "
+            "Результата сверки пока нет. Если ответов несколько, проверьте их вручную."
+        )
     for group in context.get("address_groups", ()):
         for item in group["items"]:
             row = mapping.get(item["pk"])

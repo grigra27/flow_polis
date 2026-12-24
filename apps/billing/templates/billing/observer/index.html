@@ -7,6 +7,7 @@
         <h2>{{ month|date:"F Y"|capfirst }}</h2>
         {% if following %}<a aria-label="Следующий месяц" href="?period={{ following|date:'Y-m' }}">›</a>{% endif %}
     </div>
+    {% if can_review_recipients %}<a class="btn-mgr-edit" href="?period={{ code }}&amp;recipients=1"><i class="bi bi-person-check"></i> Адресаты по сроку запроса</a>{% endif %}
     <span class="ob-muted">Расчёт на {{ today|date:"d.m.Y" }}</span>
     <a href="{{ index_url }}">Текущий месяц</a>
     {% if archives %}

@@ -5,6 +5,8 @@ import re
 from datetime import date
 
 from django.contrib.auth import HASH_SESSION_KEY, SESSION_KEY, get_user_model
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.utils import timezone
 
 from apps.accounts.context_processors import can_view_digital_employees
@@ -17,7 +19,7 @@ from apps.communications.services import (
 )
 from ..mail_builders import build_insurer_request_email_payload
 from ..models import BillingPeriod, BillingTask
-from .one_contract import HEX, approved, fingerprint, need, sha
+from .one_contract import Closed, HEX, approved, fingerprint, need, sha
 from .service import REQUEST, observe_month
 
 ENV = "BILLY_ONE_REPLY_FILE"
@@ -63,7 +65,44 @@ def identity(request, cfg):
     return key
 
 
+def recipient_digest(addresses):
+    """One commitment per request. Preserve every existing one-address binding."""
+    need(isinstance(addresses, (tuple, list)) and len(addresses) in (1, 2))
+    for address in addresses:
+        need(
+            isinstance(address, str)
+            and re.fullmatch(r"[^,;<>\s@]+@[^,;<>\s@]+", address)
+        )
+    if len(addresses) == 1:
+        return sha(addresses[0])
+    need(addresses[0].casefold() != addresses[1].casefold())
+    try:
+        for address in addresses:
+            validate_email(address)
+    except ValidationError:
+        raise Closed("one_reply_closed") from None
+    return fingerprint(["insurer-request-to-v1", *addresses])
+
+
+def _to_rows(message):
+    # observe_month prefetches To and CC by pk. Never include historical BCC.
+    if "recipients" in getattr(message, "_prefetched_objects_cache", {}):
+        rows = list(message.recipients.all())
+    else:
+        rows = list(
+            message.recipients.filter(recipient_type__in=("to", "cc")).order_by("pk")
+        )
+    need(all(r.recipient_type == "to" for r in rows))
+    return rows
+
+
+def recipient_binding(message):
+    return recipient_digest([r.address for r in _to_rows(message)])
+
+
 def eligible(row, period, cfg):
+    from . import daily
+
     p, t = row.payment, row.task
     policy = p.policy
     need(
@@ -92,7 +131,7 @@ def eligible(row, period, cfg):
     )
     need(
         (p.year_number, p.installment_number) != (1, 1)
-        and p.due_date >= timezone.localdate()
+        and daily.reply_open(row, cfg, timezone.localdate())
     )
     need(row.cluster in (1, 2))
     need(
@@ -164,21 +203,17 @@ def row_snapshot(cfg, row, period, *, details=False):
     code = build_technical_code(m.content_type, task.pk)
     need(parent.split("@")[0].endswith("." + code.lower()))
     need(m.headers == build_headers(m.content_type, task.pk, REQUEST, parent))
-    recipients = list(m.recipients.all())
-    need(len(recipients) == 1 and recipients[0].recipient_type == "to")
-    address = recipients[0].address
+    recipients = _to_rows(m)
+    sent = [r.address for r in recipients]
+    need(recipient_digest(sent) == cfg["recipient"])
     addresses = list(policy.insurer.emails)
     need(
-        re.fullmatch(r"[^,;<>\s@]+@[^,;<>\s@]+", address)
-        and sha(address) == cfg["recipient"]
+        len(set(v.casefold() for v in addresses)) == len(addresses)
+        and all(addresses.count(address) == 1 for address in sent)
     )
-    need(
-        addresses.count(address) == 1
-        and len(set(v.casefold() for v in addresses)) == len(addresses)
-    )
-    # One agreed To, including where the directory has several distinct addresses.
-    # The observer prefetch includes To and CC. Existing BCC is never displayed or changed.
-    expected = build_insurer_request_email_payload(task, [address])
+    if len(sent) == 2:
+        need(len(addresses) == 2)
+    expected = build_insurer_request_email_payload(task, sent)
     need(
         m.metadata.get("insurer_emails_snapshot")
         == expected["metadata"]["insurer_emails_snapshot"]
@@ -214,7 +249,7 @@ def row_snapshot(cfg, row, period, *, details=False):
         policy.insurer.email_primary,
         policy.insurer.email_secondary,
         addresses,
-        recipients[0].pk,
+        recipients[0].pk if len(sent) == 1 else [r.pk for r in recipients],
         m.account_id,
         m.from_email,
         m.reply_to,

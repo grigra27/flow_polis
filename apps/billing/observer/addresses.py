@@ -230,6 +230,10 @@ def attach(request, context):
         context["address_groups"] = groups(
             context["month"], request.user, row.payment.pk if row else None
         )
+        if row:
+            from .daily import annotate
+
+            annotate(row, context["address_groups"], request.user)
 
 
 @never_cache

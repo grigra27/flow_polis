@@ -52,9 +52,9 @@ def binding(monkeypatch, tmp_path):
         size=48,
         sha256="c" * 64,
     )
-    envelope = original.seal(identity, target, meta, now + 300)
-    original.RECEIPT.write_text(json.dumps(envelope))
-    original.RECEIPT.chmod(0o600)
+    envelope = original.seal(identity, target, meta, now + 300, evidence="e" * 64)
+    original.receipt_path(**ref).write_text(json.dumps(envelope))
+    original.receipt_path(**ref).chmod(0o600)
     return ref, envelope, path
 
 
@@ -78,7 +78,42 @@ def test_file_swap_policy_expiry(binding, monkeypatch):
         m.setattr(time, "time", lambda: envelope["data"]["until"])
         assert original.verified_original(**ref) is None
     envelope["data"]["file"]["attachment_id"] = "M" * 24
-    original.RECEIPT.write_text(json.dumps(envelope))
+    original.receipt_path(**ref).write_text(json.dumps(envelope))
     assert original.verified_original(**ref) is None
     with pytest.raises(Closed):
         original.validate_file(dict(envelope["data"]["file"], profile="personal_grok"))
+
+
+def test_payment_window_and_slot(monkeypatch):
+    from datetime import date
+    from . import pilot_letters
+    from .test_observer import make_payment
+
+    first = make_payment("NEXT", due=date(2027, 2, 15))
+    second = make_payment("OTHER", due=date(2027, 2, 17))
+    with pytest.raises(Closed):
+        pilot_letters.forward_month(first.pk)
+    monkeypatch.setattr(pilot_letters.timezone, "localdate", lambda: date(2027, 1, 18))
+    assert pilot_letters.forward_month(first.pk) == date(2027, 2, 1)
+    key = pilot_letters.slot({"forward": first.pk}, "forward")
+    assert key == pilot_letters.slot({"forward": first.pk, "since": 2}, "forward")
+    assert key != pilot_letters.slot({"forward": second.pk}, "forward")
+
+
+def test_modified_forward_closes_receipt(binding, monkeypatch):
+    from . import pilot_letters
+
+    ref, envelope, _ = binding
+    assert original.verified_original(**ref)
+    monkeypatch.setattr(
+        pilot_letters.handover, "resolve", lambda *args: {"ready": True, "version": 99}
+    )
+    assert original.verified_original(**ref) is None
+    with pytest.raises(Closed):
+        original.seal(
+            envelope["data"]["identity"],
+            envelope["data"]["target"],
+            envelope["data"]["file"],
+            int(time.time()) + 10,
+            evidence=None,
+        )

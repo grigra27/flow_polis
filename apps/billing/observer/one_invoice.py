@@ -457,14 +457,13 @@ def verified_result(request, row, period, cfg, *, page_snapshot=False):
         result = continued(book, receipt) or result
     try:
         rule.update(source=receipt["source"], revision=receipt["revision"])
-        (to,) = list(m.recipients.all())
         cfg.update(
             policy=pay.policy_id,
             branch=pay.policy.branch_id,
             insurer=pay.policy.insurer_id,
             task=row.task.pk,
             mail=m.pk,
-            recipient=sha(to.address),
+            recipient=one_case.recipient_binding(m),
         )
         one_case.eligible(row, period, cfg)
         if page_snapshot:

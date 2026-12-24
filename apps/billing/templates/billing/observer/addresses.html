@@ -63,6 +63,7 @@
                     {% if item.used %}
                     <div class="ob-muted">SMTP принял запрос {{ item.sent_at|date:"d.m.Y H:i" }} · Кому {{ item.used }}</div>
                     {% else %}
+                    {% if item.prepared %}<p class="ob-tag">Проект подготовлен по расписанию. Письмо не отправлено.</p>{% endif %}
                     <details {% if item.pk == row.payment.pk %}open{% endif %}>
                         <summary>Проект запроса · {% if item.rule.ready %}{{ item.rule.to.0 }}{% else %}Ожидает проверки{% endif %}</summary>
                         <div class="bg-light rounded p-3 my-2">

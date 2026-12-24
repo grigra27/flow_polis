@@ -8,7 +8,9 @@ from .test_observer import MONTH, User, read_only, detail, local, PaymentSchedul
 
 def test_schedule_boundary():
     assert next_check(datetime(2027, 1, 31, 17, tzinfo=MSK)).hour == 18
-    assert next_check(datetime(2027, 1, 31, 18, tzinfo=MSK)) is None
+    assert next_check(datetime(2027, 1, 31, 18, tzinfo=MSK)) == datetime(
+        2027, 2, 1, 10, tzinfo=MSK
+    )
 
 
 @pytest.mark.django_db

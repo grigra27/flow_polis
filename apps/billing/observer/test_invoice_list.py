@@ -23,7 +23,7 @@ from .test_observer import (
 pytestmark = pytest.mark.django_db
 
 
-def signed_payment(user, number, ledger):
+def signed_payment(user, number, ledger, *, second=None):
     p = make_payment(number, status="requested")
     task = p.billing_task
     task.requested_at = timezone.now()
@@ -31,9 +31,17 @@ def signed_payment(user, number, ledger):
     insurer = p.policy.insurer
     address = "only@training.example"
     insurer.email_primary = address
+    if second:
+        insurer.email_secondary = second
     insurer.save()
     m = make_email(p, "sent", attempts=("sent",), author=user, address=address)
-    payload = case.build_insurer_request_email_payload(task, [address])
+    sent = [address]
+    if second:
+        OutboundEmailRecipient.objects.create(
+            email=m, recipient_type="to", address=second
+        )
+        sent.append(second)
+    payload = case.build_insurer_request_email_payload(task, sent)
     code = case.build_technical_code(m.content_type, task.pk)
     m.message_id = f"<demo.{code.lower()}@training.example>"
     m.headers = case.build_headers(m.content_type, task.pk, REQUEST, m.message_id)
@@ -54,7 +62,7 @@ def signed_payment(user, number, ledger):
         insurer=insurer.pk,
         task=task.pk,
         mail=m.pk,
-        recipient=sha(address),
+        recipient=case.recipient_digest(sent) if second else sha(address),
         period=MONTH["period"],
         ledger=ledger,
         rule=dict(parent=parent, source="a" * 64),

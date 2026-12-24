@@ -1,11 +1,9 @@
 """One short-lived, signed attachment receipt. No mailbox and no writes to Book."""
 import hmac
-import json
 import os
 import re
 import stat
 import time
-from datetime import date
 from pathlib import Path
 
 from django.conf import settings
@@ -14,12 +12,16 @@ from django.views.decorators.debug import sensitive_variables
 
 from ..models import BillingTaskEvent
 from . import one_case, one_invoice
-from .one_contract import HEX, fingerprint, need, sha
+from .one_contract import HEX, fingerprint, need, sha, strict
 from .one_reply import Book
 
-RECEIPT = Path("/tmp/billy-pilot-original-v1.json")
+RECEIPT = Path("/tmp/billy-pilot-original-v2")
 PROFILE = "personal_chatgpt"
-PERIOD = "2027-01"
+
+
+def receipt_path(payment_id, request_id):
+    need(all(type(i) is int and i > 0 for i in (payment_id, request_id)))
+    return RECEIPT.with_name(RECEIPT.name + "-" + fingerprint([payment_id, request_id]))
 
 
 @sensitive_variables()
@@ -37,15 +39,20 @@ def current(payment_id, request_id, owner_id, source, owner_tag):
         )
     )
     one_case.owner(get_user_model().objects.get(pk=owner_id), {"owner": owner_id})
-    period, rows = one_case.observe_month(
-        date(2027, 1, 1), payment_id=payment_id, show_cc=True
-    )
+    from .pilot_letters import forward_month, project
+
+    month = forward_month(payment_id)
+    period, rows = one_case.observe_month(month, payment_id=payment_id, show_cc=True)
     (row,) = rows
     (letter,) = row.letters
     m, p = letter.email, row.payment
-    need(m.pk == request_id and p.pk == payment_id and period.code == PERIOD)
+    need(
+        m.pk == request_id
+        and p.pk == payment_id
+        and period.code == month.strftime("%Y-%m")
+    )
     need(not row.task.comment and p.policy.dfa_active)
-    (recipient,) = m.recipients.all()
+    recipient = one_case.recipient_binding(m)
     rule = dict(source=source, parent=sha(m.message_id))
     cfg = dict(
         owner=owner_id,
@@ -55,14 +62,14 @@ def current(payment_id, request_id, owner_id, source, owner_tag):
         insurer=p.policy.insurer_id,
         task=row.task.pk,
         mail=m.pk,
-        recipient=sha(recipient.address),
-        period=PERIOD,
+        recipient=recipient,
+        period=period.code,
         ledger=one_invoice.LEDGER,
         rule=rule,
     )
     book = Book(cfg)
     audience = one_invoice.signature(
-        [owner_id, "polis.insflow.ru", payment_id, PERIOD, rule["parent"]]
+        [owner_id, "polis.insflow.ru", payment_id, period.code, rule["parent"]]
     )
     rec, view = one_invoice.batch_result(book, audience)
     need(rec and rec["source"] == source and rec["status"] == "preliminary")
@@ -85,6 +92,11 @@ def current(payment_id, request_id, owner_id, source, owner_tag):
     )
     target = dict(
         case=fingerprint(cfg),
+        draft_hash=fingerprint(
+            project(
+                {"owner": owner_id, "forward": payment_id}, "forward", preflight=True
+            )
+        ),
         rule=rule,
         receipt=fingerprint(rec),
         order=rec["order"],
@@ -118,7 +130,8 @@ def active_policy(identity):
     return fingerprint(cfg)
 
 
-def seal(identity, target, meta, deadline, *, evidence=None):
+def seal(identity, target, meta, deadline, *, evidence):
+    need(type(evidence) is str and HEX.fullmatch(evidence))
     validate_file(meta)
     issued = int(time.time())
     need(issued < deadline <= issued + 1800)
@@ -133,7 +146,7 @@ def seal(identity, target, meta, deadline, *, evidence=None):
     )
     return {
         "data": payload,
-        "signature": one_invoice.signature(["pilot-original-v1", payload]),
+        "signature": one_invoice.signature(["pilot-original-v2", payload]),
     }
 
 
@@ -142,7 +155,11 @@ def verified_original(*, payment_id: int, request_id: int):
     """Called by the approved pilot only. Fail closed without disclosing a reason."""
     try:
         with os.fdopen(
-            os.open(RECEIPT, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb"
+            os.open(
+                receipt_path(payment_id, request_id),
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+            ),
+            "rb",
         ) as f:
             st = os.fstat(f.fileno())
             need(
@@ -151,12 +168,12 @@ def verified_original(*, payment_id: int, request_id: int):
                 and st.st_uid == os.geteuid()
             )
             need(stat.S_IMODE(st.st_mode) == 0o600 and 0 < st.st_size < 4096)
-            envelope = json.loads(f.read(4096))
+            envelope = strict(f.read(4096))
         payload = envelope["data"]
         need(
             hmac.compare_digest(
                 envelope["signature"],
-                one_invoice.signature(["pilot-original-v1", payload]),
+                one_invoice.signature(["pilot-original-v2", payload]),
             )
         )
         need(
@@ -165,6 +182,7 @@ def verified_original(*, payment_id: int, request_id: int):
             < payload["until"]
             <= payload["issued"] + 1800
         )
+        need(HEX.fullmatch(payload["evidence"]))
         identity = payload["identity"]
         need(type(payment_id) is int and type(request_id) is int)
         need(

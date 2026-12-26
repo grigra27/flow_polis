@@ -8,7 +8,7 @@
 {% else %}
 <link rel="stylesheet" href="{% static 'billing/css/period_list.css' %}?v=2026-11-14">
 {% endif %}
-<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261224-31">
+<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261226-45">
 {% endblock %}
 {% block content %}
 <div class="observer mgr-root billing-workspace {% if row %}billing-task{% else %}billing-list billing-period-list{% endif %}">
@@ -31,8 +31,8 @@
             <h1 class="mgr-page-title">{{ policy.policy_number|default:"Без номера" }} · Взнос № {{ row.payment.installment_number }}</h1>
             <div class="ob-parties">
                 {% insurer_logo policy.insurer size='small' %}
-                {% branch_logo policy.branch size='small' %}
-                <span class="ob-muted">Кластер {{ row.cluster }}</span>
+                <div class="ob-affiliation">{% branch_logo policy.branch size='small' %}
+                <small class="ob-cluster">Кластер {{ row.cluster }}</small></div>
             </div>
             {% endwith %}
             {% else %}
@@ -55,9 +55,9 @@
         {% endif %}
     </header>
     {% if archived %}
-    <p class="ob-notice">Архив · {{ period.label }}. Можно сверить взносы с текущим графиком. Подсказок о следующих шагах нет.</p>
+    <p class="ob-notice">Архив · {{ period.label }}. Сверяйте прежние отметки с текущим графиком.</p>
     {% elif not period and request.GET.recipients != "1" %}
-    <p class="ob-notice">Нет периода за {{ month|date:"F Y"|lower }} в «Очередных взносах». Показан только график платежей.</p>
+    <p class="ob-notice">Нет периода за {{ month|date:"F Y"|lower }} в «Очередных взносах». Взносы показаны по графику платежей.</p>
     {% endif %}
     {% block observation %}{% endblock %}
 </div>

@@ -1,4 +1,4 @@
-<section class="mgr-section">
+<section id="ob-history" class="mgr-section">
     <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-clock-history"></i> История событий</span></div>
     <div class="mgr-section-body">
             <ol class="ob-history">
@@ -16,9 +16,9 @@
             {% for letter in row.letters %}
             {% with email=letter.email %}
             <article class="ob-mail">
-                <h3>№ {{ email.pk }} · {{ email.get_kind_display }}</h3>
+                <h3>{{ email.get_kind_display }} <span class="ob-muted">· № {{ email.pk }}</span></h3>
                 <p>{% if letter.accepted %}Письмо отправлено.{% else %}Отправка не подтверждена. Статус в записи письма · «{{ email.get_status_display }}».{% endif %}{% if letter.uncertain %} Итог одной из попыток неизвестен. Проверьте историю, прежде чем отправлять снова.{% endif %}</p>
-                {% if email.sent_at %}<p>Отметка в Flow · {{ email.sent_at|date:"d.m.Y H:i:s" }}</p>{% endif %}
+                {% if email.sent_at %}<p>{% if letter.accepted %}Дата отправки{% else %}Дата в записи Flow{% endif %} · {{ email.sent_at|date:"d.m.Y H:i:s" }}</p>{% endif %}
                 {% if email.sent_by %}<p>{% if letter.accepted %}Отправил{% else %}Инициатор{% endif %} · {{ email.sent_by.get_full_name|default:email.sent_by.username }}</p>{% endif %}
                 <p>Тема · {{ email.subject }}</p>
                 <div class="ob-addresses">
@@ -29,10 +29,14 @@
                 {% if show_files %}
                 <p>Вложения · {% for file in email.attachments.all %}{{ file.original_filename }}{% if not forloop.last %}, {% endif %}{% empty %}нет{% endfor %}</p>
                 {% endif %}
-                <p class="ob-muted">Попыток · {{ letter.attempts|length }}</p>
+                {% if letter.attempts %}
+                <details{% if letter.uncertain or letter.attempts|length > 1 %} open{% endif %}>
+                <summary>Попытки отправки · {{ letter.attempts|length }}</summary>
                 {% for attempt in letter.attempts %}
                 <p>№ {{ attempt.attempt_number }} · {{ attempt.label }} · {{ attempt.started_at|date:"d.m.Y H:i:s"|default:"нет начала" }} → {{ attempt.finished_at|date:"d.m.Y H:i:s"|default:"нет завершения" }}</p>
                 {% endfor %}
+                </details>
+                {% endif %}
             </article>
             {% endwith %}
             {% empty %}{% if row.source_available %}<p>Связанных писем в Flow нет.</p>{% endif %}{% endfor %}

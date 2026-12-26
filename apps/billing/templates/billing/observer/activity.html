@@ -1,23 +1,34 @@
 {% load static %}
-<link rel="stylesheet" href="{% static 'billing/observer/activity.css' %}?v=32a">
+<link rel="stylesheet" href="{% static 'billing/observer/activity.css' %}?v=20261226-45">
 <section class="ba-summary ob-panel" aria-label="Что сделал Билли">
-    <div><strong>Что сделал Билли</strong> <span>По всем месяцам · МСК</span></div>
-    <div>Дальше по плану {{ next }}</div>
-    {% if counts %}
+    <div class="ba-heading">
+        <i aria-hidden="true" class="bi bi-activity"></i>
+        <div><strong>Что сделал Билли</strong><span>По всем месяцам · МСК</span></div>
+    </div>
+    <div class="ba-run">
+        {% if counts %}
         <div class="ba-line">
-            <b>Проверка завершена {{ at }}</b>
             <span>Проверено запросов <b>{{ counts.checked }}</b></span>
             <span>Найдено ответов <b>{{ counts.found }}</b></span>
             <span>Ждём ответа <b>{{ counts.waiting }}</b></span>
-            <span>Подготовлено новых проектов <b>{{ counts.created }}</b></span>
-            {% if counts.uncertain %}<strong class="ba-alert">Ответ не подтверждён · {{ counts.uncertain }}</strong>{% endif %}
-            {% if counts.exceptions %}<strong class="ba-alert">Нужна помощь с запросами · {{ counts.exceptions }}</strong>{% endif %}
+            <span>Новых проектов писем <b>{{ counts.created }}</b></span>
         </div>
-    {% elif failed %}
-        <strong class="ba-alert">Ошибка проверки {{ at }}. Полного итога нет.</strong>
-    {% elif stale %}
+        {% if counts.uncertain or counts.exceptions %}
+        <div class="ba-line ba-alert">
+            {% if counts.uncertain %}<strong>Ответ не подтверждён · {{ counts.uncertain }}</strong>{% endif %}
+            {% if counts.exceptions %}<strong>Нужна помощь с запросами · {{ counts.exceptions }}</strong>{% endif %}
+        </div>
+        {% endif %}
+        {% elif failed %}
+        <strong class="ba-alert">Проверка {{ at }} прервалась. Полного итога нет.</strong>
+        {% elif stale %}
         <strong class="ba-alert">Нет итога за {{ due }}. Предыдущая сводка от {{ at }}.</strong>
-    {% else %}
+        {% else %}
         <strong class="ba-alert">Нет сводки за {{ due }}. Результат проверки неизвестен.</strong>
-    {% endif %}
+        {% endif %}
+    </div>
+    <div class="ba-clock">
+        {% if counts %}<span>Проверка завершена {{ at }}</span>{% endif %}
+        <span>Следующая проверка {{ next }}</span>
+    </div>
 </section>

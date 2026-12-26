@@ -2,9 +2,10 @@
 {% load currency_filters %}
 {% block observation %}
 {% with payment=row.payment task=row.task policy=row.payment.policy %}
+{% include "billing/observer/guidance.html" %}
 <div class="task-layout">
     <div class="d-flex flex-column gap-3">
-        <section class="mgr-section">
+        <section id="ob-schedule" class="mgr-section">
             <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-info-circle"></i> Взнос по графику</span></div>
             <div class="mgr-section-body">
                 <div class="task-hero-grid{% if payment.amount|rub_compact|length > 10 %} ob-wide-amount{% endif %}">
@@ -35,9 +36,9 @@
                 </div>
                 <div class="ob-line ob-facts">
                     <span>Счёт в Альянс · ориентир <strong>{{ row.transfer|date:"d.m.Y" }}</strong></span>
-                    <span>Оплата не подтверждена. В графике нет даты оплаты.</span>
+                    <span>{% if payment.alliance_paid %}Оплата отмечена, но в графике нет даты оплаты.{% else %}Оплата не подтверждена. В графике нет даты оплаты.{% endif %}</span>
                 </div>
-                <div class="ob-muted mt-2">График № {{ payment.pk }} · Полис действует с участием брокера · ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · Дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %}</div>
+                <div class="ob-muted mt-2">Полис действует с участием брокера · ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · Дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %} · График № {{ payment.pk }}</div>
             </div>
         </section>
         {% if one_reply %}
@@ -72,7 +73,10 @@
         </section>
         {% endif %}
         <section class="mgr-section">
-            <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-arrow-repeat"></i> Задача в «Очередных взносах»</span></div>
+            <div class="mgr-section-head">
+                <span class="mgr-section-head-title"><i class="bi bi-arrow-repeat"></i> Задача в «Очередных взносах»</span>
+                {% if task and row.guidance.target != "task" %}<a class="mgr-section-head-link" href="{{ task.get_absolute_url }}">Открыть задачу <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+            </div>
             <div class="mgr-section-body">
                 {% if task %}
                 <div class="task-status-row">
@@ -92,46 +96,41 @@
         {% include "billing/observer/addresses.html" %}
         {% include "billing/observer/history.html" %}
     </div>
-    <div class="ob-summary">
+    <div class="ob-summary{% if row.attention == 'help' %} ob-attention{% endif %}">
         <section class="mgr-section">
             <div class="mgr-section-head">
                 <h2 class="mgr-section-head-title">Состояние взноса</h2>
-                <span class="ob-tag ob-{{ row.state }}">{{ row.label }}</span>
+                {% include "billing/observer/status.html" with item=row card=True only %}
             </div>
             <div class="mgr-section-body d-grid gap-3">
-                <div class="ob-advice">
-                    <div class="mgr-page-kicker">{% if row.attention and row.attention != "waiting" %}<span class="ob-category ob-pick-{{ row.attention }}">{{ row.attention_label }}</span>{% if not row.address_info_only %} · {% endif %}{% endif %}{% if not row.address_info_only %}Следующий шаг{% endif %}</div>
-                    {% if row.attention_reason %}<p class="ob-alert mb-2">{{ row.attention_reason }}</p>{% endif %}
-                    {% if row.next_action %}
-                    {% include "billing/observer/step.html" with item=row only %}
-                    {% elif one_reply.message %}
-                    <strong>Сверить результат проверки. Повторная отправка не требуется.</strong>
-                    {% else %}
-                    <strong>{% include "billing/observer/step.html" with item=row only %}</strong>
-                    {% endif %}
-                </div>
-                {% if row.issues %}
-                <ul class="ob-notice{% if row.address_info_only %} ob-reference{% elif 'Риск дубля' in row.issues.0 %} ob-risk{% endif %}">
+                {% if "Риск дубля" in row.issues.0 %}
+                <details class="ob-issues">
+                    <summary>Подробности проверки · {{ row.issues|length }}</summary>
+                    <ul>{% for issue in row.issues %}<li>{{ issue }}</li>{% endfor %}</ul>
+                </details>
+                {% elif row.issues %}
+                {% if row.issues|length > 1 or row.issues.0 != row.guidance.why %}
+                <ul class="ob-notice{% if row.address_info_only %} ob-reference{% endif %}">
                     {% for issue in row.issues %}<li>{{ issue }}</li>{% endfor %}
                 </ul>
+                {% endif %}
                 {% endif %}
                 <div>
                     <div class="ob-line ob-operation"><span><i class="bi bi-envelope"></i> Запрос страховщику</span><strong>{% if row.requests %}{% if row.requests == 1 %}Письмо отправлено{% else %}Отправлено писем · {{ row.requests }}{% endif %}{% elif row.source_available %}Отправка не подтверждена{% else %}Нет данных{% endif %}</strong></div>
                     <div class="ob-line ob-operation"><span><i class="bi bi-building"></i> Счёт в Альянс</span><strong>{% if row.forwards %}{% if row.forwards == 1 %}Письмо отправлено{% else %}Отправлено писем · {{ row.forwards }}{% endif %}{% elif row.source_available %}Отправка не подтверждена{% else %}Нет данных{% endif %}</strong></div>
                 </div>
                 <p class="ob-muted">{% if row.requests and not one_reply %}Результат проверки ответа здесь не показан. {% endif %}Отправка не подтверждает доставку. Письма из Outlook могут не отображаться в Flow.</p>
+                {% include "billing/observer/destinations.html" with item=row only %}
                 <nav class="ob-links" aria-label="Подробнее о взносе">
-                    {% if one_reply %}<a href="#one-reply-title">Ответ страховщика</a>{% endif %}
-                    {% if address_groups %}<a href="#addresses">Проверить адреса</a>{% endif %}
-                    {% if row.letters %}<a href="#ob-letters">История отправок ({{ row.letters|length }})</a>{% endif %}
-                    {% if handover %}<a href="#handover-title">Проект письма в Альянс</a>{% endif %}
-                    {% if row.proposal and not row.forwards %}
-                    {% if row.state == "pending" or row.state == "requested" %}
-                    <a href="{% url 'address_book:index' %}?tab=route&amp;purpose={% if row.state == 'requested' %}forward{% else %}request{% endif %}&amp;payment={{ payment.pk }}&amp;insurer={{ policy.insurer_id }}&amp;branch={{ policy.branch_id }}&amp;manager={{ policy.leasing_manager_id|default:'' }}">Правила переписки · {% if row.state == "requested" %}Счёт в Альянс{% else %}Запрос счёта{% endif %}</a>
-                    {% if row.state == "pending" and row.destinations and not row.destinations.forward %}
-                    <a href="{% url 'address_book:index' %}?tab=route&amp;purpose=forward&amp;payment={{ payment.pk }}&amp;insurer={{ policy.insurer_id }}&amp;branch={{ policy.branch_id }}&amp;manager={{ policy.leasing_manager_id|default:'' }}">Правила переписки · Счёт в Альянс</a>
+                    {% if one_reply and row.guidance.target != "invoice" %}<a href="#one-reply-title">Ответ страховщика</a>{% endif %}
+                    {% if address_groups and row.guidance.target != "addresses" %}<a href="#addresses">Проверить адреса</a>{% endif %}
+                    {% if row.letters and row.guidance.target != "history" %}<a href="#ob-letters">История отправок ({{ row.letters|length }})</a>{% endif %}
+                    {% if handover and row.guidance.target != "handover" %}<a href="#handover-title">Проект письма в Альянс</a>{% endif %}
+                    {% if row.can_request_rule and row.guidance.target != "request_rule" %}
+                    {% include "billing/observer/rule_link.html" with purpose="request" %}
                     {% endif %}
-                    {% endif %}
+                    {% if row.can_forward_rule and row.guidance.target != "forward_rule" %}
+                    {% include "billing/observer/rule_link.html" with purpose="forward" %}
                     {% endif %}
                 </nav>
                 <small>По данным Flow на {{ today|date:"d.m.Y" }}</small>

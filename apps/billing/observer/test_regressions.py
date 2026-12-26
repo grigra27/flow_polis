@@ -73,7 +73,11 @@ def test_duplicate(first, second, unknown, kind, admin, monkeypatch):
     )
     if unknown:
         assert "Итог неизвестен" in page.content.decode()
-        assert f"+{len(row.issues)-1}" in page.content.decode()
+        assert f"{len(row.issues)} замечан" in page.content.decode()
+    for response in (page, card):
+        assert "Не ушло ли письмо дважды?" in response.content.decode()
+    assert "Сверьте получателей и время" in card.content.decode()
+    assert "Повторно ничего не отправляйте." in card.content.decode()
 
 
 def test_finished_scope_is_invoice_not_payment(admin):
@@ -86,10 +90,10 @@ def test_finished_scope_is_invoice_not_payment(admin):
     assert "Доставка не подтверждена" in response.content.decode()
     assert "Отправка не подтверждает доставку." in card.content.decode()
     assert card.context["row"].proposal == CLOSED
+    assert "По счёту больше ничего делать не нужно" in card.content.decode()
     for text in (response.content.decode(), card.content.decode()):
         assert (
             "Счёт отправлен в Альянс" in text
-            and "По счёту больше ничего делать не нужно" in text
             and text.count("Повторно не отправляйте") == 1
             and "получение копии" not in text
             and "Проверить оплату" not in text
@@ -253,17 +257,17 @@ def test_cache_and_id_after_change_of_user(client, settings, monkeypatch):
     [
         (
             "forwarded",
-            "Уточнять адрес для прошлого запроса не нужно.",
+            "Повторно не отправляйте",
         ),
-        ("duplicate", "Сверьте адресатов и время попыток"),
-        ("unknown", "До подтверждения не отправляйте письмо повторно"),
+        ("duplicate", "Не ушло ли письмо дважды?"),
+        ("unknown", "Письмо действительно ушло?"),
         (
             "pending",
-            "Уточните у ответственного сотрудника, на какой адрес запросить счёт",
+            "На какой адрес запросить счёт?",
         ),
-        ("marked", "Проверьте отправленные письма и отметку в задаче"),
-        ("archived", "Период в архиве"),
-        ("missing", "почему по взносу нет задачи"),
+        ("marked", "Сверьте статус задачи"),
+        ("archived", "Месяц в архиве"),
+        ("missing", "Почему нет задачи по взносу?"),
     ],
 )
 def test_next_step_with_multiple_addresses(case, expected, admin, monkeypatch):
@@ -295,14 +299,21 @@ def test_next_step_with_multiple_addresses(case, expected, admin, monkeypatch):
     if case == "forwarded":
         assert counts(page) == (1, 1, 0, 1)
         assert (row.state, row.requests, row.forwards) == ("forwarded", 0, 1)
-        assert row.issues == [warning] and warning in page.content.decode()
+        assert row.issues == [warning] and "Для сведения" in page.content.decode()
+        assert "Уточнять прежний адрес страховщика не нужно" in card.content.decode()
         assert row.proposal == "Сверить исключения вручную"
     for response in (page, card):
         text = response.content.decode()
         assert expected in text
         if case == "forwarded":
             assert text.count("Повторно не отправляйте") == 1
-        assert ("на какой адрес запросить счёт" in text) == (case == "pending")
+        assert ("На какой адрес запросить счёт?" in text) == (case == "pending")
+    assert row.guidance.question == page.context["page"][0].guidance.question
+    assert row.guidance.action in card.content.decode()
+    if case == "unknown":
+        assert "Не отправляйте письмо повторно" in row.guidance.action
+    if case == "marked":
+        assert "До проверки ничего не отправляйте" in row.guidance.action
 
 
 @pytest.mark.parametrize(

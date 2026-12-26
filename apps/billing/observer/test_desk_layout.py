@@ -45,7 +45,11 @@ def test_worklist_first_and_logos_on_each_screen(reviewer, monkeypatch):
     assert desk.index('id="ob-worklist"') < desk.index('id="addresses"')
     assert desk.count('id="addresses"') == 1 and 'href="#addresses"' in desk
     assert 'href="#ob-worklist"' in desk
-    assert "Следующий шаг" in card and "Результат проверки ответа" not in card
+    assert 'id="ob-question"' in card and "Результат проверки ответа" not in card
+    assert "На какой адрес запросить счёт?" in card
+    for screen in (desk, recipients):
+        assert ">Страховщик и филиал</th>" not in screen
+        assert ">Страховщик</th>" in screen and ">Филиал</th>" in screen
 
 
 def test_staff_card_does_not_assume_no_review(admin, monkeypatch):

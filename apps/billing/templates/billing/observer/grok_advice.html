@@ -2,7 +2,7 @@
     <strong>Билли · рекомендация Grok</strong>
     {% if advice.reason %}
         <p class="mb-1">{{ advice.reason }}</p>
-        <div class="ob-muted text-break">Номер проверки · {{ advice.receipt }} · версия {{ advice.version }}</div>
+        <details class="ob-muted text-break"><summary>Данные проверки</summary>Номер проверки · {{ advice.receipt }} · версия {{ advice.version }}</details>
     {% elif advice.waiting %}
         <p class="mb-1">Ждём подтверждения результата. Обновите карточку через две минуты.</p>
     {% else %}

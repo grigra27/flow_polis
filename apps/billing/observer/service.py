@@ -342,6 +342,7 @@ def observe_month(
             "billing_task__period__month",
             "billing_task__period__status",
             "billing_task__status",
+            "billing_task__responsible_id",
             "billing_task__requested_at",
             "billing_task__sent_to_leasing_at",
             "billing_task__invoice_request_deadline",

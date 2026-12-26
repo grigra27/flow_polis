@@ -2,7 +2,7 @@
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from django.template.loader import render_to_string
+from . import attention, guidance, invoice_list
 
 from .handover import advise
 from .service import FORWARD, observe_month
@@ -19,8 +19,21 @@ from .waiting import annotate_waiting
 pytestmark = pytest.mark.django_db
 
 
-def step(row):
-    return render_to_string("billing/observer/step.html", {"item": row})
+def step(row, today=TODAY, receipt=None):
+    """Exercise the shared presentation logic without depending on the old partial."""
+    if receipt and receipt.get("status"):
+        invoice_list.display_result(row, receipt)
+    attention.classify(row, today, invoice_tone=getattr(row, "invoice_tone", None))
+    guidance.annotate(
+        row,
+        today,
+        archived=bool(row.task and row.task.period.status == "archived"),
+        viewer_id=None,
+    )
+    tip = row.guidance
+    return " ".join(
+        (tip.question, tip.why, tip.action, getattr(row, "response_note", ""))
+    )
 
 
 def requested():
@@ -52,11 +65,19 @@ def test_moscow_midnight_and_deadline(django_assert_num_queries):
             assert row.waiting.days == days
             assert row.waiting.urgent == (today >= row.transfer)
             assert row.waiting.overdue == (today > row.transfer)
-            html = step(row)
-            assert html.count("Ждём ответа") == 1 and phrase in html
+            html = step(row, today)
+            assert row.waiting and phrase in html
+            assert html.count("Ждём ответа") == int(days < 2 and today < row.transfer)
+            assert ("Проверьте, не пришёл ли счёт напрямую." in html) == (
+                days >= 2 and today < row.transfer
+            )
+            assert row.attention == (
+                "help" if days >= 2 or today >= row.transfer else "waiting"
+            )
+            assert attention.groups([row])["waiting"][1] == [row]
             assert "27.12.2026" in html
             assert ("служебную почту сегодня" in html) == (today >= row.transfer)
-            assert ("срок прошёл" in html) == (today > row.transfer)
+            assert ("Срок передачи в Альянс прошёл" in html) == (today > row.transfer)
             assert "повторно" in html and "other@example.org" not in html
         annotate_waiting(rows, TODAY - timedelta(days=1))
         assert row.waiting is None
@@ -74,12 +95,16 @@ def test_only_visible_absence_keeps_waiting(status):
     receipt = dict(status=status, equal=status == "same") if status else None
     advise(row, receipt, JAN)
     annotate_waiting(rows, TODAY)
-    html = step(row)
-    assert row.next_action in html
+    html = step(row, receipt=receipt)
+    assert row.guidance.question and row.guidance.action
+    if status and status != "absent":
+        assert row.guidance.target == "invoice"
+        assert (row.attention == "help") == (status != "same")
     assert ("Ждём ответа" in html) == (status in (None, "absent"))
     assert ("в проверенной служебной почте" in html) == (status == "absent")
     if status is None:
-        assert "здесь не показан" in html and "Прямого ответа" not in html
+        assert "здесь не показан" in row.next_action and "Прямого ответа" not in html
+        assert "Следующая проверка" not in html and "повторно" in html
     if status == "absent":
         assert "Следующая проверка" in html and "Не отправляйте запрос повторно" in html
 
@@ -108,7 +133,7 @@ def test_risk_priority(case):
     (row,) = rows
     assert row.waiting is None and "Ждём ответа" not in step(row)
     if case == "duplicate":
-        assert "Сверьте адресатов" in step(row)
+        assert "Сверьте получателей" in step(row)
 
 
 def test_waiting_works_before_and_after_visible_result(django_assert_num_queries):
@@ -123,7 +148,9 @@ def test_waiting_works_before_and_after_visible_result(django_assert_num_queries
         assert not row.waiting and "Ждём ответа" not in step(row)
         assert "Сверьте счёт из ответа" in step(row)
         advise(row, {"invoice": True, "message": "Сверка не завершена."}, JAN)
-        assert "Сверка не завершена." in step(row)
+        assert "Сверка не завершена." in row.next_action
+        assert "Следующая проверка" not in step(row)
+        assert "Ждём ответа" not in step(row)
         annotate_waiting(rows, TODAY)
         assert not row.waiting
 
@@ -133,12 +160,18 @@ def test_past_address_never_overrides_duplicate():
     make_email(p, "sent", kind=FORWARD, attempts=("sent",))
     _, rows = observe_month(JAN)
     (row,) = rows
-    row.address_info_only = True
+    from .book_rules import MULTIPLE
+
+    row.issues.append(MULTIPLE)
+    annotate_waiting(rows, TODAY)
     text = step(row)
-    assert "Уточнять адрес для прошлого запроса не нужно" in text
-    assert "Доставка не подтверждена" in text
+    assert "Уточнять прежний адрес страховщика не нужно" in text
+    assert "Получение письма не подтверждено" in text
     make_email(p, "sent", kind=FORWARD, attempts=("sent",))
     _, rows = observe_month(JAN)
     (row,) = rows
-    row.address_info_only = True
-    assert "Сверьте адресатов" in step(row) and "Уточнять адрес" not in step(row)
+    row.issues.append(MULTIPLE)
+    annotate_waiting(rows, TODAY)
+    assert "Сверьте получателей" in step(row) and "Уточнять прежний адрес" not in step(
+        row
+    )

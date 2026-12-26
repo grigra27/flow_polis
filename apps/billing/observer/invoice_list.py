@@ -29,6 +29,13 @@ def label(result):
     return "Ручная проверка", "gap"
 
 
+def display_result(row, result):
+    """Keep the already disclosed categories only. Never retain the receipt."""
+    row.invoice_label, row.invoice_tone = label(result)
+    row.invoice_status = result.get("status")
+    row.invoice_detail = result.get("detail")
+
+
 @sensitive_variables()
 def annotate_page(request, month, period, page):
     if not os.environ.get(one_case.ENV) or not period or not request.is_secure():
@@ -74,7 +81,7 @@ def annotate_page(request, month, period, page):
             verified_owner = True
             from .handover import advise
 
-            target.invoice_label, target.invoice_tone = label(result)
+            display_result(target, result)
             advise(target, result, month)
 
     # An unrelated superuser must not infer ledger membership from missing badges.

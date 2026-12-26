@@ -1,0 +1,14 @@
+{% if "Риск дубля" in item.issues.0 %}
+<div>
+    <span class="ob-tag ob-conflict">Риск дубля</span>
+    {% if item.state == "forwarded" and item.forwards > 1 %}
+        {% if not card %}<small>Писем в Альянс · {{ item.forwards }}</small>{% endif %}
+    {% elif item.state == "requested" and item.requests > 1 %}
+        {% if not card %}<small>Запросов в СК · {{ item.requests }}</small>{% endif %}
+    {% else %}
+        <small>{{ item.label }}</small>
+    {% endif %}
+</div>
+{% else %}
+<span class="ob-tag ob-{{ item.state }}">{{ item.label }}</span>
+{% endif %}

@@ -43,14 +43,26 @@ def classify(row, today, *, invoice_tone=None):
         group = "help"
         if row.state != "gap" or row.payment.alliance_paid:
             priority = 1
-    elif invoice_tone in {"conflict", "gap", "queued"}:
+    elif row.state == "requested" and invoice_tone in {"conflict", "gap", "queued"}:
         group, priority = "help", 1
         reason = "Нужна ручная сверка ответа."
     elif urgent or overdue or getattr(waiting, "remind", False):
         group, priority = "help", 2
+    elif row.proposal and (
+        row.state in {"draft", "cancelled"}
+        or (row.state == "requested" and not waiting and invoice_tone in {None, "none"})
+    ):
+        group, priority = "help", 2
     elif row.address_info_only:
         group, priority = "info", 4
     elif row.state == "pending" and destinations and not all(destinations.values()):
+        group = "addresses"
+    elif (
+        row.state == "requested"
+        and invoice_tone == "requested"
+        and destinations
+        and not destinations["forward"]
+    ):
         group = "addresses"
     elif waiting:
         group = "waiting"
@@ -69,7 +81,8 @@ def missing_routes(rows):
     pairs = {}
     for r in rows:
         p = r.payment.policy
-        due = r.deadline if not r.destinations["request"] else r.transfer
+        missing_request = r.destinations["request"] is False
+        due = r.deadline if missing_request else r.transfer
         pair = pairs.setdefault(
             (p.insurer_id, p.branch_id),
             dict(
@@ -77,12 +90,13 @@ def missing_routes(rows):
                 branch=p.branch.branch_name,
                 insurer_id=p.insurer_id,
                 branch_id=p.branch_id,
+                cluster=r.cluster,
                 deadline=due,
                 request=0,
                 forward=0,
             ),
         )
-        pair["request"] += int(not r.destinations["request"])
+        pair["request"] += int(missing_request)
         pair["forward"] += int(not r.destinations["forward"])
         pair["deadline"] = min(pair["deadline"], due)
     return sorted(

@@ -7,31 +7,27 @@
         <h2>{{ month|date:"F Y"|capfirst }}</h2>
         {% if following %}<a aria-label="Следующий месяц" href="?period={{ following|date:'Y-m' }}&amp;recipients=1">›</a>{% endif %}
     </div>
-    <a href="?period={{ code }}&amp;recipients=1">Обновить после изменения правил</a>
+    <a href="?period={{ code }}&amp;recipients=1">Обновить список</a>
     <a href="{{ index_url }}?period={{ code }}">← Рабочий стол</a>
 </nav>
 <section class="mgr-section ob-list">
     <div class="mgr-section-head">
-        <h3>Группы по страховщику и филиалу · {{ pairs|length }}</h3>
+        <h3>{{ pairs|length }} {{ pairs|length|ru_pluralize:"пара,пары,пар" }} «Страховщик и филиал»</h3>
         <strong>Взносы с подтверждённым адресом · {{ confirmed }} из {{ total }}</strong>
     </div>
     <div class="mgr-section-body">
         {% for due,count in breakdown %}<span class="ob-tag">Платёж · {{ due|date:"F Y" }} · {{ count }}</span> {% endfor %}
-        <p class="ob-muted mt-2 mb-0">В списке взносы, по которым в выбранном месяце нужно запросить счёт. Платёж может быть в следующем месяце. Сверьте переписку вне Flow.</p>
+        <p class="ob-muted mt-2 mb-0">Здесь собраны взносы, по которым пора запросить счёт в выбранном месяце. Сам платёж может быть позже. Проверьте переписку вне Flow. После правки правила обновите список.</p>
     </div>
     {% if pairs %}
     <div class="ob-scroll" role="region" tabindex="0" aria-label="Адресаты запросов">
         <table class="ob-recipients">
-            <thead><tr><th scope="col">Страховщик · филиал</th><th scope="col">Взносов</th><th scope="col">Срок запроса и полис</th><th scope="col">Адресат и проверка</th><th scope="col">Правило филиала</th></tr></thead>
+            <thead><tr><th scope="col">Страховщик</th><th scope="col">Филиал</th><th scope="col">Взносов</th><th scope="col">Срок запроса и полис</th><th scope="col">Адресат и проверка</th><th scope="col">Правило филиала</th></tr></thead>
             <tbody>
             {% for g in pairs %}
             <tr>
-                <td data-label="Страховщик и филиал">
-                    <div class="ob-orgs">
-                        {% insurer_logo g.insurer_obj size='small' %}
-                        {% branch_logo g.branch_obj size='small' %}
-                    </div>
-                </td>
+                <td data-label="Страховщик">{% insurer_logo g.insurer_obj size='small' %}</td>
+                <td data-label="Филиал">{% branch_logo g.branch_obj size='small' %}{% if g.cluster %}<small class="ob-cluster">Кластер {{ g.cluster }}</small>{% endif %}</td>
                 <td data-label="Взносов"><strong>{{ g.cases|length }}</strong><small class="ob-tag {% if g.ready == g.cases|length %}ob-requested{% else %}ob-gap{% endif %}">Подтверждено · {{ g.ready }}</small></td>
                 <td class="text-break" data-label="Срок запроса и полис">
                     {% for c in g.cases %}
@@ -54,7 +50,7 @@
                     {% endfor %}
                     {% if g.history %}<small>{{ g.history }}</small>{% endif %}
                 </td>
-                <td class="text-wrap" data-label="Правило"><a target="_blank" rel="noopener noreferrer" href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;insurer={{ g.insurer_id }}&amp;branch={{ g.branch_id }}&amp;{% if g.edit %}edit{% else %}new{% endif %}=1#route-editor">{% if g.edit %}Изменить{% else %}Создать{% endif %} правило ↗</a></td>
+                <td class="text-wrap" data-label="Правило">{% if request.user.is_staff and perms.policies.add_policy and perms.policies.add_paymentschedule %}<a target="_blank" rel="noopener noreferrer" href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;insurer={{ g.insurer_id }}&amp;branch={{ g.branch_id }}&amp;{% if g.edit %}edit{% else %}new{% endif %}=1#route-editor">{% if g.edit %}Изменить{% else %}Создать{% endif %} правило ↗</a>{% else %}<a href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;insurer={{ g.insurer_id }}&amp;branch={{ g.branch_id }}">Проверить правило</a>{% endif %}</td>
             </tr>
             {% endfor %}
             </tbody>

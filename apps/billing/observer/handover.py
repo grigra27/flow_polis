@@ -28,6 +28,7 @@ def next_check(now):
 def advise(row, receipt, month):
     # Only a result already disclosed by the existing reader may change the
     # reminder. A hidden result must not be inferred from the owner's ledger.
+    row.response_note = ""
     if receipt and (receipt.get("invoice") or not receipt.get("ticket")):
         row.waiting_resolved = receipt.get("status") != "absent"
         if row.waiting_resolved:
@@ -54,6 +55,7 @@ def advise(row, receipt, month):
             if moment
             else "Проверить ответ вручную. Срок наблюдения истёк."
         )
+        row.response_note = row.next_action
     elif status in ("same", "preliminary") and receipt.get("equal"):
         row.next_action = "Суммы предварительно совпадают. Перед отправкой в Альянс сверьте оригинал счёта."
     elif status in ("different", "preliminary"):
@@ -68,6 +70,7 @@ def advise(row, receipt, month):
         row.next_action = (
             "Сверьте счёт из ответа с графиком. Не отправляйте запрос повторно."
         )
+        row.response_note = row.next_action
     elif status or (receipt and receipt.get("message")):
         row.next_action = receipt.get(
             "message", "Результат не подтверждён. Проверьте ответ вручную."
@@ -169,6 +172,7 @@ def routes(context):
             "Один запрос на два адреса. Повторно не отправляйте. "
             "Результат проверки здесь не показан. Если ответов несколько, сверьте их вручную."
         )
+        waiting[pk].response_note = waiting[pk].next_action
     for group in context.get("address_groups", ()):
         for item in group["items"]:
             row = mapping.get(item["pk"])

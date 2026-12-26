@@ -83,7 +83,7 @@ def test_tag(cache, settings):
         "Найдено ответов <b>1",
         "Ждём ответа <b>2",
         "Ответ не подтверждён · 1",
-        "проектов <b>3",
+        "Новых проектов писем <b>3",
     ):
         assert phrase in out
     cache.get.return_value = None

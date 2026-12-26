@@ -1,0 +1,8 @@
+{% if item.destinations and not item.issues or item.destinations and item.attention == "addresses" %}
+<div class="ob-routing">
+    {% if item.state == "pending" %}
+    <small>Запрос в СК · {% if item.destinations.request %}<span class="text-success">адрес выбран</span>{% else %}<span class="ob-alert">уточните адрес</span>{% endif %}</small>
+    {% endif %}
+    <small>В Альянс · {% if item.destinations.forward %}<span class="text-success">адресаты выбраны</span>{% else %}<span class="ob-alert">уточните адресатов</span>{% endif %}</small>
+</div>
+{% endif %}

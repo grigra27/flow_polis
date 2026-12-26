@@ -1,0 +1,438 @@
+"""One visible decision for the desk and card. No lookup, receipt or mail access."""
+from dataclasses import dataclass, replace
+
+from .book_rules import MULTIPLE
+from .service import FORWARD
+from .waiting import MSK
+
+
+@dataclass(frozen=True)
+class Guidance:
+    question: str
+    why: str
+    action: str
+    target: str
+    link_label: str
+
+
+_LINKS = {
+    "": "",
+    "history": "История отправок",
+    "task": "Задача по взносу",
+    "invoice": "Сверка счёта",
+    "request_rule": "Правило запроса в СК",
+    "forward_rule": "Правило передачи в Альянс",
+}
+
+
+def tip(question, why, action, target=""):
+    return Guidance(question, why, action, target, _LINKS[target])
+
+
+def short_date(day):
+    return day.strftime("%d.%m.%Y")
+
+
+def _sent(row, kind):
+    for letter in row.letters:
+        if letter.accepted and letter.email.kind == kind and letter.email.sent_at:
+            return short_date(letter.email.sent_at.astimezone(MSK))
+    return ""
+
+
+# Only the categories already shown by the authenticated invoice reader are used.
+# No mail text, addresses, previous decisions, amounts or projections enter these tips.
+_RECEIPTS = {
+    "multiple": (
+        "Какой ответ относится к запросу?",
+        "В переписке несколько возможных ответов.",
+    ),
+    "relation": (
+        "Проверьте, на какой запрос пришёл ответ",
+        "Связь письма с этим запросом не подтверждена.",
+    ),
+    "no_pdf": (
+        "Найдите счёт в ответе страховщика",
+        "В ответе нет вложения в формате PDF.",
+    ),
+    "many_pdf": ("Какой из файлов — нужный счёт?", "В ответе несколько PDF."),
+    "uncertain": ("Проверьте ответ вручную", "Проверку ответа не удалось завершить."),
+    "no_label": ("Найдите итог к оплате", "В счёте не найдена строка с итогом."),
+    "no_rubles": (
+        "Уточните сумму в рублях",
+        "В счёте не удалось определить итог в рублях.",
+    ),
+    "policy_missing": (
+        "Найдите номер полиса в счёте",
+        "Билли не смог прочитать номер полиса.",
+    ),
+    "policy_other": (
+        "Проверьте номер полиса",
+        "В документе указан другой номер полиса.",
+    ),
+    "stale": (
+        "Сверьте счёт заново вручную",
+        "После предыдущей сверки данные изменились.",
+    ),
+    "withdrawal": (
+        "Какой счёт сейчас действует?",
+        "Страховщик мог отменить или заменить счёт.",
+    ),
+    "policy": (
+        "К какому полису относится счёт?",
+        "Номер полиса в документе не подтверждён.",
+    ),
+    "currency": ("Проверьте валюту в счёте", "Валюта платежа не подтверждена."),
+    "amount": (
+        "Уточните итог к оплате",
+        "Не удалось однозначно определить сумму в счёте.",
+    ),
+    "conflict": (
+        "Какая сумма верна?",
+        "В письме или документе указаны противоречивые суммы.",
+    ),
+    "document": (
+        "Проверьте документ страховщика",
+        "Не удалось подтвердить, что перед нами один счёт.",
+    ),
+    "oversize": (
+        "Откройте исходный счёт",
+        "Текст слишком длинный для автоматической сверки.",
+    ),
+    "document_unavailable": (
+        "Откройте исходный PDF",
+        "Билли не удалось прочитать счёт.",
+    ),
+    "denied": ("Проверьте счёт вручную", "Разрешения на чтение ответа не было."),
+    "review": ("Проверьте ответ вручную", "Сверка не завершена."),
+}
+
+
+def _invoice(row, status, forward_missing):
+    if row.invoice_tone == "conflict":
+        return tip(
+            "Проверьте расхождение в сумме",
+            "Сумма счёта отличается от суммы в графике.",
+            "Сверьте оригинал с графиком и уточните сумму у страховщика. Пока не передавайте счёт в Альянс.",
+            "invoice",
+        )
+    if row.invoice_tone == "requested":
+        if forward_missing:
+            return tip(
+                "Кому передать счёт в Альянс?",
+                "Предварительно суммы сходятся. Получатели в Альянсе не подтверждены.",
+                "Сверьте оригинал счёта и правило для филиала и менеджера. Пока не отправляйте письмо.",
+                "forward_rule",
+            )
+        return tip(
+            "Сверьте оригинал счёта",
+            "По предварительной сверке сумма совпала с графиком.",
+            "Проверьте номер полиса, сумму и реквизиты. Убедитесь, что счёт ещё не передали в Альянс.",
+            "invoice",
+        )
+    key = row.invoice_detail if row.invoice_detail in _RECEIPTS else status
+    question, why = _RECEIPTS.get(
+        key, ("Проверьте ответ вручную", "Билли не смог подтвердить результат сверки.")
+    )
+    return tip(
+        question,
+        why,
+        "Сверьте ответ, номер полиса и сумму с графиком. Пока не передавайте счёт в Альянс.",
+        "invoice",
+    )
+
+
+def _pending(row, today, request_missing, forward_missing):
+    when = short_date(row.deadline)
+    overdue = row.deadline < today
+    timing = (
+        f"Срок запроса прошёл {when}."
+        if overdue
+        else (
+            f"Срок запроса сегодня, {when}."
+            if row.deadline == today
+            else f"Запрос нужен к {when}."
+        )
+    )
+    if request_missing:
+        reason = (
+            "У страховщика несколько адресов."
+            if MULTIPLE in row.visible_issues
+            else "Адрес запроса не подтверждён."
+        )
+        return tip(
+            "На какой адрес запросить счёт?",
+            f"{timing} {reason}",
+            "Сверьте правило для страховщика и филиала. Проверьте, не запрашивали ли счёт вне Flow.",
+            "request_rule",
+        )
+    if forward_missing:
+        return tip(
+            "Кому передать счёт в Альянс?",
+            f"{timing} Адрес страховщика выбран, получатели в Альянсе не подтверждены.",
+            "Сверьте филиал и менеджера в правиле передачи. Уточните, не запрашивали ли счёт вне Flow.",
+            "forward_rule",
+        )
+    if row.deadline <= today:
+        return tip(
+            "Счёт уже запрашивали?",
+            f"{timing} В Flow отправка не подтверждена.",
+            "Проверьте переписку вне Flow и отметки в задаче. Не отправляйте запрос повторно.",
+            "task",
+        )
+    return tip(
+        "Срок запроса ещё не наступил",
+        timing,
+        "До этой даты проверьте, не запрашивали ли счёт вне Flow.",
+        "task",
+    )
+
+
+def _requested(row, forward_missing):
+    status = getattr(row, "invoice_status", None)
+    if status and status != "absent":
+        return _invoice(row, status, forward_missing)
+    if not row.waiting:
+        return tip(
+            "Уточните, что ответил страховщик",
+            "Отправка запроса отмечена, итог по взносу неясен.",
+            "Сверьте письма с задачей и перепиской вне Flow. Не отправляйте запрос повторно.",
+            "history",
+        )
+    wait = row.waiting
+    timing = f"Передача в Альянс — {short_date(row.transfer)}."
+    if wait.overdue:
+        timing = f"Срок передачи в Альянс прошёл {short_date(row.transfer)}."
+    reminder = (
+        "" if getattr(row, "response_note", "") else " Не отправляйте запрос повторно."
+    )
+    why = f"{wait.elapsed.capitalize()}. {timing}"
+    if wait.urgent or wait.remind:
+        return tip(
+            "Проверьте служебную почту сегодня."
+            if wait.urgent
+            else "Проверьте, не пришёл ли счёт напрямую.",
+            why,
+            "Сверьте переписку с менеджером." + reminder,
+            "history",
+        )
+    return tip(
+        "Ждём ответа страховщика",
+        why,
+        "Если счёт пришёл напрямую, сверьте его с графиком." + reminder,
+        "history",
+    )
+
+
+def _problem(row, issues):
+    due = short_date(row.payment.due_date)
+    duplicate = next((i for i in issues if i.startswith("Риск дубля")), None)
+    if duplicate or any("несколько успешных попыток" in i for i in issues):
+        if duplicate:
+            name = (
+                "с запросом в СК"
+                if "запрос в СК" in duplicate
+                else "со счётом в Альянс"
+            )
+            count = duplicate.rsplit(" ", 1)[-1].rstrip(".")
+            reason = f"Писем {name} — {count}."
+        else:
+            reason = "У одного письма несколько успешных попыток отправки."
+        return tip(
+            "Не ушло ли письмо дважды?",
+            reason,
+            "Сверьте получателей и время отправки каждого письма. Повторно ничего не отправляйте.",
+            "history",
+        )
+    if row.payment.alliance_paid:
+        return tip(
+            "Когда Альянс оплатил взнос?",
+            f"Оплата отмечена, но дата не указана. Дата по графику — {due}.",
+            "Сверьте оплату с графиком и подтверждением платежа. До уточнения не запрашивайте новый счёт.",
+            "task",
+        )
+    if not row.source_available:
+        return tip(
+            "Проверьте историю писем",
+            "Flow не смог получить сведения об отправках.",
+            "Обратитесь к администратору. До восстановления истории ничего не отправляйте.",
+            "task",
+        )
+    if row.state == "unknown":
+        return tip(
+            "Письмо действительно ушло?",
+            "Нет достоверного результата отправки.",
+            "Сверьте последние попытки и папку «Отправленные». Не отправляйте письмо повторно.",
+            "history",
+        )
+    if row.state == "conflict" or any(i.startswith("Письмо №") for i in issues):
+        return tip(
+            "Сверьте отметки об отправке",
+            "Статус письма не совпадает с историей попыток.",
+            "Сравните даты и результат последней попытки. Пока не отправляйте письмо повторно.",
+            "history",
+        )
+    if row.state == "preparation" or "Сбой подготовки до начала отправки." in issues:
+        return tip(
+            "Проверьте, почему письмо не подготовилось",
+            "Ошибка возникла до начала отправки.",
+            "Сверьте адреса и вложения в задаче. Проверьте другие попытки отправки.",
+            "history",
+        )
+    if row.state == "refused" or "Получен подтверждённый отказ SMTP." in issues:
+        return tip(
+            "Уточните причину отказа",
+            "Почтовая служба отклонила письмо.",
+            "Проверьте адрес получателя и историю отправок. Не дублируйте письмо.",
+            "history",
+        )
+    if any(i.startswith("Нет периода") for i in issues):
+        return tip(
+            "Проверьте месяц взноса",
+            f"Для взноса на {due} нет месяца в «Очередных взносах».",
+            "Сверьте дату в графике и список месяцев в разделе «Платежи».",
+            "task",
+        )
+    if not row.task:
+        return tip(
+            "Почему нет задачи по взносу?",
+            f"Взнос на {due} есть в графике, но задачи нет.",
+            "Сверьте полис и дату в разделе «Очередные взносы». Уточните, не работали ли со взносом вне Flow.",
+            "task",
+        )
+    if any(i.startswith("Период задачи") for i in issues):
+        return tip(
+            "За какой месяц этот взнос?",
+            f"Задача за {row.task.period.code}, дата по графику — {due}.",
+            "Сравните месяц задачи с датой платежа по полису. До сверки не запрашивайте счёт.",
+            "task",
+        )
+    if any(i.startswith("Срок запроса в задаче") for i in issues):
+        deadline = row.task.invoice_request_deadline
+        actual = short_date(deadline) if deadline else "не указан"
+        return tip(
+            "Уточните срок запроса",
+            f"В задаче срок — {actual}, по графику — {short_date(row.deadline)}.",
+            "Сверьте дату взноса и срок в задаче. Не дублируйте запрос.",
+            "task",
+        )
+    if any(i.startswith("ДФА") for i in issues):
+        return tip(
+            "Договор ещё действует?",
+            "Договор отмечен действующим, но есть дата закрытия."
+            if row.payment.policy.dfa_active
+            else "Договор закрыт без даты.",
+            "Сверьте дату закрытия договора и дату взноса. Уточните, нужен ли счёт.",
+            "task",
+        )
+    if issues or row.state == "marked":
+        reason = (
+            issues[0] if issues else "В задаче есть отметка без подтверждения отправки."
+        )
+        if "без подтверждения SMTP" in reason:
+            reason = reason.replace(
+                "без подтверждения SMTP", "без подтверждения отправки"
+            )
+        return tip(
+            "Сверьте статус задачи",
+            reason,
+            "Сравните отметки в задаче с отправленными письмами. До проверки ничего не отправляйте.",
+            "history" if row.letters else "task",
+        )
+
+
+def annotate(row, today, *, archived, viewer_id):
+    """Called after all eligibility checks, using only this viewer's visible evidence."""
+    row.responsibility = ""
+    if row.attention in {"help", "addresses"}:
+        if not row.task:
+            row.responsibility = "Нет задачи"
+        elif row.task.responsible_id is None:
+            row.responsibility = "Ответственный не назначен"
+        elif row.task.responsible_id == viewer_id:
+            row.responsibility = "Вы отвечаете за взнос"
+        else:
+            row.responsibility = "Другой ответственный"
+    active = bool(row.proposal and not archived and not row.forwards)
+    row.can_request_rule = active and row.state == "pending"
+    destinations = getattr(row, "destinations", None) or {}
+    missing_request = row.can_request_rule and destinations.get("request") is False
+    missing_forward = active and destinations.get("forward") is False
+    row.can_forward_rule = active and (
+        row.state == "requested" or (row.state == "pending" and missing_forward)
+    )
+    issues = [i for i in row.visible_issues if i != MULTIPLE]
+    guide = _problem(row, issues)
+    extra = []
+    if (
+        active
+        and row.deadline < today
+        and (row.state in {"draft", "cancelled"} or (guide and row.state == "pending"))
+    ):
+        extra.append(f"Срок запроса прошёл {short_date(row.deadline)}.")
+    if guide:
+        if archived:
+            extra.append("Месяц в архиве.")
+        if row.payment.alliance_paid and guide.target == "history":
+            extra.append("Оплата отмечена без даты.")
+        if missing_request:
+            extra.append("Адрес запроса в СК не подтверждён.")
+        if len(issues) > 1:
+            extra.append(f"Всего замечаний в карточке — {len(row.visible_issues)}.")
+    elif archived or not row.proposal:
+        guide = tip(
+            "Месяц в архиве" if archived else "Задача сейчас недоступна",
+            f"Дата взноса по графику — {short_date(row.payment.due_date)}.",
+            "Можно посмотреть прежние отметки. Не повторяйте отправку.",
+            "history" if row.letters else "task",
+        )
+    elif row.state == "forwarded":
+        sent = _sent(row, FORWARD)
+        fact = (
+            f"Счёт отправлен в Альянс {sent}."
+            if sent
+            else "В Flow отмечена отправка в Альянс."
+        )
+        guide = tip(
+            "Повторно не отправляйте",
+            fact + " Получение письма не подтверждено.",
+            "Уточнять прежний адрес страховщика не нужно."
+            if row.address_info_only
+            else "По счёту больше ничего делать не нужно.",
+            "history",
+        )
+    elif row.state == "queued":
+        guide = tip(
+            "Письмо ждёт отправки",
+            "Письмо в очереди, результата ещё нет.",
+            "Дождитесь результата. Не создавайте второе письмо.",
+            "history",
+        )
+    elif row.state == "draft":
+        guide = tip(
+            "Проверьте черновик",
+            "Письмо подготовлено. Отправка не подтверждена.",
+            "Проверьте адресата и переписку вне Flow. Не создавайте второе письмо.",
+            "history",
+        )
+    elif row.state == "cancelled":
+        guide = tip(
+            "Почему отменили письмо?",
+            "В Flow есть отменённое письмо.",
+            "Уточните причину отмены у сотрудника и проверьте переписку.",
+            "history",
+        )
+    elif row.state == "pending":
+        guide = _pending(row, today, missing_request, missing_forward)
+    elif row.state == "requested":
+        guide = _requested(row, missing_forward)
+    else:
+        guide = tip(
+            "Проверьте статус взноса",
+            "Данных для вывода недостаточно.",
+            "Сверьте задачу с графиком. До проверки ничего не отправляйте.",
+            "task",
+        )
+    if missing_forward and guide.target != "forward_rule":
+        extra.append("Получатели в Альянсе не подтверждены.")
+    row.guidance = replace(guide, why=" ".join([guide.why, *extra])) if extra else guide

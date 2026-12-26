@@ -20,8 +20,8 @@ from .delivery import PREPARATION, SMTP_ACCEPTED
 
 from ..models import BillingPeriod
 from ..services import add_months, parse_period_code, visible_period_months
-from . import attention
-from .invoice_list import annotate_page, label as invoice_label
+from . import attention, guidance
+from .invoice_list import annotate_page, display_result
 from .service import FORWARD, STATES, observe_month
 from .waiting import annotate_waiting
 
@@ -93,6 +93,13 @@ def _list_context(request, month, rows, period, today):
         if params.get("insurer") and str(policy.insurer_id) != params["insurer"]:
             continue
         if params.get("cluster") and str(row.cluster) != params["cluster"]:
+            continue
+        responsible = row.task.responsible_id if row.task else None
+        if params.get("owner") == "mine" and (
+            responsible is None or responsible != request.user.pk
+        ):
+            continue
+        if params.get("owner") == "free" and responsible is not None:
             continue
         if params.get("state") and row.state != params["state"]:
             continue
@@ -256,12 +263,11 @@ def observer(request, payment_id=None):
 
         context["handover"] = project(request, rows[0], context["one_reply"], month)
         result = context["one_reply"] or {}
-        tone = (
-            invoice_label(result)[1]
-            if result.get("invoice") and not result.get("ticket")
-            else None
+        if result.get("invoice") and not result.get("ticket"):
+            display_result(rows[0], result)
+        attention.classify(
+            rows[0], today, invoice_tone=getattr(rows[0], "invoice_tone", None)
         )
-        attention.classify(rows[0], today, invoice_tone=tone)
         template = "billing/observer/payment.html"
     else:
         context.update(_list_context(request, month, rows, period, today))
@@ -294,6 +300,9 @@ def observer(request, payment_id=None):
     # The original issue strings participate in review signatures. Translate
     # only the rendered rows, after all eligibility and revision checks.
     for item in [context["row"]] if payment_id is not None else context["page"]:
+        guidance.annotate(
+            item, today, archived=context["archived"], viewer_id=request.user.pk
+        )
         item.issues = [
             issue.replace("без подтверждения SMTP", "без подтверждения отправки")
             .replace(

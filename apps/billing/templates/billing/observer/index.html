@@ -1,6 +1,5 @@
 {% extends "billing/observer/base.html" %}
-{% load currency_filters insurer_tags %}
-{% load billy_activity %}
+{% load currency_filters insurer_tags billy_activity %}
 {% block observation %}
 {% billy_activity %}
 <div class="ob-line ob-period">
@@ -17,65 +16,73 @@
     </details>
     {% endif %}
     {% if address_groups %}<a class="ob-shortcut" href="#addresses"><i class="bi bi-person-lines-fill"></i> Проверить адреса · {{ address_groups|length }}</a>{% endif %}
-    {% if can_review_recipients %}<a class="btn-mgr-edit ob-shortcut" href="?period={{ code }}&amp;recipients=1"><i class="bi bi-person-check"></i> Адресаты по сроку запроса</a>{% endif %}
+    {% if can_review_recipients %}<a class="ob-shortcut" href="?period={{ code }}&amp;recipients=1"><i class="bi bi-person-check"></i> Адресаты по сроку запроса</a>{% endif %}
 </div>
-<nav class="ob-switcher" aria-label="Отбор взносов">
+<nav class="ob-switcher" aria-label="Взносы за выбранный месяц">
     <div class="ob-focus" role="group" aria-label="Что требует внимания">
         {% for key,label,count in attention_counters %}
         <a class="ob-pick ob-pick-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>
-            <i aria-hidden="true" class="bi {% if key == 'help' %}bi-exclamation-circle{% elif key == 'addresses' %}bi-envelope-at{% elif key == 'info' %}bi-info-circle{% else %}bi-clock{% endif %}"></i>
+            <i aria-hidden="true" class="bi {% if key == 'help' %}bi-exclamation-triangle{% elif key == 'addresses' %}bi-envelope-at{% elif key == 'info' %}bi-info-circle{% else %}bi-clock{% endif %}"></i>
             <span>{{ label }}</span><strong>{{ count }}</strong>
         </a>
         {% endfor %}
     </div>
-    <div class="ob-stats" role="group" aria-label="Сверка по выбранным фильтрам">
-        {% for key,label,count in counters %}
-        <a class="ob-stat ob-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>
-            <span>{% if key == "review" %}Все замечания{% else %}{{ label }}{% endif %}</span><strong>{{ count }}</strong>
-        </a>
-        {% endfor %}
-    </div>
+    <p class="ob-muted">Начните с «Нужна помощь». Здесь взносы за выбранный месяц с учётом фильтров, а в сводке выше — все месяцы. Срочные запросы могут быть и в «Ждём ответа».</p>
 </nav>
 <section id="ob-worklist" class="mgr-section ob-list" aria-label="Рабочий список">
     <form class="ob-filters" method="get" role="search">
         <input type="hidden" name="scope" value="{{ scope }}">
-        <label>Период<select name="period">
+        <label>Месяц платежа<select name="period">
             {% for key,value in months %}<option value="{{ key }}" {% if code == key %}selected{% endif %}>{{ value|date:"F Y"|capfirst }}</option>{% endfor %}
         </select></label>
-        <label>Поиск<input type="search" name="q" value="{{ search }}" placeholder="Полис, филиал, страховщик" maxlength="150"></label>
+        <label>Поиск<input type="search" name="q" value="{{ search }}" placeholder="Номер полиса…" title="Поиск по номеру полиса, филиалу или страховщику" maxlength="150"></label>
+        <label>Страховщик<select name="insurer">
+            <option value="">Все</option>
+            {% for id,name in insurers %}<option value="{{ id }}" {% if request.GET.insurer == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></label>
         <label>Филиал<select name="branch">
-            <option value="">Все филиалы</option>
+            <option value="">Все</option>
             {% for id,name in branches %}<option value="{{ id }}" {% if request.GET.branch == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
         </select></label>
         <label>Кластер<select name="cluster">
-            <option value="">Оба кластера</option>
+            <option value="">Все</option>
             <option value="1" {% if request.GET.cluster == "1" %}selected{% endif %}>Кластер 1</option>
             <option value="2" {% if request.GET.cluster == "2" %}selected{% endif %}>Кластер 2</option>
         </select></label>
-        <label>Страховщик<select name="insurer">
-            <option value="">Все страховщики</option>
-            {% for id,name in insurers %}<option value="{{ id }}" {% if request.GET.insurer == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
-        </select></label>
         <label>Состояние<select name="state">
-            <option value="">Все состояния</option>
+            <option value="">Все</option>
             {% for key,name in states %}<option value="{{ key }}" {% if request.GET.state == key %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></label>
+        <label>Ответственный<select name="owner">
+            <option value="">Все</option>
+            <option value="mine" {% if request.GET.owner == "mine" %}selected{% endif %}>Я</option>
+            <option value="free" {% if request.GET.owner == "free" %}selected{% endif %}>Не назначен</option>
         </select></label>
         <button type="submit">Применить</button><a href="?period={{ code }}">Сбросить</a>
     </form>
     <div class="mgr-section-head">
         <h3>{% if scope == "review" %}Все замечания{% else %}{{ scope_label }}{% endif %} · {{ page.paginator.count }}</h3>
-        <span class="ob-muted">Счёт в Альянс · ориентир за 14 дней до платежа</span>
+        <nav class="ob-stats" aria-label="Сверка по выбранным фильтрам">
+            {% for key,label,count in counters %}
+            <a class="ob-stat ob-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>
+                <span>{% if key == "review" %}Все замечания{% else %}{{ label }}{% endif %}</span><strong>{{ count }}</strong>
+            </a>
+            {% endfor %}
+        </nav>
     </div>
     {% if missing_routes %}
-    <details class="mx-3 mb-3">
+    <details class="ob-missing" open>
         <summary>Где уточнить адреса · ближайший срок {{ missing_routes.0.deadline|date:"d.m.Y" }}</summary>
-        <ul class="mt-2 mb-0">
+        <p class="ob-muted">Числа показывают, для скольких взносов не выбран адрес. Выберите страховщика и филиал, затем откройте вопрос по взносу.</p>
+        <div class="ob-pairs">
             {% for pair in missing_routes %}
-            <li>{{ pair.deadline|date:"d.m" }} · <a href="{% querystring insurer=pair.insurer_id branch=pair.branch_id page=None %}">{{ pair.insurer }} · {{ pair.branch }}</a>
-                {% if pair.request %} · запрос в СК — {{ pair.request }}{% endif %}{% if pair.forward %} · передача в Альянс — {{ pair.forward }}{% endif %}
-            </li>
+            <a href="{% querystring insurer=pair.insurer_id branch=pair.branch_id page=None %}#ob-worklist">
+                <span><strong>{{ pair.insurer }} · {{ pair.branch }}</strong>{% if pair.cluster %}<small>Кластер {{ pair.cluster }}</small>{% endif %}</span>
+                <span>{% if pair.request %}Запрос в СК · {{ pair.request }}{% endif %}{% if pair.request and pair.forward %}<br>{% endif %}{% if pair.forward %}Счёт в Альянс · {{ pair.forward }}{% endif %}</span>
+                <span>до {{ pair.deadline|date:"d.m" }} <i aria-hidden="true" class="bi bi-chevron-right"></i></span>
+            </a>
             {% endfor %}
-        </ul>
+        </div>
     </details>
     {% endif %}
     {% if page.object_list %}
@@ -84,50 +91,53 @@
             <thead>
                 <tr>
                     <th scope="col">Полис</th>
-                    <th scope="col">Страховщик и филиал</th>
-                    <th scope="col">Взнос и дата платежа</th>
+                    <th scope="col">Страховщик</th>
+                    <th scope="col">Филиал</th>
+                    <th scope="col">Взнос и дата</th>
                     <th scope="col">Сроки</th>
                     <th scope="col">Состояние</th>
-                    <th scope="col">Следующий шаг</th>
+                    <th scope="col">Что проверить</th>
                 </tr>
             </thead>
             <tbody>
             {% for item in page %}
+            {% url 'digital_employees:payment' item.payment.pk as card_url %}
             {% with policy=item.payment.policy %}
-            <tr{% if "Риск дубля" in item.issues.0 %} class="ob-risk"{% endif %}>
+            <tr class="ob-pick-{{ item.attention }}{% if 'Риск дубля' in item.issues.0 %} ob-risk{% endif %}">
                 <td data-label="Полис">
-                    <a href="{% url 'digital_employees:payment' item.payment.pk %}{% querystring period=code %}">{{ policy.policy_number|default:"Без номера" }} ›</a>
+                    <a href="{{ card_url }}{% querystring period=code %}">{{ policy.policy_number|default:"Без номера" }}</a>
                     <small>Год {{ item.payment.year_number }} · Взнос № {{ item.payment.installment_number }}</small>
                 </td>
-                <td data-label="Страховщик и филиал">
-                    <div class="ob-orgs">
-                        {% insurer_logo policy.insurer size='small' %}
-                        {% branch_logo policy.branch size='small' %}
-                    </div>
-                    <small class="ob-cluster">Кластер {{ item.cluster }}</small>
-                </td>
-                <td data-label="Взнос и дата платежа" class="ob-num">
+                <td data-label="Страховщик">{% insurer_logo policy.insurer size='small' %}</td>
+                <td data-label="Филиал">{% branch_logo policy.branch size='small' %}<small class="ob-cluster">Кластер {{ item.cluster }}</small></td>
+                <td data-label="Взнос и дата" class="ob-num">
                     {{ item.payment.amount|rub_compact }} ₽<small>{{ item.payment.due_date|date:"d.m.Y" }}</small>
                 </td>
                 <td data-label="Сроки">
                     <div class="ob-dates">
-                        <span>Запрос</span><strong>{{ item.deadline|date:"d.m.Y" }}</strong>
+                        <span>Запрос</span><strong{% if item.deadline < today and item.state == "pending" and item.proposal %} class="ob-late"{% endif %}>{{ item.deadline|date:"d.m.Y" }}</strong>
                         {% if item.task and item.task.invoice_request_deadline != item.deadline %}<span class="ob-alert">В задаче</span><span class="ob-alert">{{ item.task.invoice_request_deadline|date:"d.m.Y" }}</span>{% endif %}
-                        <span>В Альянс</span><span>{{ item.transfer|date:"d.m.Y" }}</span>
+                        <span>В Альянс</span><span{% if item.waiting.overdue %} class="ob-late"{% endif %}>{{ item.transfer|date:"d.m.Y" }}</span>
                     </div>
                 </td>
                 <td data-label="Состояние">
-                    <span class="ob-tag ob-{{ item.state }}">{{ item.label }}</span>
+                    {% include "billing/observer/status.html" with item=item only %}
                     {% if item.invoice_label %}<small><span class="ob-tag ob-{{ item.invoice_tone }}">Сверка · {{ item.invoice_label }}</span></small>{% endif %}
-                    {% if item.attention and item.attention != "waiting" %}
-                    <small class="ob-category ob-pick-{{ item.attention }}">{{ item.attention_label }}</small>
-                    {% endif %}
-                    {% if item.attention_reason %}<small class="ob-alert">{{ item.attention_reason }}</small>{% endif %}
-                    {% if item.issues %}
-                    <small{% if not item.address_info_only %} class="ob-alert"{% endif %}>{{ item.issues.0 }}{% if item.issues|length > 1 %} <b>+{{ item.issues|length|add:"-1" }}</b>{% endif %}</small>
-                    {% endif %}
+                    {% if item.state == "pending" or item.attention == "addresses" %}{% include "billing/observer/destinations.html" with item=item only %}{% endif %}
+                    {% if item.waiting %}<small>{{ item.waiting.elapsed|capfirst }}{% if item.waiting.overdue %} · срок прошёл{% endif %}</small>{% endif %}
+                    {% if item.state == "pending" and item.deadline < today and item.proposal %}<small class="ob-late">Срок запроса прошёл</small>{% endif %}
+                    {% if item.state == "forwarded" %}<small>Доставка не подтверждена</small>{% endif %}
+                    {% if item.response_note %}<small>{{ item.response_note }}</small>{% endif %}
                 </td>
-                <td data-label="Следующий шаг" class="ob-next">{% include "billing/observer/step.html" with item=item only %}</td>
+                <td data-label="Что проверить" class="ob-next">
+                    {% if item.attention %}<small class="ob-category">{{ item.attention_label }}{% if item.issues|length > 1 %} · {{ item.issues|length }} {{ item.issues|length|ru_pluralize:"замечание,замечания,замечаний" }}{% endif %}</small>{% endif %}
+                    <a class="ob-open" href="{{ card_url }}{% querystring period=code %}">
+                        <span>{{ item.guidance.question }}</span>
+                        <i aria-hidden="true" class="bi bi-arrow-right"></i>
+                        <span class="visually-hidden">К взносу № {{ item.payment.installment_number }} по полису {{ policy.policy_number }}</span>
+                    </a>
+                    {% if item.responsibility %}<small class="ob-owner"><i aria-hidden="true" class="bi bi-person"></i> {{ item.responsibility }}</small>{% endif %}
+                </td>
             </tr>
             {% endwith %}
             {% endfor %}
@@ -135,7 +145,7 @@
         </table>
     </div>
     {% else %}
-    <p class="ob-empty">{% if empty_month %}В этом месяце нет подходящих взносов по графику.{% else %}Нет совпадений. Измените фильтры или выберите «По графику».{% endif %}</p>
+    <p class="ob-empty">{% if empty_month %}В этом месяце нет подходящих взносов по графику.{% elif scope == "help" %}По выбранным фильтрам Билли не нужна помощь. <a href="{% querystring scope='all' page=None period=code %}">Показать взносы по графику</a>{% else %}Нет совпадений. Измените фильтры или выберите «По графику».{% endif %}</p>
     {% endif %}
     {% if page.has_other_pages %}
     <nav aria-label="Страницы взносов" class="ob-pages">
@@ -145,7 +155,7 @@
     </nav>
     {% endif %}
 </section>
-<p class="ob-muted">Здесь показаны неоплаченные взносы по действующим полисам с участием брокера. Через два дня после запроса или при наступлении срока передачи в Альянс взнос из «Ждём ответа» также виден в «Нужна помощь». Задача может быть в другом месяце.</p>
+<p class="ob-muted">Показаны взносы без даты оплаты по действующим полисам с участием брокера. Ориентир для передачи счёта в Альянс — за 14 дней до платежа. Через два дня после запроса или в срок передачи взнос из «Ждём ответа» также попадает в «Нужна помощь». Задача может относиться к другому месяцу.</p>
 {% include "billing/observer/addresses.html" %}
 {% if address_groups %}<a class="ob-return" href="#ob-worklist">↑ К списку взносов</a>{% endif %}
 {% endblock %}

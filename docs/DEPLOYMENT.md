@@ -4,7 +4,7 @@
 [controller.py](../scripts/deploy/controller.py),
 [gate.py](../scripts/deploy/gate.py), [install.sh](../scripts/deploy/install.sh),
 [Compose](../docker-compose.prod.yml) и
-[security override](../scripts/deploy/security.override.yml) 2026-11-11.
+[security override](../scripts/deploy/security.override.yml) 2026-11-11. Изменения учтены по `ffa5940` от 24 декабря 2026 года.
 Здесь объединены релизы, подготовка сервера и справочник production Compose.
 Состояние конкретного сервера проверяется отдельно.
 
@@ -19,7 +19,9 @@
 сверяя SHA, digest и защищённую конфигурацию по обычной процедуре.
 
 1. **validate** проверяет Compose с примером окружения и обязательные файлы.
-2. **test** запускает весь pytest на Python 3.12 с `config.test_settings`.
+2. **test** запускает pytest на Python 3.12 с `config.test_settings`, затем
+   отдельно [тесты блокировок Flow](../tests/README.md#блокировки-flow-на-postgresql)
+   на PostgreSQL 15.
 3. **build** один раз собирает `linux/amd64` с revision commit SHA. Готовый
    образ проверяется запуском Python, Redis broker round trip и bootstrap
    PostgreSQL 15: миграции, начальные справочники, `check --deploy`, отсутствие
@@ -102,6 +104,27 @@ Bind mounts: `logs/`, `logs/nginx/`, `nginx/*.conf`, `certbot/conf/`,
 `/app/server_backups:ro`. Удаление named volumes удаляет данные.
 `POSTGRES_*` из `.env.prod` маппируются в `DB_*` приложений;
 [параметры и приоритет](ENVIRONMENT_VARIABLES.md).
+
+## Разовая проверка ответа
+
+Перед выпуском проверьте политику хоста. Для версии
+[security.override.yml](../scripts/deploy/security.override.yml) из репозитория
+администратор заранее готовит два каталога. Compose не создаёт их автоматически.
+Контроллер проверяет владельцев, права и родительские каталоги.
+
+| Каталог хоста | Внутри web | Владелец и режим на хосте |
+|---|---|---|
+| `/etc/onlinepolis-deploy/one-reply` | `/etc/flow-one-reply`, чтение | root:10001, 0750 |
+| `/var/lib/onlinepolis-deploy/one-reply-ledger` | `/var/lib/flow-one-reply`, запись журнала | 10001:10001, 0700 |
+
+Эти подключения и `BILLY_ONE_REPLY_FILE` предназначены только для web.
+Каталог допуска пуст либо содержит единственный `approval.json`
+(root:10001, 0440, от 1 до 4096 байт). Наличие файла разрешает контроллеру
+**только status и health**. Остановите выпуск и согласуйте с владельцем
+завершение проверки и отзыв допуска до upload, activate или rollback.
+Не удаляйте журнал и не публикуйте содержимое допуска в логах.
+Проверки реализованы в `one_reply_storage`, `one_reply_service` и `execute`
+[контроллера](../scripts/deploy/controller.py).
 
 ## Что обновляет релиз
 
@@ -196,7 +219,7 @@ SSH-доступа не устанавливает Docker, данные, DNS и�
 3. Проверенные Compose, Nginx и host-скрипты в `/root/insurance_broker`,
    `.env.prod` с корректными параметрами, root:root и `0600`.
 4. Named volumes, logs/certbot и запись UID/GID `10001:10001` в рабочие
-   каталоги приложения.
+   каталоги приложения. Подготовьте также [каталоги web](#разовая-проверка-ответа).
 5. Проверенный образ, данные либо проверенный комплект БД/media, миграции
    и static. Для переезда — [план восстановления](BACKUP_RESTORE.md).
 6. Работающие семь сервисов, включая существующие web/worker/beat перед

@@ -1,7 +1,10 @@
 # Ротация секретов Onlinepolis
 
-Сверено с [settings.py](../config/settings.py), [production policy](../scripts/deploy/security.override.yml) 2026-11-11.
+Сверено с [settings.py](../config/settings.py), [production policy](../scripts/deploy/security.override.yml) 2026-11-11. Изменения учтены по `ffa5940` от 24 декабря 2026 года.
 Эффективные серверные значения и состояние доступа проверяются отдельно.
+
+Перед пересозданием web проверьте [ограничения разового допуска](DEPLOYMENT.md#разовая-проверка-ответа).
+Согласуйте завершение проверки с владельцем и сохраните журнал.
 
 Процедура для администратора production. Подготовлена 2026-11-06,
 актуализирована 2026-11-07 для кода на Django 5.2 LTS, PostgreSQL 15,

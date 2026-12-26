@@ -1,6 +1,6 @@
 # Переменные окружения
 
-Сверено по обращениям к конфигурации в исходном коде 2026-11-11.
+Сверено по обращениям к конфигурации в исходном коде 2026-11-11. Изменения учтены по `ffa5940` от 24 декабря 2026 года.
 Таблица ниже содержит **значения по умолчанию в коде**, а не секреты и не
 эффективное окружение production. При проверке реальные `.env` не читались.
 
@@ -31,46 +31,46 @@ Production использует **один `.env.prod`**. Compose передаё
 | `DEBUG` | Режим разработки | `True` | `bool` | [config/settings.py:26](../config/settings.py#L26) |
 | `ALLOWED_HOSTS` | Разрешённые Host | `localhost,127.0.0.1` | `Csv()` | [config/settings.py:27](../config/settings.py#L27) |
 | `SECRET_KEY_FALLBACKS_JSON` | JSON-массив прежних ключей для плановой ротации | `[]` | `строка` | [config/settings.py:43](../config/settings.py#L43) |
-| `SENTRY_DSN` | Подключение Sentry | `пусто` | `строка` | [config/settings.py:86](../config/settings.py#L86) |
-| `SENTRY_RELEASE` | Метка релиза Sentry | `unknown` | `строка` | [config/settings.py:116](../config/settings.py#L116) |
-| `DB_NAME` | Пусто → SQLite, иначе PostgreSQL | `пусто` | `строка` | [config/settings.py:230](../config/settings.py#L230) |
-| `DB_USER` | Роль PostgreSQL | `postgres` | `строка` | [config/settings.py:237](../config/settings.py#L237) |
-| `DB_PASSWORD` | Пароль роли | `пусто` | `строка` | [config/settings.py:238](../config/settings.py#L238) |
-| `DB_HOST` | Адрес PostgreSQL | `localhost` | `строка` | [config/settings.py:239](../config/settings.py#L239) |
-| `DB_PORT` | Порт PostgreSQL | `5432` | `строка` | [config/settings.py:240](../config/settings.py#L240) |
-| `BACKUP_BASE_DIR` | Базовый каталог поиска копий приложением | `пусто` | `строка` | [config/settings.py:301](../config/settings.py#L301) |
-| `BACKUP_DB_DIR` | Явный каталог DB-копий для приложения | `пусто` | `строка` | [config/settings.py:302](../config/settings.py#L302) |
-| `BACKUP_MEDIA_DIR` | Явный каталог media-копий для приложения | `пусто` | `строка` | [config/settings.py:303](../config/settings.py#L303) |
-| `CELERY_BROKER_URL` | Broker фоновых задач | `redis://localhost:6379/0` | `строка` | [config/settings.py:309](../config/settings.py#L309) |
-| `CELERY_RESULT_BACKEND` | Хранилище результатов Celery | `redis://localhost:6379/0` | `строка` | [config/settings.py:310](../config/settings.py#L310) |
-| `EMAIL_BACKEND` | Общая Django-почта, отдельно от communications | `django.core.mail.backends.console.EmailBackend` | `строка` | [config/settings.py:322](../config/settings.py#L322) |
-| `EMAIL_HOST` | SMTP общей Django-почты | `smtp.gmail.com` | `строка` | [config/settings.py:325](../config/settings.py#L325) |
-| `EMAIL_PORT` | SMTP-порт Django | `587` | `int` | [config/settings.py:326](../config/settings.py#L326) |
-| `EMAIL_USE_TLS` | STARTTLS общей Django-почты | `True` | `bool` | [config/settings.py:327](../config/settings.py#L327) |
-| `EMAIL_HOST_USER` | Django SMTP login | `пусто` | `строка` | [config/settings.py:328](../config/settings.py#L328) |
-| `EMAIL_HOST_PASSWORD` | Django SMTP password | `пусто` | `строка` | [config/settings.py:329](../config/settings.py#L329) |
+| `SENTRY_DSN` | Подключение Sentry | `пусто` | `строка` | [config/settings.py:106](../config/settings.py#L106) |
+| `SENTRY_RELEASE` | Метка релиза Sentry | `unknown` | `строка` | [config/settings.py:136](../config/settings.py#L136) |
+| `DB_NAME` | Пусто → SQLite, иначе PostgreSQL | `пусто` | `строка` | [config/settings.py:254](../config/settings.py#L254) |
+| `DB_USER` | Роль PostgreSQL | `postgres` | `строка` | [config/settings.py:261](../config/settings.py#L261) |
+| `DB_PASSWORD` | Пароль роли | `пусто` | `строка` | [config/settings.py:262](../config/settings.py#L262) |
+| `DB_HOST` | Адрес PostgreSQL | `localhost` | `строка` | [config/settings.py:263](../config/settings.py#L263) |
+| `DB_PORT` | Порт PostgreSQL | `5432` | `строка` | [config/settings.py:264](../config/settings.py#L264) |
+| `BACKUP_BASE_DIR` | Базовый каталог поиска копий приложением | `пусто` | `строка` | [config/settings.py:325](../config/settings.py#L325) |
+| `BACKUP_DB_DIR` | Явный каталог DB-копий для приложения | `пусто` | `строка` | [config/settings.py:326](../config/settings.py#L326) |
+| `BACKUP_MEDIA_DIR` | Явный каталог media-копий для приложения | `пусто` | `строка` | [config/settings.py:327](../config/settings.py#L327) |
+| `CELERY_BROKER_URL` | Broker фоновых задач | `redis://localhost:6379/0` | `строка` | [config/settings.py:333](../config/settings.py#L333) |
+| `CELERY_RESULT_BACKEND` | Хранилище результатов Celery | `redis://localhost:6379/0` | `строка` | [config/settings.py:335](../config/settings.py#L335) |
+| `EMAIL_BACKEND` | Общая Django-почта, отдельно от communications | `django.core.mail.backends.console.EmailBackend` | `строка` | [config/settings.py:347](../config/settings.py#L347) |
+| `EMAIL_HOST` | SMTP общей Django-почты | `smtp.gmail.com` | `строка` | [config/settings.py:349](../config/settings.py#L349) |
+| `EMAIL_PORT` | SMTP-порт Django | `587` | `int` | [config/settings.py:350](../config/settings.py#L350) |
+| `EMAIL_USE_TLS` | STARTTLS общей Django-почты | `True` | `bool` | [config/settings.py:351](../config/settings.py#L351) |
+| `EMAIL_HOST_USER` | Django SMTP login | `пусто` | `строка` | [config/settings.py:352](../config/settings.py#L352) |
+| `EMAIL_HOST_PASSWORD` | Django SMTP password | `пусто` | `строка` | [config/settings.py:353](../config/settings.py#L353) |
 | `DIGITAL_EMPLOYEES_ENABLED` | Раздел «Цифровые сотрудники» для активных администраторов и суперпользователей. Только наблюдение, без отправки | `False` | `bool` | [config/settings.py](../config/settings.py) |
-| `COMMUNICATIONS_EMAIL_ENABLED` | Включить бизнес-отправку | `False` | `bool` | [config/settings.py:338](../config/settings.py#L338) |
-| `COMMUNICATIONS_DEFAULT_ACCOUNT` | Код основного MailAccount | `billing` | `строка` | [config/settings.py:341](../config/settings.py#L341) |
-| `COMMUNICATIONS_SMTP_HOST` | SMTP бизнес-писем | `пусто` | `строка` | [config/settings.py:344](../config/settings.py#L344) |
-| `COMMUNICATIONS_SMTP_PORT` | SMTP-порт бизнес-писем | `465` | `int` | [config/settings.py:345](../config/settings.py#L345) |
-| `COMMUNICATIONS_SMTP_USE_TLS` | STARTTLS; не включать вместе с SSL | `False` | `bool` | [config/settings.py:346](../config/settings.py#L346) |
-| `COMMUNICATIONS_SMTP_USE_SSL` | Implicit TLS; не включать вместе с STARTTLS | `True` | `bool` | [config/settings.py:349](../config/settings.py#L349) |
-| `COMMUNICATIONS_SMTP_USERNAME` | SMTP login бизнес-писем | `пусто` | `строка` | [config/settings.py:352](../config/settings.py#L352) |
-| `COMMUNICATIONS_SMTP_PASSWORD` | SMTP password бизнес-писем | `пусто` | `строка` | [config/settings.py:353](../config/settings.py#L353) |
-| `COMMUNICATIONS_FROM_EMAIL` | Адрес отправителя; fallback на SMTP username | `пусто` | `строка` | [config/settings.py:354](../config/settings.py#L354) |
-| `COMMUNICATIONS_FROM_NAME` | Отображаемое имя отправителя | `пусто` | `строка` | [config/settings.py:355](../config/settings.py#L355) |
-| `COMMUNICATIONS_MESSAGE_ID_DOMAIN` | Домен Message-ID; fallback из адреса отправителя | `пусто` | `строка` | [config/settings.py:356](../config/settings.py#L356) |
-| `COMMUNICATIONS_ATTACHMENT_MAX_SIZE_MB` | Максимум МБ на одно вложение | `10` | `int` | [config/settings.py:359](../config/settings.py#L359) |
-| `COMMUNICATIONS_SEND_TIMEOUT` | SMTP timeout в секундах | `30` | `int` | [config/settings.py:362](../config/settings.py#L362) |
-| `COMMUNICATIONS_BCC_EMAILS` | BCC через запятую/точку с запятой | `пусто` | `строка` | [config/settings.py:369](../config/settings.py#L369) |
-| `COMMUNICATIONS_RESTRICT_TO_SUPERUSER` | Ограничить UI отправки суперпользователями | `True` | `bool` | [config/settings.py:372](../config/settings.py#L372) |
-| `BILLING_AUTO_UPDATE_TASK_ON_EMAIL_SENT` | Продвигать статус задачи после sent | `True` | `bool` | [config/settings.py:379](../config/settings.py#L379) |
-| `SECURE_SSL_REDIRECT` | HTTPS redirect в Django | `True` | `bool` | [config/settings.py:500](../config/settings.py#L500) |
-| `SECURE_HSTS_SECONDS` | HSTS Django, секунды | `31536000` | `int` | [config/settings.py:514](../config/settings.py#L514) |
-| `FLOW_HANDOFF_ENABLED` | Включить UI перехода из InsFlow | `False` | `bool` | [config/settings.py:556](../config/settings.py#L556) |
-| `FLOW_SERVICE_TOKEN` | Общий служебный Bearer-токен InsFlow | `пусто` | `строка` | [config/settings.py:557](../config/settings.py#L557) |
-| `FLOW_ZS_BASE_URL` | Сервер источника сводов | `https://zs.insflow.ru` | `строка` | [config/settings.py:558](../config/settings.py#L558) |
+| `COMMUNICATIONS_EMAIL_ENABLED` | Включить бизнес-отправку | `False` | `bool` | [config/settings.py:363](../config/settings.py#L363) |
+| `COMMUNICATIONS_DEFAULT_ACCOUNT` | Код основного MailAccount | `billing` | `строка` | [config/settings.py:366](../config/settings.py#L366) |
+| `COMMUNICATIONS_SMTP_HOST` | SMTP бизнес-писем | `пусто` | `строка` | [config/settings.py:368](../config/settings.py#L368) |
+| `COMMUNICATIONS_SMTP_PORT` | SMTP-порт бизнес-писем | `465` | `int` | [config/settings.py:369](../config/settings.py#L369) |
+| `COMMUNICATIONS_SMTP_USE_TLS` | STARTTLS; не включать вместе с SSL | `False` | `bool` | [config/settings.py:371](../config/settings.py#L371) |
+| `COMMUNICATIONS_SMTP_USE_SSL` | Implicit TLS; не включать вместе с STARTTLS | `True` | `bool` | [config/settings.py:374](../config/settings.py#L374) |
+| `COMMUNICATIONS_SMTP_USERNAME` | SMTP login бизнес-писем | `пусто` | `строка` | [config/settings.py:376](../config/settings.py#L376) |
+| `COMMUNICATIONS_SMTP_PASSWORD` | SMTP password бизнес-писем | `пусто` | `строка` | [config/settings.py:377](../config/settings.py#L377) |
+| `COMMUNICATIONS_FROM_EMAIL` | Адрес отправителя; fallback на SMTP username | `пусто` | `строка` | [config/settings.py:378](../config/settings.py#L378) |
+| `COMMUNICATIONS_FROM_NAME` | Отображаемое имя отправителя | `пусто` | `строка` | [config/settings.py:379](../config/settings.py#L379) |
+| `COMMUNICATIONS_MESSAGE_ID_DOMAIN` | Домен Message-ID; fallback из адреса отправителя | `пусто` | `строка` | [config/settings.py:381](../config/settings.py#L381) |
+| `COMMUNICATIONS_ATTACHMENT_MAX_SIZE_MB` | Максимум МБ на одно вложение | `10` | `int` | [config/settings.py:384](../config/settings.py#L384) |
+| `COMMUNICATIONS_SEND_TIMEOUT` | SMTP timeout в секундах | `30` | `int` | [config/settings.py:387](../config/settings.py#L387) |
+| `COMMUNICATIONS_BCC_EMAILS` | BCC через запятую/точку с запятой | `пусто` | `строка` | [config/settings.py:393](../config/settings.py#L393) |
+| `COMMUNICATIONS_RESTRICT_TO_SUPERUSER` | Ограничить UI отправки суперпользователями | `True` | `bool` | [config/settings.py:397](../config/settings.py#L397) |
+| `BILLING_AUTO_UPDATE_TASK_ON_EMAIL_SENT` | Продвигать статус задачи после sent | `True` | `bool` | [config/settings.py:404](../config/settings.py#L404) |
+| `SECURE_SSL_REDIRECT` | HTTPS redirect в Django | `True` | `bool` | [config/settings.py:524](../config/settings.py#L524) |
+| `SECURE_HSTS_SECONDS` | HSTS Django, секунды | `31536000` | `int` | [config/settings.py:539](../config/settings.py#L539) |
+| `FLOW_HANDOFF_ENABLED` | Включить UI перехода из InsFlow | `False` | `bool` | [config/settings.py:580](../config/settings.py#L580) |
+| `FLOW_SERVICE_TOKEN` | Общий служебный Bearer-токен InsFlow | `пусто` | `строка` | [config/settings.py:581](../config/settings.py#L581) |
+| `FLOW_ZS_BASE_URL` | Сервер источника сводов | `https://zs.insflow.ru` | `строка` | [config/settings.py:582](../config/settings.py#L582) |
 | `TELEGRAM_BOT_TOKEN` | Доступ к боту | `пусто` | `строка` | [apps/core/notifications.py:180](../apps/core/notifications.py#L180) |
 | `TELEGRAM_CHAT_ID` | Чат получателя | `пусто` | `строка` | [apps/core/notifications.py:181](../apps/core/notifications.py#L181) |
 | `TELEGRAM_ENABLED` | Включить Telegram | `False` | `bool` | [apps/core/notifications.py:182](../apps/core/notifications.py#L182) |
@@ -78,11 +78,11 @@ Production использует **один `.env.prod`**. Compose передаё
 | `VK_COMMUNITY_TOKEN` | Токен сообщества VK | `пусто` | `строка` | [apps/core/notifications.py:361](../apps/core/notifications.py#L361) |
 | `VK_USER_ID` | Получатель VK | `пусто` | `строка` | [apps/core/notifications.py:362](../apps/core/notifications.py#L362) |
 | `VK_ENABLED` | Включить VK | `False` | `bool` | [apps/core/notifications.py:363](../apps/core/notifications.py#L363) |
-| `TELEGRAM_ERROR_RATE_LIMIT` | Общий часовой лимит Python-алертов | `10` | `int` | [apps/core/telegram_handler.py:70](../apps/core/telegram_handler.py#L70) |
-| `TELEGRAM_ERROR_MESSAGE_LIMIT` | Бюджет текста ошибки, символы | `500` | `int` | [apps/core/telegram_handler.py:73](../apps/core/telegram_handler.py#L73) |
-| `TELEGRAM_EXCEPTION_MESSAGE_LIMIT` | Бюджет исключения, символы | `700` | `int` | [apps/core/telegram_handler.py:76](../apps/core/telegram_handler.py#L76) |
-| `TELEGRAM_TRACEBACK_LIMIT` | Бюджет traceback, символы | `2500` | `int` | [apps/core/telegram_handler.py:79](../apps/core/telegram_handler.py#L79) |
-| `TELEGRAM_MESSAGE_LIMIT` | Консервативный бюджет Telegram-сообщения | `3900` | `int` | [apps/core/telegram_handler.py:83](../apps/core/telegram_handler.py#L83) |
+| `TELEGRAM_ERROR_RATE_LIMIT` | Общий часовой лимит Python-алертов | `10` | `int` | [apps/core/telegram_handler.py:71](../apps/core/telegram_handler.py#L71) |
+| `TELEGRAM_ERROR_MESSAGE_LIMIT` | Бюджет текста ошибки, символы | `500` | `int` | [apps/core/telegram_handler.py:74](../apps/core/telegram_handler.py#L74) |
+| `TELEGRAM_EXCEPTION_MESSAGE_LIMIT` | Бюджет исключения, символы | `700` | `int` | [apps/core/telegram_handler.py:77](../apps/core/telegram_handler.py#L77) |
+| `TELEGRAM_TRACEBACK_LIMIT` | Бюджет traceback, символы | `2500` | `int` | [apps/core/telegram_handler.py:80](../apps/core/telegram_handler.py#L80) |
+| `TELEGRAM_MESSAGE_LIMIT` | Консервативный бюджет Telegram-сообщения | `3900` | `int` | [apps/core/telegram_handler.py:84](../apps/core/telegram_handler.py#L84) |
 
 Часть defaults вычисляется дополнительно: FROM_EMAIL почтового контура может
 подставиться из SMTP username; домен Message-ID — из адреса отправителя.
@@ -90,6 +90,20 @@ Production использует **один `.env.prod`**. Compose передаё
 Почтовые флаги и их эффекты описаны в
 [EMAIL_COMMUNICATIONS_SETUP.md](EMAIL_COMMUNICATIONS_SETUP.md), уведомления —
 в [NOTIFICATIONS_PIPELINE.md](NOTIFICATIONS_PIPELINE.md).
+
+## Билли и тесты Flow
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `DIGITAL_EMPLOYEES_ENABLED` | `False` | [Раздел Билли](BILLY.md), bool через Django settings |
+| `BILLY_ADDRESS_REVIEW` | `1` | [Сверка адресов](../apps/billing/observer/addresses.py) по HTTPS для суперпользователя |
+| `BILLY_HANDOVER_ENABLED` | `1` | [Подсказки и подготовка передачи](../apps/billing/observer/handover.py) |
+| `BILLY_ONE_REPLY_FILE` | Без значения в Python | [Разовый допуск](DEPLOYMENT.md#разовая-проверка-ответа). Override задаёт web путь `/etc/flow-one-reply/approval.json` |
+| `FLOW_POSTGRES_TESTS` | Выключено | `1` для [тестов блокировок](../tests/README.md#блокировки-flow-на-postgresql) с отдельными `FLOW_POSTGRES_NAME/USER/PASSWORD/HOST/PORT` |
+
+Параметры `BILLY_*` читаются непосредственно из окружения процесса.
+Два переключателя принимают для включения ровно строку `1`. Само наличие
+пути к файлу не подтверждает допуск.
 
 ## Параметры Compose, bash и CI
 

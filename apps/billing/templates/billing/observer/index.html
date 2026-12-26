@@ -2,6 +2,12 @@
 {% load currency_filters insurer_tags billy_activity %}
 {% block observation %}
 {% billy_activity %}
+<a class="ob-launch" href="{% url 'digital_employees:readiness' %}{% querystring period=code %}">
+    <i class="bi bi-calendar2-check" aria-hidden="true"></i>
+    Ближайшие запросы
+    <span>Что проверить в первую очередь · независимо от выбранного месяца</span>
+    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+</a>
 <div class="ob-line ob-period">
     <div class="ob-month">
         {% if previous %}<a aria-label="Предыдущий месяц" href="{% querystring period=previous|date:'Y-m' page=None %}">‹</a>{% endif %}

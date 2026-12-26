@@ -187,7 +187,18 @@ def prepare(row, user, policy, source, owner_tag, *, save, duplicate=False):
 
 def annotate(user, row, draft):
     """After the viewer-specific signed receipt and fresh snapshot have succeeded."""
-    draft.update(prepared=False, pilot_to=False, notice="")
+    from . import forward_original
+
+    state = forward_original.status(row.payment.pk)
+    if state == "draft":
+        state = "stale"  # only a revalidated, identical project can report success
+    draft.update(
+        prepared=False,
+        pilot_to=False,
+        notice="",
+        original_state=state,
+        original_notice=forward_original.NOTICES[state],
+    )
     entry = claim(row.payment.pk)
     if entry and entry.open:
         draft["notice"] = "Подготовка приостановлена, пока сотрудник разбирает вопрос."
@@ -235,9 +246,13 @@ def annotate(user, row, draft):
             "notice"
         ] = "Подготовка проекта не подтверждена. Сверьте ответ и данные взноса."
         return
+    state = forward_original.status(row.payment.pk, book.parent)
     draft.update(
+        original_state=state,
+        original_notice=forward_original.NOTICES[state],
         prepared=True,
         pilot_to=True,
         subject=letter["subject"],
         body=letter["body"],
     )
+    return book.parent

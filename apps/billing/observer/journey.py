@@ -22,6 +22,15 @@ def _sent(label, count, available):
 def annotate(row, draft=None):
     steps = [_sent("Запрос страховщику", row.requests, row.source_available)]
     row.journey_summary = ""
+    if row.state == "pending" and getattr(row, "manual_reply", False):
+        row.journey_summary = "Адрес из правила не указан в карточке страховщика. Ответ проверьте вручную."
+        steps.append(
+            Step(
+                "Ответ страховщика",
+                "Адрес из правила отсутствует в карточке страховщика. Если запрос ушёл на этот адрес, проверьте ответ вручную. Не повторяйте запрос.",
+                "attention",
+            )
+        )
     tone = getattr(row, "invoice_tone", None)
     status = getattr(row, "invoice_status", None)
     if status == "absent":
@@ -66,6 +75,22 @@ def annotate(row, draft=None):
         elif draft:
             steps.append(
                 Step("Проект в Flow", "Доступен только предпросмотр.", "pending")
+            )
+        if draft and draft["prepared"] and draft.get("original_state") == "draft":
+            steps.append(
+                Step(
+                    "Черновик в Assistant",
+                    "Один проверенный PDF. Письмо не отправлено.",
+                    "confirmed",
+                )
+            )
+        elif draft and draft.get("original_state") in ("unconfirmed", "stale"):
+            steps.append(
+                Step(
+                    "Черновик в Assistant",
+                    "Нужно проверить статус черновика. Не повторяйте операцию.",
+                    "attention",
+                )
             )
     steps.append(_sent("Счёт в Альянс", row.forwards, row.source_available))
     row.journey = tuple(steps)

@@ -228,7 +228,7 @@ def read_card(request, context, payment_id, *, recheck=False):
 @never_cache
 @vary_on_cookie
 @require_GET
-def observer(request, payment_id=None):
+def observer(request, payment_id=None, *, readiness_page=False):
     if not settings.DIGITAL_EMPLOYEES_ENABLED:
         return HttpResponseNotFound()
     if not request.user.is_authenticated:
@@ -266,6 +266,13 @@ def observer(request, payment_id=None):
     }
     from .addresses import allowed, attach
 
+    if readiness_page:
+        from .readiness import dashboard
+
+        context.update(dashboard(request, today))
+        response = render(request, "billing/observer/readiness.html", context)
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
     if payment_id is None and request.GET.get("recipients") == "1":
         if not allowed(request):
             return HttpResponseForbidden()

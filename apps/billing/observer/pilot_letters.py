@@ -286,7 +286,7 @@ def compose(cfg, kind, gmail):
     return plan, args, files
 
 
-def check_draft(cfg, args, files, created, draft):
+def check_draft(cfg, args, files, created, draft, *, private=False):
     """a8c2756 status + complete get_assistant_draft. Reject any unknown fields."""
     content = args["content"]
     op = draft["operation_id"]
@@ -323,6 +323,15 @@ def check_draft(cfg, args, files, created, draft):
     for kind in ("accepted", "refused", "unknown", "unspecified"):
         status["smtp_" + kind] = []
         status["smtp_" + kind + "_count"] = 0
+    if private:
+        # Personal Assistant cfac9c8: only its isolated, non-sending mode.
+        need(len(files) == 1 and args["publish"] is False)
+        status.update(
+            published=False,
+            draft_mode="private",
+            can_send_via_mcp=False,
+            send_block_reason="interactive_send_disabled",
+        )
     need(fingerprint(created) == fingerprint(status))
     signed = draft["body"]
     prefix = content["body"] + "\n\n"

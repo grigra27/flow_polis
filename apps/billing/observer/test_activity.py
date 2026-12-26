@@ -88,3 +88,34 @@ def test_tag(cache, settings):
         assert phrase in out
     cache.get.return_value = None
     assert "Результат проверки неизвестен" in template.render(context)
+
+
+def test_request_drafts_are_confirmed_separately(cache):
+    now = datetime.now(activity.MSK)
+    base = sample(now)
+    base["created"] = 0
+    template = Template(
+        "{% include 'billing/observer/activity.html' with counts=counts %}"
+    )
+
+    def summary(**fields):
+        cache.get.return_value = json.dumps({**base, **fields})
+        return activity.report(now)
+
+    for fields in ({}, dict(drafts=0, draft_held=0, draft_unavailable=0)):
+        view = summary(**fields)
+        assert view["counts"] == {**base, **fields}
+        assert "Assistant" not in template.render(Context(view))
+    # Creation need not coincide with the original Flow project in this slot.
+    view = summary(drafts=2, draft_held=1, draft_unavailable=1)
+    html = template.render(Context(view))
+    assert "Новых проектов писем <b>0</b> в Flow" in html
+    assert "Личных черновиков запроса в Assistant <b>2</b>" in html
+    assert "Не подтверждено черновиков · 1" in html and "без отправки" in html
+    assert "ошибка при подготовке" in html
+    interrupted = summary(drafts=0, draft_held=1, draft_unavailable=1)
+    html = template.render(Context(interrupted))
+    assert "Личных черновиков" not in html and "перед повтором" in html
+    assert "counts" not in summary(drafts=1)
+    assert "counts" not in summary(drafts=1, draft_held=1, draft_unavailable=2)
+    assert "counts" not in summary(drafts=True, draft_held=0, draft_unavailable=0)

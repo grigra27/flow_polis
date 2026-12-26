@@ -201,12 +201,25 @@ def _groups(month, user, payment_id):
                     payments[pk], item, previous.get(pk), g.get("decision"), rules[pk]
                 )
                 item["project"]["to"] = list(item["rule"]["to"])
+                # one_case.snapshot requires an exact match in the insurer profile.
+                # This notice does not change routing or permission to read mail.
+                rule = item["rule"]
+                item["manual_reply"] = (
+                    rule["ready"]
+                    and len(rule["to"]) == 1
+                    and not rule["cc"]
+                    and rule["to"][0] not in payments[pk].policy.insurer.emails
+                )
         if preview:
             # Never issue review credentials, drafts or addresses to a reader.
             output.append(
                 {
                     "items": [
-                        {"pk": i["pk"], "rule": {"ready": i["rule"]["ready"]}}
+                        {
+                            "pk": i["pk"],
+                            "rule": {"ready": i["rule"]["ready"]},
+                            "manual_reply": i["manual_reply"],
+                        }
                         for i in g["items"]
                     ],
                     "purpose": "new",
@@ -266,7 +279,7 @@ def attach(request, context, rows):
     else:
         current = []
     requested = {
-        item["pk"]: item["rule"]["ready"]
+        item["pk"]: item
         for group in current
         if group["purpose"] == "new"
         for item in group["items"]
@@ -275,8 +288,10 @@ def attach(request, context, rows):
     for r in active:
         if r.state not in ("pending", "requested"):
             continue
+        item = requested.get(r.payment.pk) if r.state == "pending" else None
+        r.manual_reply = bool(item and item["manual_reply"])
         r.destinations = dict(
-            request=requested.get(r.payment.pk, False)
+            request=bool(item and item["rule"]["ready"])
             if r.state == "pending"
             else None,
             forward=forwards[r.payment.pk],

@@ -1,0 +1,101 @@
+{% extends "billing/observer/base.html" %}
+{% load currency_filters insurer_tags %}
+{% block observation %}
+<p class="ob-pilot">Запрос страховщику отправляет сотрудник. В пилоте {{ employee.name }} готовит письма только для директора на Gmail, без копий.</p>
+{% url 'address_book:index' as book %}
+{% if first %}
+<section class="ob-panel ob-priority" aria-labelledby="first-case">
+    <div>
+        <div class="mgr-page-kicker">С чего начать · {% if first.paid_mark %}сверить оплату{% else %}{% if first.requested %}передача в Альянс{% else %}запрос в СК{% endif %} до {{ first.date|date:"d.m.Y" }}{% endif %}</div>
+        <h2 id="first-case">{{ first.insurer.insurer_name }} · {{ first.branch.branch_name }}</h2>
+        <p>{% if first.reason %}{{ first.reason }}{% elif first.missing %}Проверьте контакт страховщика и правило запроса. Взносов без подтверждённого адреса в этой группе — {{ pairs.0.missing }}.{% elif first.requested %}Запрос уже отправлен. {% if first.future %}Уточните адресатов в Альянсе.{% else %}Сверьте результат в карточке.{% endif %}{% elif first.date > today %}Адрес запроса подтверждён. Дождитесь срока запроса.{% else %}Сверьте задачу и переписку перед запросом.{% endif %}</p>
+        {% if first.status == "mine" %}<small>Вы разбираете этот вопрос.</small>{% elif first.status == "other" %}<small>Вопрос в работе{% if first.owner %} · {{ first.owner }}{% endif %}</small>{% endif %}
+    </div>
+    <a class="ob-priority-link" href="{% url 'digital_employees:payment' first.pk %}?period={{ first.code }}#question">{% if first.status == "mine" %}Продолжить проверку{% else %}Открыть взнос{% endif %} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+</section>
+{% endif %}
+{% if periods %}
+<section class="mgr-section" aria-labelledby="queue-title">
+    <div class="mgr-section-head">
+        <h2 id="queue-title" class="mgr-section-head-title">Рабочая очередь</h2>
+        <span class="ob-muted">По месяцу платежа · все активные периоды в расписании</span>
+    </div>
+    <div class="mgr-section-body ob-queue">
+        {% for p in periods %}
+        <div class="ob-queue-period">
+            <a href="{{ index_url }}?period={{ p.code }}#ob-worklist">{{ p.month|date:"F Y"|capfirst }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+            <span>Всего <strong>{{ p.counts.total }}</strong></span>
+            <span>Передано в Альянс <strong>{{ p.counts.forwarded }}</strong></span>
+            <span>Запрос отправлен <strong>{{ p.counts.requested }}</strong></span>
+            <span>Ждут срока <strong>{{ p.counts.later }}</strong></span>
+            <span>Срок наступил <strong>{{ p.counts.due }}</strong></span>
+            {% if p.counts.other %}<span>Проверить <strong>{{ p.counts.other }}</strong></span>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="ob-obstacles">
+            <div><strong>{{ totals.missing }}</strong><span>Уточнить адрес запроса<small>Групп по страховщику и филиалу · {{ missing_pairs }}</small></span></div>
+            <div><strong>{{ totals.blocked }}</strong><span>Проверить по другой причине<small>Сверить задачу, оплату или историю</small></span></div>
+            <div><strong>{{ totals.future }}</strong><span>Уточнить адресатов в Альянсе<small>Для передачи счёта. Запросу не мешает.</small></span></div>
+        </div>
+        <p class="ob-muted">Срок и готовность показаны отдельно. Пока срок не наступил, уже можно сверить адреса. Одному взносу могут потребоваться оба правила.</p>
+    </div>
+</section>
+{% else %}
+<p class="ob-empty">В расписании нет активных периодов. <a href="{{ index_url }}">К взносам за текущий месяц</a></p>
+{% endif %}
+{% if upcoming %}
+<p class="ob-muted">Вне текущей очереди · <a href="{{ index_url }}?period={{ upcoming.code }}&amp;state=pending#ob-worklist">Платежи за {{ upcoming.month|date:"F Y"|lower }}</a>. Срок запроса приходится на {{ upcoming.earlier|date:"F Y"|lower }} у {{ upcoming.count }} {{ upcoming.count|ru_pluralize:"взноса,взносов,взносов" }}.</p>
+{% endif %}
+{% if pairs %}
+<section class="mgr-section" aria-labelledby="plan-title">
+    <div class="mgr-section-head">
+        <h2 class="mgr-section-head-title" id="plan-title">Ближайшие действия по сроку</h2>
+        <span class="ob-muted">Нажмите на номер полиса, чтобы продолжить работу с вопросом</span>
+    </div>
+    <div class="ob-plan">
+    {% for group in pairs %}
+        <article class="ob-batch">
+            <div class="ob-batch-info">
+                {% insurer_logo group.insurer size='small' %}
+                {% branch_logo group.branch size='small' %}
+                <div class="ob-links">
+                {% for m in group.months %}<a href="{{ index_url }}?period={{ m }}&amp;insurer={{ group.insurer.pk }}&amp;branch={{ group.branch.pk }}#ob-worklist">К списку{% if group.months|length > 1 %} · {{ m }}{% endif %}</a>{% endfor %}
+                </div>
+            </div>
+            <div>
+                {% for c in group.cases %}
+                <div class="ob-case">
+                    <div>
+                        <strong{% if c.date < today %} class="ob-late"{% endif %}>{{ c.date|date:"d.m.Y" }}</strong>
+                        <small>{% if c.paid_mark %}Сверка{% elif c.requested %}Передача{% else %}Запрос{% endif %}</small>
+                    </div>
+                    <div>
+                        <a href="{% url 'digital_employees:payment' c.pk %}?period={{ c.code }}#question">{{ c.number|default:"Открыть взнос" }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                        <small>Платёж {{ c.due|date:"d.m.Y" }}</small>
+                        {% if c.status == "mine" %}<small class="ob-q-flag ob-q-me">Вопрос у вас</small>{% elif c.status == "other" %}<small class="ob-q-flag">{% if c.owner %}Разбирает {{ c.owner }}{% else %}В работе у коллеги{% endif %}</small>{% elif c.status == "free" %}<small>Вопрос свободен</small>{% endif %}
+                    </div>
+                    <div>
+                        {% if c.reason %}<strong class="ob-alert">{{ c.reason }}</strong>
+                        {% elif c.missing %}<strong class="ob-alert">Уточните адрес запроса</strong>
+                        {% elif c.requested %}Запрос отправлен
+                        {% else %}Адрес запроса выбран{% endif %}
+                        {% if c.manual %}<small class="ob-alert">Адрес из правила отсутствует в карточке страховщика. Проверьте ответ вручную, без повторного запроса.</small>{% endif %}
+                        {% if c.future %}<small><a href="{{ book }}?tab=route&amp;purpose=forward&amp;payment={{ c.pk }}&amp;insurer={{ c.insurer.pk }}&amp;branch={{ c.branch.pk }}&amp;manager={{ c.manager|default:'' }}">Уточнить получателей в Альянсе</a></small>{% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% if group.missing %}
+            <div class="ob-batch-links">
+                <a href="{{ book }}?tab=contacts&amp;insurer={{ group.insurer.pk }}&amp;branch={{ group.branch.pk }}">Контакты страховщика</a>
+                <a href="{{ book }}?tab=route&amp;purpose=request&amp;insurer={{ group.insurer.pk }}&amp;branch={{ group.branch.pk }}">Правило запроса в СК</a>
+            </div>
+            {% endif %}
+        </article>
+    {% endfor %}
+    </div>
+</section>
+{% elif periods %}
+<p class="ob-empty">В очереди нет новых запросов или адресов для уточнения.</p>
+{% endif %}
+{% endblock %}

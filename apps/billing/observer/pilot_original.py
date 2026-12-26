@@ -202,3 +202,17 @@ def verified_original(*, payment_id: int, request_id: int):
         )
     except Exception:
         return None
+
+
+def store_receipt(identity, target, meta, deadline, evidence, policy_hash):
+    """Persist exactly one short-lived DE-29D receipt after a protected import."""
+    import json
+
+    path = receipt_path(identity["payment_id"], identity["request_id"])
+    envelope = seal(identity, target, meta, deadline, evidence=evidence)
+    need(envelope["data"]["policy_hash"] == policy_hash)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(json.dumps(envelope, separators=(",", ":")).encode())
+        f.flush()
+        os.fsync(f.fileno())

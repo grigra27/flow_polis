@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static insurer_tags %}
-{% block title %}{{ employee.name }} · {% if question %}Вопрос по взносу{% elif row %}{{ row.payment.policy.policy_number|default:"Взнос" }}{% elif request.GET.recipients == "1" %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %} · Флоу{% endblock %}
+{% block title %}{{ employee.name }} · {% if readiness_page %}Ближайшие запросы{% elif question %}Вопрос по взносу{% elif row %}{{ row.payment.policy.policy_number|default:"Взнос" }}{% elif request.GET.recipients == "1" %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %} · Флоу{% endblock %}
 {% block extra_css %}
 {{ block.super }}
 {% if row or question %}
@@ -8,7 +8,7 @@
 {% else %}
 <link rel="stylesheet" href="{% static 'billing/css/period_list.css' %}?v=2026-11-14">
 {% endif %}
-<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261227-47">
+<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261227-48">
 {% endblock %}
 {% block content %}
 <div class="observer mgr-root billing-workspace {% if row or question %}billing-task{% else %}billing-list billing-period-list{% endif %}">
@@ -40,7 +40,7 @@
             {% endwith %}
             {% else %}
             <div class="mgr-page-kicker">Рабочий стол · {{ today|date:"d.m.Y" }}</div>
-            <h1 class="mgr-page-title">{% if request.GET.recipients == "1" %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %}</h1>
+            <h1 class="mgr-page-title">{% if readiness_page %}Ближайшие запросы{% elif request.GET.recipients == "1" %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %}</h1>
             {% endif %}
         </div>
         <div class="ob-person" title="{{ employee.description }}">
@@ -51,7 +51,7 @@
             </div>
             <span class="ob-mode"><i class="bi bi-eye"></i> Без отправки писем</span>
         </div>
-        {% if row or question %}
+        {% if row or question or readiness_page %}
         <div class="mgr-header-actions">
             <a class="btn-mgr-back" href="{{ index_url }}{{ filters }}"><i class="bi bi-arrow-left"></i> Назад к списку</a>
         </div>
@@ -59,7 +59,7 @@
     </header>
     {% if archived and not question %}
     <p class="ob-notice">Архив · {{ period.label }}. Сверяйте прежние отметки с текущим графиком.</p>
-    {% elif not question and not period and request.GET.recipients != "1" %}
+    {% elif not readiness_page and not question and not period and request.GET.recipients != "1" %}
     <p class="ob-notice">Нет периода за {{ month|date:"F Y"|lower }} в «Очередных взносах». Взносы показаны по графику платежей.</p>
     {% endif %}
     {% block observation %}{% endblock %}

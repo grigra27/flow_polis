@@ -11,8 +11,15 @@
             <span>Проверено запросов <b>{{ counts.checked }}</b></span>
             <span>Найдено ответов <b>{{ counts.found }}</b></span>
             <span>Ждём ответа <b>{{ counts.waiting }}</b></span>
-            <span>Новых проектов писем <b>{{ counts.created }}</b></span>
+            <span>Новых проектов писем <b>{{ counts.created }}</b> в Flow</span>
         </div>
+        {% if counts.drafts or counts.draft_held or counts.draft_unavailable %}
+        <div class="ba-line">
+            {% if counts.drafts %}<span>Личных черновиков запроса в Assistant <b>{{ counts.drafts }}</b> · без отправки</span>{% endif %}
+            {% if counts.draft_held %}<strong class="ba-alert">Не подтверждено черновиков · {{ counts.draft_held }}</strong>{% endif %}
+            {% if counts.draft_unavailable %}<strong class="ba-alert">Возникла ошибка при подготовке. Проверьте черновики в Assistant перед повтором.</strong>{% endif %}
+        </div>
+        {% endif %}
         {% if counts.uncertain or counts.exceptions %}
         <div class="ba-line ba-alert">
             {% if counts.uncertain %}<strong>Ответ не подтверждён · {{ counts.uncertain }}</strong>{% endif %}

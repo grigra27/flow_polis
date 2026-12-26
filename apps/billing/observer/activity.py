@@ -40,7 +40,7 @@ def decode(raw, now):
         raise ValueError
     if set(data) == {"slot", "at", "failed"} and data["failed"] == 1:
         return data
-    if set(data) != {
+    fields = {
         "slot",
         "at",
         "checked",
@@ -49,7 +49,11 @@ def decode(raw, now):
         "uncertain",
         "created",
         "exceptions",
-    }:
+    }
+    optional = {"drafts", "draft_held", "draft_unavailable"}
+    if set(data) not in (fields, fields | optional):
+        raise ValueError
+    if data.get("draft_unavailable", 0) not in (0, 1):
         raise ValueError
     if data["checked"] != data["found"] + data["waiting"] + data["uncertain"]:
         raise ValueError

@@ -8,7 +8,11 @@
         <p class="ob-muted">Запрос № {{ handover.request_no }} · Сверка {{ handover.when }} МСК · По счёту {{ handover.bill }}</p>
         {% if handover.prepared %}<p><strong>Проект подготовлен в Flow.</strong> {% if handover.pilot_to %}В пилоте письмо адресовано только на Gmail директора, без копий.{% endif %}</p>{% endif %}
         {% if handover.notice %}<p>{{ handover.notice }}</p>{% endif %}
+        {% if handover.original_notice %}
+        <p class="{% if handover.original_state == 'draft' %}ob-file-confirmed{% else %}ob-notice{% endif %}">{{ handover.original_notice }}</p>
+        {% else %}
         <p class="ob-notice"><strong>Оригинал счёта не приложен.</strong> Сверьте номер полиса и сумму с оригиналом.</p>
+        {% endif %}
         {% if handover.rule.ready %}
         <div class="ob-rule-contacts">
             <h3>Адресаты по правилу</h3>

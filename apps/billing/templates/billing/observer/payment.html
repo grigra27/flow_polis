@@ -133,7 +133,7 @@
                 <p class="ob-muted">{% if row.requests and not one_reply %}Результат проверки ответа здесь не показан. {% endif %}Отправка не подтверждает доставку. Письма из Outlook могут не отображаться в Flow.</p>
                 {% if row.state == "pending" %}{% include "billing/observer/destinations.html" with item=row only %}{% endif %}
                 <nav class="ob-links" aria-label="Подробнее о взносе">
-                    {% if row.question %}<a href="#question">{% if row.question.state == "mine" %}К моему вопросу{% elif row.question.state == "done" %}Результат проверки{% else %}К вопросу Билли{% endif %}</a>{% endif %}
+                    {% if row.question %}<a href="#question">{% if row.question.state == "mine" %}К моему вопросу{% elif row.question.state == "done" %}Результат проверки{% else %}К вопросу {{ employee.name }}{% endif %}</a>{% endif %}
                     {% if one_reply and row.guidance.target != "invoice" %}<a href="#one-reply-title">Ответ страховщика</a>{% endif %}
                     {% if address_groups and row.guidance.target != "addresses" %}<a href="#addresses">Проверить адреса</a>{% endif %}
                     {% if row.letters and row.guidance.target != "history" %}<a href="#ob-letters">История отправок ({{ row.letters|length }})</a>{% endif %}

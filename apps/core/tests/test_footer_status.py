@@ -192,7 +192,9 @@ def test_counters_are_cached(portfolio):
         policy=extra_policy,
         year_number=1,
         installment_number=1,
-        due_date=timezone.localdate() - timedelta(days=1),
+        # В футере и журнале платежей граница просрочки — дата UTC.
+        # До 03:00 МСК вчерашняя московская дата ещё не просрочена по UTC.
+        due_date=timezone.now().date() - timedelta(days=1),
         amount=Decimal("500.00"),
         insurance_sum=Decimal("5000.00"),
     )

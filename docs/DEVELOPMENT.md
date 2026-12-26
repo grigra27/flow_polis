@@ -1,6 +1,6 @@
 # Локальная разработка
 
-Сверено с кодом 2026-11-11. Источники: [settings.py](../config/settings.py),
+Сверено с кодом 2026-11-11. Изменения учтены по `ffa5940` от 24 декабря 2026 года. Источники: [settings.py](../config/settings.py),
 [Dockerfile.dev](../Dockerfile.dev), [docker-compose.yml](../docker-compose.yml),
 [pytest.ini](../pytest.ini), [requirements.txt](../requirements.txt).
 Карта приложений находится в [архитектуре](architecture.md).
@@ -88,6 +88,22 @@ pre-commit run --all-files
 Правила фикстур, тесты миграций и shell-скриптов — в
 [tests/README.md](../tests/README.md). Pre-commit использует detect-secrets,
 black и стандартные проверки файлов. Миграции исключены из форматирования black.
+
+## Проверка контактов и взносов
+
+Для локального просмотра [Билли](BILLY.md) задайте `DIGITAL_EMPLOYEES_ENABLED=True`
+и войдите активным staff-пользователем. Используйте синтетические данные.
+Для проверки адресной книги см. [матрицу прав](USERS_AND_PERMISSIONS.md).
+
+- `python manage.py billing_contact_history` готовит план сверки по отправкам
+  без обращения к почте. Для записи нужны `--apply` и `--plan`.
+- [import_yonote](../apps/address_book/management/commands/import_yonote.py)
+  принимает выгрузку через stdin и ожидаемый отпечаток через `--expect`.
+  Без `--apply` доступна проверка плана. Для применения или отмены с записью
+  требуется отпечаток плана.
+- [billy_pilot](../apps/billing/management/commands/billy_pilot.py) обрабатывает
+  разовый проект через stdin/stdout без подключения к почте. При отказе
+  проверьте допуск, оригинал и журнал до дальнейших действий.
 
 ## Отличия production
 

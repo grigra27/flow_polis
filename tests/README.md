@@ -1,7 +1,7 @@
 # Тесты
 
 Сверено с `pytest.ini`, `config/test_settings.py`, workflow и тестовыми
-фикстурами 2026-11-11. [Общее оглавление](../docs/README.md).
+фикстурами 2026-11-11. Изменения учтены по `ffa5940` от 24 декабря 2026 года. [Общее оглавление](../docs/README.md).
 
 Один способ запуска — **pytest** (его же запускает CI перед деплоем):
 
@@ -13,6 +13,22 @@ pytest -m unit                           # маркеры: unit, integration, pr
 
 `python manage.py test` не используйте: стандартный раннер Django не запускает
 pytest-функции с фикстурами и не собирает весь набор проекта.
+
+## Блокировки Flow на PostgreSQL
+
+В обычном наборе используется SQLite. CI отдельно запускает тесты с реальными
+миграциями через [postgres_test_settings](../config/postgres_test_settings.py).
+Используйте изолированный PostgreSQL 15 и тестовую роль с правом создания
+тестовой БД. Передайте через окружение `FLOW_POSTGRES_NAME`, `FLOW_POSTGRES_USER`
+и `FLOW_POSTGRES_PASSWORD`. По умолчанию `FLOW_POSTGRES_HOST=127.0.0.1`,
+`FLOW_POSTGRES_PORT=5432`.
+
+```bash
+FLOW_POSTGRES_TESTS=1 pytest apps/policies/tests/test_flow_postgres.py --ds=config.postgres_test_settings --tb=short
+```
+
+Для локальной проверки адресной книги и Билли на SQLite используйте
+`pytest apps/address_book apps/billing/observer`.
 
 ## Где лежат тесты
 

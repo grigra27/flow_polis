@@ -1,6 +1,6 @@
 # Скрипты Onlinepolis
 
-Сверено с содержимым каталога 2026-11-11.
+Сверено с содержимым каталога 2026-11-11. Изменения учтены по `ffa5940` от 24 декабря 2026 года.
 Скрипты хоста **не обновляются обычным CI-релизом**: workflow доставляет образ,
 а не checkout. Изменения библиотек backup/notifications/cron администратор
 устанавливает отдельно. [Общее оглавление](../docs/README.md).
@@ -12,7 +12,8 @@
 | [deploy/gate.py](deploy/gate.py) | Разбор фиксированного SSH-протокола |
 | [deploy/controller.py](deploy/controller.py) | Проверка политики/архива, upload, activation, health и recovery |
 | [deploy/install.sh](deploy/install.sh) | Ручная root-установка отдельного SSH-входа и защищённых файлов |
-| [deploy/security.override.yml](deploy/security.override.yml) | UID/GID 10001, cap_drop ALL, no-new-privileges, без setuid entrypoint |
+| [deploy/security.override.yml](deploy/security.override.yml) | UID/GID 10001, cap_drop ALL, no-new-privileges, без setuid entrypoint, [два каталога web](../docs/DEPLOYMENT.md#разовая-проверка-ответа) |
+| [deploy/retention.py](deploy/retention.py) и [retention.cron](deploy/retention.cron) | [Хранение релизов](../docs/DEPLOY_RETENTION.md), установка отдельно от CI |
 
 Процедура — в [руководстве по деплою](../docs/DEPLOYMENT.md),
 подключение ключа — в [SECURITY.md](../docs/SECURITY.md#установка-ограниченного-доступа).

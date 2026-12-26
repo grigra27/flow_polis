@@ -3,7 +3,7 @@
 Сверено с [middleware](../apps/accounts/middleware.py),
 [mixins](../apps/accounts/mixins.py), [billing](../apps/billing/views.py),
 [аналитикой](../apps/analytics/views.py) и
-[правами InsFlow](../apps/policies/flow_permissions.py) 2026-11-11.
+[правами InsFlow](../apps/policies/flow_permissions.py) 2026-11-11. Изменения учтены по `ffa5940` от 24 декабря 2026 года.
 Раздел сверки с Ингосстрахом добавлен 2026-12-02.
 
 ## Роли
@@ -19,6 +19,22 @@
 доступны вошедшим пользователям, а отправка писем зависит от отдельного флага.
 Главная со сводкой и `/analytics/` — разные разделы.
 
+## Адресная книга и Билли
+
+| Действие | Условие |
+|---|---|
+| Просмотр открытых контактов, правил и справки | Вход в систему |
+| Закрытые данные, редактор, проверка, удаление и восстановление, изменение правил | Активный staff с обоими правами `policies.add_policy` и `policies.add_paymentschedule` |
+| Рабочий стол и карточки Билли | `DIGITAL_EMPLOYEES_ENABLED=True` и активный staff или суперпользователь. При выключенном разделе рабочий стол возвращает 404 |
+| Копия и сведения о вложениях в карточке Билли | `communications.view_outboundemail` плюс соответственно `communications.view_outboundemailrecipient` или `communications.view_outboundemailattachment`. BCC скрыта |
+| Сверка адресатов Билли | Доступ к Билли, HTTPS, суперпользователь и включённый `BILLY_ADDRESS_REVIEW` |
+| Разовая проверка ответа | Отдельный допуск для указанного в нём суперпользователя и конкретного запроса |
+
+Перед выдачей прав редактора учтите, что они также позволяют создавать
+полисы и взносы. Право отправки проверяется отдельно.
+Источники — [книга](../apps/address_book/views.py), [Билли](../apps/billing/observer/views.py),
+[адресаты](../apps/billing/observer/addresses.py) и [допуск](../apps/billing/observer/one_case.py).
+
 ## Отдельные проверки
 
 - `/analytics/` и её детализации/экспорт используют `SuperuserRequiredMixin`.
@@ -30,6 +46,9 @@
   `communications.send_outbound_email` существует, но этот UI-гейт его
   **не проверяет**. Саму отправку дополнительно включает
   `COMMUNICATIONS_EMAIL_ENABLED`.
+- Для [правки в карточке](../apps/policies/card_edits.py) нужен активный staff
+  с `policies.change_policy` для полиса или `policies.change_paymentschedule`
+  для взноса.
 - Создание полиса из InsFlow требует активного staff-пользователя с
   `policies.add_policy` **и** `policies.add_paymentschedule`.
 - Связывание существующего полиса с InsFlow требует активного staff-пользователя

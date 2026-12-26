@@ -3,7 +3,7 @@
 Сверено с [settings.py](../config/settings.py),
 [import_prod_db.sh](../scripts/import_prod_db.sh),
 [restore-local-docker-db.sh](../scripts/restore-local-docker-db.sh) и
-[import-database.sh](../scripts/import-database.sh) 2026-11-11.
+[import-database.sh](../scripts/import-database.sh) 2026-11-11. Изменения учтены по `ffa5940` от 24 декабря 2026 года.
 Здесь объединены прежние руководства по импорту, переносу и локальному
 восстановлению БД. Production-восстановление описано в
 [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
@@ -15,6 +15,7 @@
 | Локальная SQLite | Пустой `DB_NAME`; файл `db.sqlite3` в корне |
 | Локальная PostgreSQL | Непустой `DB_NAME` и подходящие `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` |
 | Production | `POSTGRES_*` из `.env.prod` маппируются Compose в `DB_*`; адрес `db:5432` |
+| [Блокировки Flow](../tests/README.md#блокировки-flow-на-postgresql) | Отдельный PostgreSQL, `config.postgres_test_settings`, параметры `FLOW_POSTGRES_*` |
 | Обычный pytest | SQLite из `config.test_settings`, независимо от локального `.env` для критичных DB-настроек |
 
 `docker-compose.yml` для разработки не запускает PostgreSQL. Если приложение

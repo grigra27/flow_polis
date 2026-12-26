@@ -115,6 +115,11 @@ def _receipt(row, item, user, today, *, save=False, collect=None):
         and draft["body_text"].strip()
     ):
         return None
+    from .forward_projects import claim
+
+    current = claim(p.pk)
+    if current and current.open:
+        return None
     key = invoice.signature(
         [
             "first-project-v1",
@@ -158,7 +163,16 @@ def _duplicates(rows):
     return Counter((r.payment.policy_id, r.payment.due_date) for r in rows)
 
 
-def projects(today, user, *, save=False, collect=None):
+def projects(
+    today,
+    user,
+    *,
+    save=False,
+    collect=None,
+    forward_policy=None,
+    source=None,
+    owner_tag=None
+):
     from . import addresses, one_case
     from .service import observe_month
     from django.conf import settings
@@ -175,9 +189,51 @@ def projects(today, user, *, save=False, collect=None):
         due = [r for r in pending if r.deadline <= today]
         counts["later"] += len(pending) - len(due)
         counts["due"] += len(due)
+        duplicates = _duplicates(rows)
+        # A transfer is a Flow preview only. Never expose one to DE-35 collection.
+        if forward_policy is not None and collect is None:
+            from . import forward_projects
+            from .one_contract import Closed
+
+            for row in rows:
+                if (
+                    row.state != "requested"
+                    or row.requests != 1
+                    or row.forwards
+                    or len(row.letters) != 1
+                ):
+                    continue
+                try:
+                    if save:
+                        need(today == timezone.localdate())
+                    prepared = forward_projects.prepare(
+                        row,
+                        user,
+                        forward_policy,
+                        source,
+                        owner_tag,
+                        save=save,
+                        duplicate=duplicates[
+                            row.payment.policy_id, row.payment.due_date
+                        ]
+                        != 1,
+                    )
+                except (
+                    Closed,
+                    OSError,
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    AttributeError,
+                ):
+                    counts["due"] += 1
+                    continue
+                if prepared is not None:
+                    counts["due"] += 1
+                    counts["ready"] += 1
+                    counts["created"] += int(prepared)
         if not due:
             continue
-        duplicates = _duplicates(rows)
         items = {}
         for group in addresses.groups(month, user):
             if group["purpose"] == "new":

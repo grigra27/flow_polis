@@ -90,6 +90,7 @@ def project(request, row, receipt, month):
         and receipt.get("invoice")
         and receipt.get("status") in ("same", "preliminary")
         and receipt.get("equal")
+        and not receipt.get("project_review")
         and receipt.get("bill")
         and request.is_secure()
         and request.user.is_active
@@ -121,7 +122,9 @@ def project(request, row, receipt, month):
         )
         return
     rule = resolve(row.payment, "forward")
-    return dict(
+    from .forward_projects import annotate
+
+    draft = dict(
         rule=rule,
         to=", ".join(rule["to"]),
         cc=", ".join(rule["cc"]),
@@ -131,6 +134,8 @@ def project(request, row, receipt, month):
         when=receipt["when"],
         request_no=row.letters[0].email.pk,
     )
+    annotate(request.user, row, draft)
+    return draft
 
 
 def routes(context):

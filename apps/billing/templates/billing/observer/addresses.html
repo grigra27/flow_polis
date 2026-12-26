@@ -17,14 +17,14 @@
             {% if g.purpose == "used" %}
             <p class="my-2">Адрес из отправленного запроса отсутствует в справочнике. Подтверждение относится только к прошлой переписке. Не отправляйте запрос повторно.</p>
             {% else %}
-            <p class="my-2">В Flow нет писем по этим взносам. До отправки уточните, не запрашивали ли счёт вне Flow.</p>
+            <p class="my-2">В Flow нет писем по этим взносам. Уточните, не запрашивали ли счёт вне Flow.</p>
             {% endif %}
             {% if g.purpose == "new" %}
             {% for item in g.items %}
             <div class="border rounded p-2 mb-2 text-break{% if item.pk == row.payment.pk %} border-primary{% endif %}">
                 <a href="{% url 'digital_employees:payment' item.pk %}{% querystring period=code %}">Взнос № {{ item.pk }} · {{ item.number }}</a>
                 {% if item.rule.ready %}
-                <div><strong>Кому · {{ item.rule.to.0 }}</strong> · {{ item.rule.reason }}</div>
+                <div>По правилу · <strong>Кому · {{ item.rule.to.0 }}</strong> · {{ item.rule.reason }}</div>
                 {% else %}
                 <div class="ob-notice">Ожидает проверки · {{ item.rule.reason }}</div>
                 {% if item.book.ready %}<div>По правилу · {{ item.book.to.0 }} · {{ item.book.reason }}</div>{% endif %}
@@ -66,8 +66,8 @@
                     {% if item.draft_label %}<p class="ob-tag">{{ item.draft_label }}</p>
                     {% elif item.prepared %}<p class="ob-tag">Билли подготовил проект письма по расписанию. Письмо не отправлено.</p>{% endif %}
                     <details {% if item.pk == row.payment.pk %}open{% endif %}>
-                        <summary>Проект запроса · {% if item.rule.ready %}{{ item.rule.to.0 }}{% else %}Ожидает проверки{% endif %}</summary>
-                        <p class="ob-muted my-2">Это образец для проверки. Билли не отправляет его страховщику. Просмотр не создаёт черновик.</p>
+                        <summary>{% if item.prepared %}Проект запроса{% else %}Образец запроса{% endif %} · {% if item.rule.ready %}По правилу — {{ item.rule.to.0 }}{% else %}Ожидает проверки{% endif %}</summary>
+                        <p class="ob-muted my-2">В пилоте письмо адресовано только на Gmail директора, без копий. Билли не отправляет его страховщику. Просмотр не создаёт черновик.</p>
                         <div class="bg-light rounded p-3 my-2">
                             <strong>{{ item.project.subject }}</strong>
                             <div class="mt-2" style="white-space:pre-wrap">{{ item.project.body_text }}</div>

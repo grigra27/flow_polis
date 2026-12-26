@@ -20,7 +20,7 @@ from .delivery import PREPARATION, SMTP_ACCEPTED
 
 from ..models import BillingPeriod
 from ..services import add_months, parse_period_code, visible_period_months
-from . import attention, guidance, questions
+from . import attention, guidance, questions, journey
 from .invoice_list import annotate_page, display_result
 from .service import FORWARD, STATES, observe_month
 from .waiting import annotate_waiting
@@ -329,6 +329,7 @@ def observer(request, payment_id=None):
             )
             if item.question and item.question.state == "free":
                 item.question.title = item.guidance.question
+        journey.annotate(item, context.get("handover"))
         item.issues = [
             issue.replace("без подтверждения SMTP", "без подтверждения отправки")
             .replace(

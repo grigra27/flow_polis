@@ -144,6 +144,7 @@
                 </td>
                 <td data-label="Состояние">
                     {% include "billing/observer/status.html" with item=item only %}
+                    {% if item.journey_summary %}<small class="ob-step-note">{{ item.journey_summary }}</small>{% endif %}
                     {% if item.invoice_label %}<small><span class="ob-tag ob-{{ item.invoice_tone }}">Сверка · {{ item.invoice_label }}</span></small>{% endif %}
                     {% if item.state == "pending" or item.attention == "addresses" %}{% include "billing/observer/destinations.html" with item=item only %}{% endif %}
                     {% if item.waiting %}<small>{{ item.waiting.elapsed|capfirst }}{% if item.waiting.overdue %} · срок прошёл{% endif %}</small>{% endif %}

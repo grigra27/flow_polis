@@ -43,6 +43,10 @@ def _sent(row, kind):
 # Only the categories already shown by the authenticated invoice reader are used.
 # No mail text, addresses, previous decisions, amounts or projections enter these tips.
 _RECEIPTS = {
+    "project_review": (
+        "Проверьте оригинал счёта",
+        "Проверки документа не подтвердили номер полиса и сумму однозначно.",
+    ),
     "multiple": (
         "Какой ответ относится к запросу?",
         "В переписке несколько возможных ответов.",

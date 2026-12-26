@@ -118,17 +118,26 @@
                 </ul>
                 {% endif %}
                 {% endif %}
-                <div>
-                    <div class="ob-line ob-operation"><span><i class="bi bi-envelope"></i> Запрос страховщику</span><strong>{% if row.requests %}{% if row.requests == 1 %}Письмо отправлено{% else %}Отправлено писем · {{ row.requests }}{% endif %}{% elif row.source_available %}Отправка не подтверждена{% else %}Нет данных{% endif %}</strong></div>
-                    <div class="ob-line ob-operation"><span><i class="bi bi-building"></i> Счёт в Альянс</span><strong>{% if row.forwards %}{% if row.forwards == 1 %}Письмо отправлено{% else %}Отправлено писем · {{ row.forwards }}{% endif %}{% elif row.source_available %}Отправка не подтверждена{% else %}Нет данных{% endif %}</strong></div>
-                </div>
+                {% if row.journey %}
+                <ol class="ob-journey" aria-label="Этапы работы со счётом">
+                    {% for step in row.journey %}
+                    <li class="ob-step-{{ step.state }}">
+                        <span class="ob-step-icon" aria-hidden="true">
+                            {% if step.state == "confirmed" %}<i class="bi bi-check-lg"></i>{% elif step.state == "attention" %}<i class="bi bi-exclamation-lg"></i>{% elif step.state == "pending" %}<i class="bi bi-clock"></i>{% else %}<i class="bi bi-dash"></i>{% endif %}
+                        </span>
+                        <div><strong>{{ step.label }}</strong> {{ step.detail }}</div>
+                    </li>
+                    {% endfor %}
+                </ol>
+                {% endif %}
                 <p class="ob-muted">{% if row.requests and not one_reply %}Результат проверки ответа здесь не показан. {% endif %}Отправка не подтверждает доставку. Письма из Outlook могут не отображаться в Flow.</p>
-                {% include "billing/observer/destinations.html" with item=row only %}
+                {% if row.state == "pending" %}{% include "billing/observer/destinations.html" with item=row only %}{% endif %}
                 <nav class="ob-links" aria-label="Подробнее о взносе">
+                    {% if row.question %}<a href="#question">{% if row.question.state == "mine" %}К моему вопросу{% elif row.question.state == "done" %}Результат проверки{% else %}К вопросу Билли{% endif %}</a>{% endif %}
                     {% if one_reply and row.guidance.target != "invoice" %}<a href="#one-reply-title">Ответ страховщика</a>{% endif %}
                     {% if address_groups and row.guidance.target != "addresses" %}<a href="#addresses">Проверить адреса</a>{% endif %}
                     {% if row.letters and row.guidance.target != "history" %}<a href="#ob-letters">История отправок ({{ row.letters|length }})</a>{% endif %}
-                    {% if handover and row.guidance.target != "handover" %}<a href="#handover-title">Проект письма в Альянс</a>{% endif %}
+                    {% if handover and row.guidance.target != "handover" %}<a href="#handover-title">{% if handover.prepared %}Проект письма в Альянс{% else %}Предпросмотр письма в Альянс{% endif %}</a>{% endif %}
                     {% if row.can_request_rule and row.guidance.target != "request_rule" %}
                     {% include "billing/observer/rule_link.html" with purpose="request" %}
                     {% endif %}

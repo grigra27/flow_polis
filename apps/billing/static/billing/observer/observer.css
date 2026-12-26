@@ -103,9 +103,47 @@
 .ob-facts { font-size: 14px; }
 .ob-facts > :last-child { color: var(--muted); font-size: 13px; }
 .ob-summary { font-size: 15px; }
-.ob-operation { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-.ob-operation i { color: var(--muted); margin-right: 5px; }
-.ob-operation strong { font-size: 13px; }
+.observer .ob-step-note { color: var(--ink); line-height: 1.4; }
+.ob-journey {
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.4;
+}
+.ob-journey li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 10px;
+}
+.ob-journey li:not(:last-child) { padding-bottom: 12px; }
+.ob-journey li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    top: 21px;
+    bottom: 1px;
+    left: 9px;
+    width: 2px;
+    background: var(--line);
+}
+.ob-journey strong { display: block; color: var(--ink); font-weight: 650; font-size: 14px; }
+.ob-step-icon {
+    display: grid;
+    place-items: center;
+    height: 20px;
+    border-radius: 50%;
+    background: #edf2f8;
+}
+.ob-step-confirmed .ob-step-icon { color: #08644f; background: #d9f3e9; }
+.ob-step-pending .ob-step-icon { color: #155da1; background: #e5f1ff; }
+.ob-step-attention .ob-step-icon { color: #89510a; background: #fff1d8; }
+.ob-step-attention div { color: #89510a; }
+.ob-transfer { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); font-size: 14px; }
+.ob-rule-contacts { border-left: 3px solid var(--line); padding-left: 12px; }
+.ob-rule-contacts dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 6px 0 0; }
+.ob-rule-contacts dd { margin: 0; }
+.ob-rule-contacts dt { font-weight: 550; }
 .observer .ob-risk { background: #fff2ef; color: #a32f20; box-shadow: inset 3px 0 #c44632; }
 .observer .ob-risk .ob-alert { color: #a32f20; }
 .observer tr.ob-risk { color: inherit; }
@@ -294,10 +332,8 @@
     .observer .ob-month { width: 100%; }
     .observer .ob-archive { margin-left: 0; }
     .observer .ob-archive > div { left: 0; right: auto; }
-    .observer .ob-operation { gap: 3px; }
-    .observer .ob-operation strong { width: 100%; }
 }
-@media (min-width: 992px) {
+@media (min-width: 992px) and (min-height: 850px) {
     .ob-summary { position: sticky; top: 100px; align-self: start; }
 }
 .observer #ob-letters { scroll-margin-top: 110px; }

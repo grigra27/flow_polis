@@ -1,23 +1,31 @@
 {% if handover %}
 <section class="mgr-section" aria-labelledby="handover-title">
-  <div class="mgr-section-head">
-    <h2 class="mgr-section-head-title" id="handover-title">Проект письма в Альянс</h2>
-    <span class="ob-tag ob-queued">Без отправки писем</span>
-  </div>
-  <div class="mgr-section-body">
-    <p>Запрос № {{ handover.request_no }} · Ответ на запрос, один PDF · Сверка {{ handover.when }} МСК</p>
-    <p class="ob-notice">По счёту {{ handover.bill }}. Сверьте сумму и номер полиса с оригиналом. Файл к проекту письма не приложен.</p>
-    <p class="{% if not handover.rule.ready %}ob-notice{% else %}ob-muted{% endif %}">{{ handover.rule.reason }}</p>
-    {% if handover.rule.ready %}
-    <dl class="row mb-1">
-      <dt class="col-md-3">Кому</dt><dd class="col-md-9 text-break">{{ handover.to }}</dd>
-      <dt class="col-md-3">Копия</dt><dd class="col-md-9 text-break">{{ handover.cc }}</dd>
-    </dl>
-    {% endif %}
-    <details><summary>Текст проекта · {{ handover.subject }}</summary>
-      <div class="py-3 text-break">{{ handover.body|linebreaksbr }}</div>
-    </details>
-    <small>Проверьте адреса и уточните, не отправил ли сотрудник счёт через Flow или из своей почты. Этот проект не ставит письмо в очередь.</small>
-  </div>
+    <div class="mgr-section-head">
+        <h2 class="mgr-section-head-title" id="handover-title">{% if handover.prepared %}Проект письма в Альянс{% else %}Предпросмотр письма в Альянс{% endif %}</h2>
+        <span class="ob-tag ob-queued">Без отправки писем</span>
+    </div>
+    <div class="mgr-section-body ob-transfer">
+        <p class="ob-muted">Запрос № {{ handover.request_no }} · Сверка {{ handover.when }} МСК · По счёту {{ handover.bill }}</p>
+        {% if handover.prepared %}<p><strong>Проект подготовлен в Flow.</strong> {% if handover.pilot_to %}В пилоте письмо адресовано только на Gmail директора, без копий.{% endif %}</p>{% endif %}
+        {% if handover.notice %}<p>{{ handover.notice }}</p>{% endif %}
+        <p class="ob-notice"><strong>Оригинал счёта не приложен.</strong> Сверьте номер полиса и сумму с оригиналом.</p>
+        {% if handover.rule.ready %}
+        <div class="ob-rule-contacts">
+            <h3>Адресаты по правилу</h3>
+            <p class="ob-muted">В пилоте Билли не отправляет письма на эти адреса.</p>
+            <dl>
+                <dt>Кому</dt><dd>{{ handover.to }}</dd>
+                <dt>Копия</dt><dd>{{ handover.cc|default:"Нет" }}</dd>
+            </dl>
+        </div>
+        {% elif handover.rule.reason and handover.rule.reason != handover.notice %}
+        <p>{{ handover.rule.reason }}</p>
+        {% endif %}
+        <details>
+            <summary>{% if handover.prepared %}Текст проекта{% else %}Образец письма{% endif %} · {{ handover.subject }}</summary>
+            <div class="py-3 text-break">{{ handover.body|linebreaksbr }}</div>
+        </details>
+        <small>Уточните, не отправил ли сотрудник счёт через Flow или из своей почты. Просмотр не ставит письмо в очередь.</small>
+    </div>
 </section>
 {% endif %}

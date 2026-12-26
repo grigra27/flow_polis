@@ -34,6 +34,9 @@ def display_result(row, result):
     row.invoice_label, row.invoice_tone = label(result)
     row.invoice_status = result.get("status")
     row.invoice_detail = result.get("detail")
+    if result.get("project_review"):
+        row.invoice_label, row.invoice_tone = "Проверьте оригинал", "gap"
+        row.invoice_detail = "project_review"
 
 
 @sensitive_variables()

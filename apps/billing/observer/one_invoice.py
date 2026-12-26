@@ -471,6 +471,17 @@ def verified_result(request, row, period, cfg, *, page_snapshot=False):
         else:
             revision = one_case.snapshot(cfg)[0]
         need(revision == rule["revision"])
+        if (
+            receipt.get("actor") == "billy-delegated"
+            and result.get("status") == "preliminary"
+            and result.get("equal")
+        ):
+            from .forward_projects import independent, BLOCKED
+
+            try:
+                independent(row, receipt, parent, book.prefix == "invoice_late_")
+            except Exception:
+                result.update(project_review=True, message=BLOCKED)
         if not page_snapshot and receipt.get("actor") == "billy-delegated":
             from .grok_advice import display
 

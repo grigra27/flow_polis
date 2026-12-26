@@ -9,7 +9,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from apps.communications.models import OutboundEmailRecipient
 from . import daily
-from .book_rules import MULTIPLE, resolve
+from .book_rules import resolve
 from ..models import BillingTask, BillingTaskEvent
 
 MSK = ZoneInfo("Europe/Moscow")
@@ -192,12 +192,6 @@ def routes(context):
                 row.action_due = row.deadline
                 rule = item["rule"]
                 if rule["ready"]:
-                    row.issues = [
-                        "В справочнике несколько адресов. Сверьте выбор по правилу."
-                        if message == MULTIPLE
-                        else message
-                        for message in row.issues
-                    ]
                     row.next_action = "Адрес есть в правиле. Уточните, не запрашивал ли сотрудник счёт вне Flow. До проверки не отправляйте."
                 else:
                     row.next_action = (

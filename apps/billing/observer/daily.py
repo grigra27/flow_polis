@@ -92,7 +92,7 @@ def request_plan(row, today):
     return "later" if row.deadline > today else "ready"
 
 
-def _receipt(row, item, user, today, *, save=False):
+def _receipt(row, item, user, today, *, save=False, collect=None):
     """Only a keyed commitment, never addresses, subjects, bodies or a send permit."""
     from . import one_invoice as invoice
     from .one_reply import Book
@@ -149,6 +149,8 @@ def _receipt(row, item, user, today, *, save=False):
         and record["project"] == key
         and record["signature"] == invoice.signature(dict(project=key, at=record["at"]))
     )
+    if collect is not None:
+        collect[p.pk] = (key, draft)
     return created
 
 
@@ -156,7 +158,7 @@ def _duplicates(rows):
     return Counter((r.payment.policy_id, r.payment.due_date) for r in rows)
 
 
-def projects(today, user, *, save=False):
+def projects(today, user, *, save=False, collect=None):
     from . import addresses, one_case
     from .service import observe_month
     from django.conf import settings
@@ -189,7 +191,7 @@ def projects(today, user, *, save=False):
                 continue
             if save:
                 need(today == timezone.localdate())
-            prepared = _receipt(row, item, user, today, save=save)
+            prepared = _receipt(row, item, user, today, save=save, collect=collect)
             if prepared is not None:
                 counts["ready"] += 1
                 counts["created"] += int(prepared)
@@ -226,6 +228,15 @@ def annotate(row, groups, user):
                     _duplicates(rows)[fresh.payment.policy_id, fresh.payment.due_date]
                     == 1
                 ):
-                    item["prepared"] = _receipt(fresh, item, user, today) is not None
+                    from .scheduled_drafts import label
+
+                    current = {}
+                    item["prepared"] = (
+                        _receipt(fresh, item, user, today, collect=current) is not None
+                    )
+                    if item["prepared"]:
+                        item["draft_label"] = label(
+                            fresh.payment.pk, current[fresh.payment.pk][0]
+                        )
             except Exception:
                 item["prepared"] = False

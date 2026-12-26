@@ -51,10 +51,6 @@ def control(name):
 
 
 def validate(cfg):
-    raw = settings.COMMUNICATIONS_BCC_EMAILS
-    addresses = _get_default_bcc_addresses()
-    need(type(raw) is str and len(addresses) == 1 and raw.strip(" ") == addresses[0])
-    gmail = addresses[0]
     need(
         set(cfg)
         == {
@@ -78,11 +74,19 @@ def validate(cfg):
         and all(cfg[k] is None or (type(cfg[k]) is int and cfg[k] > 0) for k in KINDS)
     )
     need(HEX.fullmatch(cfg["sender_sha256"]) and HEX.fullmatch(cfg["gmail_sha256"]))
+    return director(cfg["gmail_sha256"])
+
+
+def director(expected):
+    raw = settings.COMMUNICATIONS_BCC_EMAILS
+    addresses = _get_default_bcc_addresses()
+    need(type(raw) is str and len(addresses) == 1 and raw.strip(" ") == addresses[0])
+    gmail = addresses[0]
     need(
         type(gmail) is str
         and re.fullmatch(r"[a-z0-9]+(?:\.[a-z0-9]+)*@gmail\.com", gmail)
         and len(gmail.split("@")[0]) <= 64
-        and hmac.compare_digest(sha(gmail), cfg["gmail_sha256"])
+        and hmac.compare_digest(sha(gmail), expected)
     )
 
     return gmail
@@ -147,6 +151,20 @@ def slot(cfg, kind):
         need(type(cfg[kind]) is int and cfg[kind] > 0)
         return fingerprint(["DE-29D", kind, cfg[kind]])
     return sha("DE-18D/" + kind)
+
+
+def letter_text(draft):
+    subject, body = draft["subject"], draft["body_text"]
+    need(
+        subject.isprintable()
+        and subject == subject.strip()
+        and len(subject) <= 490
+        and body.endswith(SIGN_OFF)
+        and "@" not in subject + body
+        and MARK not in subject + body
+        and all(c == "\n" or c.isprintable() or c == "\u00a0" for c in body)
+    )
+    return subject, body.removesuffix(SIGN_OFF)
 
 
 def project(cfg, kind, *, preflight=False):
@@ -229,23 +247,14 @@ def project(cfg, kind, *, preflight=False):
         revision.extend(
             [letter.email.pk, str(letter.email.updated_at), draft["metadata"]]
         )
-    subject, body = draft["subject"], draft["body_text"]
-    need(
-        subject.isprintable()
-        and subject == subject.strip()
-        and len(subject) <= 490
-        and body.endswith(SIGN_OFF)
-        and "@" not in subject + body
-        and MARK not in subject + body
-        and all(c == "\n" or c.isprintable() or c == "\u00a0" for c in body)
-    )
+    subject, body = letter_text(draft)
     revision.append(fingerprint(rule))
     warning = (
         ""
         if rule.get("ready") is True
         else "Рабочий маршрут не подтверждён. Образец только для владельца.\n\n"
     )
-    return revision, subject, warning + body.removesuffix(SIGN_OFF), files
+    return revision, subject, warning + body, files
 
 
 def compose(cfg, kind, gmail):

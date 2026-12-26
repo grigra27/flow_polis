@@ -299,7 +299,13 @@ def _observe(payment, period, cluster, letters, events, source_available):
 
 
 def observe_month(
-    month, *, payment_id=None, show_cc=False, show_files=False, snapshot_ids=None
+    month,
+    *,
+    payment_id=None,
+    show_cc=False,
+    show_files=False,
+    snapshot_ids=None,
+    pending_only=False,
 ):
     """Единственный источник строк — подходящие платежи, включая архив и пропуски."""
     period = BillingPeriod.objects.filter(year=month.year, month=month.month).first()
@@ -342,6 +348,10 @@ def observe_month(
         )
         .order_by("due_date", "pk")
     )
+    if pending_only:
+        # Rebuild the exact pending groups and their revisions without reading
+        # any mail contents, recipients or author details for staff.
+        payments = payments.filter(billing_task__status=BillingTask.STATUS_TO_REQUEST)
     detail = payment_id is not None or snapshot_ids is not None
     if snapshot_ids is not None:
         counts = (
@@ -367,10 +377,10 @@ def observe_month(
     task_ids = [p.billing_task.pk for p in payments if hasattr(p, "billing_task")]
     source_available, letters = _letters(
         task_ids,
-        detail=detail,
+        detail=detail and not pending_only,
         show_cc=show_cc,
         show_files=show_files,
-        snapshot=snapshot_ids is not None,
+        snapshot=snapshot_ids is not None and not pending_only,
     )
     events = defaultdict(list)
     history = BillingTaskEvent.objects.filter(task_id__in=task_ids).order_by(

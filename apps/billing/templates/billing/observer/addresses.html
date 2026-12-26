@@ -63,9 +63,11 @@
                     {% if item.used %}
                     <div class="ob-muted">Запрос отправлен {{ item.sent_at|date:"d.m.Y H:i" }} · Кому {{ item.used }}. Доставка не подтверждена.</div>
                     {% else %}
-                    {% if item.prepared %}<p class="ob-tag">Билли подготовил проект по расписанию. Письмо не отправлено.</p>{% endif %}
+                    {% if item.draft_label %}<p class="ob-tag">{{ item.draft_label }}</p>
+                    {% elif item.prepared %}<p class="ob-tag">Билли подготовил проект по расписанию. Письмо не отправлено.</p>{% endif %}
                     <details {% if item.pk == row.payment.pk %}open{% endif %}>
                         <summary>Проект запроса · {% if item.rule.ready %}{{ item.rule.to.0 }}{% else %}Ожидает проверки{% endif %}</summary>
+                        <p class="ob-muted my-2">Это образец для проверки. Билли не отправляет его страховщику. Просмотр не создаёт черновик.</p>
                         <div class="bg-light rounded p-3 my-2">
                             <strong>{{ item.project.subject }}</strong>
                             <div class="mt-2" style="white-space:pre-wrap">{{ item.project.body_text }}</div>

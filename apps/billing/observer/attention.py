@@ -11,6 +11,12 @@ LABELS = {
 
 def classify(row, today, *, invoice_tone=None):
     only_address = row.issues == [MULTIPLE]
+    destinations = getattr(row, "destinations", None)
+    row.visible_issues = [
+        issue
+        for issue in row.issues
+        if not (issue == MULTIPLE and destinations and destinations["request"])
+    ]
     row.address_info_only = (
         only_address and row.state == "forwarded" and row.forwards == 1
     )
@@ -40,11 +46,11 @@ def classify(row, today, *, invoice_tone=None):
     elif invoice_tone in {"conflict", "gap", "queued"}:
         group, priority = "help", 1
         reason = "Нужна ручная сверка ответа."
-    elif urgent or overdue:
+    elif urgent or overdue or getattr(waiting, "remind", False):
         group, priority = "help", 2
     elif row.address_info_only:
         group, priority = "info", 4
-    elif row.state == "pending" and only_address and row.proposal:
+    elif row.state == "pending" and destinations and not all(destinations.values()):
         group = "addresses"
     elif waiting:
         group = "waiting"
@@ -56,6 +62,32 @@ def classify(row, today, *, invoice_tone=None):
     row.attention_label = LABELS.get(group, "")
     row.attention_reason = reason
     row.attention_priority = priority
+
+
+def missing_routes(rows):
+    """Summarize the whole filtered list before pagination, one line per pair."""
+    pairs = {}
+    for r in rows:
+        p = r.payment.policy
+        due = r.deadline if not r.destinations["request"] else r.transfer
+        pair = pairs.setdefault(
+            (p.insurer_id, p.branch_id),
+            dict(
+                insurer=p.insurer.insurer_name,
+                branch=p.branch.branch_name,
+                insurer_id=p.insurer_id,
+                branch_id=p.branch_id,
+                deadline=due,
+                request=0,
+                forward=0,
+            ),
+        )
+        pair["request"] += int(not r.destinations["request"])
+        pair["forward"] += int(not r.destinations["forward"])
+        pair["deadline"] = min(pair["deadline"], due)
+    return sorted(
+        pairs.values(), key=lambda p: (p["deadline"], p["branch"], p["insurer"])
+    )
 
 
 def groups(rows):

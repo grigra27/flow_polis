@@ -28,9 +28,10 @@
 {% elif item.state == "cancelled" %}
     Уточните причину отмены и проверьте переписку перед новым запросом.
 {% elif item.waiting and not item.issues %}
-    <strong class="ob-tag {% if item.waiting.urgent %}ob-gap{% else %}ob-queued{% endif %}">Ждём ответа · {{ item.waiting.elapsed }}</strong>
+    <strong class="ob-tag {% if item.waiting.urgent or item.waiting.remind %}ob-gap{% else %}ob-queued{% endif %}">Ждём ответа · {{ item.waiting.elapsed }}</strong>
     <small class="d-block">Ориентир отправки в Альянс · {{ item.waiting.deadline|date:"d.m.Y" }}{% if item.waiting.overdue %} · срок прошёл{% endif %}</small>
-    {% if item.waiting.urgent %}<strong>Проверьте служебную почту сегодня.</strong>{% else %}Проверьте служебную почту не позднее этой даты.{% endif %}
+    {% if item.waiting.remind %}<strong>Проверьте, не пришёл ли счёт напрямую.</strong>{% endif %}
+    {% if item.waiting.urgent %}<strong>Проверьте служебную почту сегодня.</strong>{% elif not item.waiting.remind %}Проверьте служебную почту не позднее этой даты.{% endif %}
     <small class="d-block text-muted">{% if item.next_action %}{{ item.next_action }}{% else %}Не отправляйте запрос повторно.{% endif %}</small>
 {% elif item.next_action %}
     {{ item.next_action }}<small class="d-block text-muted">{% if item.state == "pending" %}Срок запроса{% else %}План отправки в Альянс{% endif %} · {{ item.action_due|date:"d.m.Y" }}</small>
@@ -39,9 +40,15 @@
 {% elif item.issues %}
     Сверьте замечания с историей задачи и перепиской до отправки.
 {% elif item.state == "pending" %}
-    Уточните, не запрашивал ли сотрудник счёт вне Flow. Сверьте адрес страховщика.
+    {% if item.destinations.request %}Проверьте, не запрашивал ли сотрудник счёт вне Flow.{% else %}Сверьте правило запроса и переписку вне Flow.{% endif %}
 {% elif item.state == "requested" %}
     Проверьте ответ страховщика. Не дублируйте запрос.
 {% else %}
     {{ item.proposal }}
+{% endif %}
+{% if item.destinations and not item.issues or item.destinations and item.attention == "addresses" %}
+    {% if item.state == "pending" %}
+    <small class="d-block">Запрос в СК · {% if item.destinations.request %}<span class="text-success">адрес выбран</span>{% else %}<span class="ob-alert">уточните адрес</span>{% endif %}</small>
+    {% endif %}
+    <small class="d-block">Передача в Альянс · {% if item.destinations.forward %}<span class="text-success">адресаты выбраны</span>{% else %}<span class="ob-alert">уточните адресатов</span>{% endif %}</small>
 {% endif %}

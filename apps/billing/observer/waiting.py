@@ -16,6 +16,10 @@ class Waiting:
     overdue: bool
 
     @property
+    def remind(self):
+        return self.days >= 2
+
+    @property
     def elapsed(self):
         if not self.days:
             return "запрос отправлен сегодня"

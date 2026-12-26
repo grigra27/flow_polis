@@ -128,6 +128,9 @@
                     {% if row.proposal and not row.forwards %}
                     {% if row.state == "pending" or row.state == "requested" %}
                     <a href="{% url 'address_book:index' %}?tab=route&amp;purpose={% if row.state == 'requested' %}forward{% else %}request{% endif %}&amp;payment={{ payment.pk }}&amp;insurer={{ policy.insurer_id }}&amp;branch={{ policy.branch_id }}&amp;manager={{ policy.leasing_manager_id|default:'' }}">Правила переписки · {% if row.state == "requested" %}Счёт в Альянс{% else %}Запрос счёта{% endif %}</a>
+                    {% if row.state == "pending" and row.destinations and not row.destinations.forward %}
+                    <a href="{% url 'address_book:index' %}?tab=route&amp;purpose=forward&amp;payment={{ payment.pk }}&amp;insurer={{ policy.insurer_id }}&amp;branch={{ policy.branch_id }}&amp;manager={{ policy.leasing_manager_id|default:'' }}">Правила переписки · Счёт в Альянс</a>
+                    {% endif %}
                     {% endif %}
                     {% endif %}
                 </nav>

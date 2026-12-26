@@ -127,7 +127,7 @@ def _list_context(request, month, rows, period, today):
         "all": ("По графику", selected),
         "found": ("С задачей", [r for r in selected if r.task]),
         "missing": ("Без задачи", [r for r in selected if not r.task]),
-        "review": ("Нужно проверить", [r for r in selected if r.issues]),
+        "review": ("Нужно проверить", [r for r in selected if r.visible_issues]),
     }
     attention_groups = attention.groups(selected)
     scopes = {**groups, **attention_groups}
@@ -150,6 +150,9 @@ def _list_context(request, month, rows, period, today):
         "page": page,
         "scope": scope,
         "scope_label": scopes[scope][0],
+        "missing_routes": attention.missing_routes(scopes[scope][1])
+        if scope == "addresses"
+        else [],
         "attention_counters": [
             (key, label, len(items)) for key, (label, items) in attention_groups.items()
         ],
@@ -206,7 +209,7 @@ def observer(request, payment_id=None):
         "code": month.strftime("%Y-%m"),
         "employee": settings.DIGITAL_EMPLOYEES["billy"],
     }
-    from .addresses import allowed
+    from .addresses import allowed, attach
 
     if payment_id is None and request.GET.get("recipients") == "1":
         if not allowed(request):
@@ -236,6 +239,16 @@ def observer(request, payment_id=None):
             return HttpResponseNotFound()
         annotate_waiting([rows[0]], today)
         context.update(row=rows[0], timeline=_timeline(rows[0]), show_files=show_files)
+    else:
+        context["can_review_recipients"] = allowed(request)
+        period, rows = observe_month(month)
+        annotate_waiting(rows, today)
+    context.update(
+        period=period,
+        archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
+    )
+    attach(request, context, rows)
+    if payment_id is not None:
         from .one_reply import panel
 
         context["one_reply"] = panel(request, rows[0], period)
@@ -251,9 +264,6 @@ def observer(request, payment_id=None):
         attention.classify(rows[0], today, invoice_tone=tone)
         template = "billing/observer/payment.html"
     else:
-        context["can_review_recipients"] = allowed(request)
-        period, rows = observe_month(month)
-        annotate_waiting(rows, today)
         context.update(_list_context(request, month, rows, period, today))
         # Preserve page-local historical badges for other states, without
         # re-reading requests or opening unrelated letters outside this page.
@@ -268,13 +278,6 @@ def observer(request, payment_id=None):
             if not hasattr(item, "next_action"):
                 advise(item, None, month)
         template = "billing/observer/index.html"
-    context.update(
-        period=period,
-        archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
-    )
-    from .addresses import attach
-
-    attach(request, context)
     from .handover import routes
 
     routes(context)
@@ -301,7 +304,7 @@ def observer(request, payment_id=None):
                 "Источник писем недоступен. Нет типа объекта задачи.",
                 "Не удалось проверить письма по задаче. Обратитесь к администратору.",
             )
-            for issue in item.issues
+            for issue in item.visible_issues
         ]
     response = render(request, template, context)
     # no-referrer may turn Origin into null on a browser POST.

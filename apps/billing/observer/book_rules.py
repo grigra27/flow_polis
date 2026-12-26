@@ -68,6 +68,43 @@ def request_rules(payments):
             yield pk, common[key]
 
 
+def forward_ready(payments):
+    """Use the live resolver, including manager, backup and single-payment overrides."""
+    if not payments:
+        return {}
+    from django.db.models import Q
+
+    rules = (
+        Route.objects.filter(purpose="forward")
+        .filter(Q(payment_id=None) | Q(payment_id__in=payments))
+        .values_list("pk", "payment_id", "branch_id")
+    )
+    common, exceptions, branches = set(), set(), set()
+    for pk, payment_id, branch_id in rules:
+        if payment_id is None:
+            common.add(pk)
+            branches.add(branch_id)
+        else:
+            exceptions.add(payment_id)
+    result, cache = {}, {}
+    for pk, payment in payments.items():
+        p = payment.policy
+        key = (p.insurer_id, p.branch_id, p.leasing_manager_id)
+        if pk in exceptions:
+            result[pk] = resolve(payment, "forward")["ready"]
+        elif None not in branches and p.branch_id not in branches:
+            result[pk] = False
+        elif key in cache:
+            result[pk] = cache[key]
+        else:
+            rule = resolve(payment, "forward")
+            result[pk] = rule["ready"]
+            # Never reuse an exception added between the two queries.
+            if rule["rule_id"] in common:
+                cache[key] = result[pk]
+    return result
+
+
 def request_rule(payment, item, previous, decision, rule):
     item["book"] = rule
     if item["issues"]:

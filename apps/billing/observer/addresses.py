@@ -18,7 +18,7 @@ from apps.accounts.context_processors import can_view_digital_employees
 from apps.communications.services import _normalize_recipient_list
 from ..mail_builders import build_insurer_request_email_payload
 from ..models import BillyAddressDecision as Decision, BillingPeriod, BillingTask
-from .book_rules import MULTIPLE, request_rule, request_rules
+from .book_rules import MULTIPLE, forward_ready, request_rule, request_rules
 from .one_contract import fingerprint
 from .service import observe_month
 
@@ -47,7 +47,14 @@ def valid(address):
 def groups(month, user, payment_id=None):
     # Rebuild the entire period, including on POST. Search and pagination must
     # never silently change the set being approved.
-    period, rows = observe_month(month, snapshot_ids=all_ids(month), show_cc=True)
+    return _groups(month, user, payment_id)
+
+
+def _groups(month, user, payment_id):
+    preview = user is None
+    period, rows = observe_month(
+        month, snapshot_ids=all_ids(month), show_cc=not preview, pending_only=preview
+    )
     if not period or period.status != BillingPeriod.STATUS_ACTIVE:
         return []
     history = defaultdict(list)
@@ -85,7 +92,8 @@ def groups(month, user, payment_id=None):
             payments[p.pk] = p
             project = build_insurer_request_email_payload(task, [])
         elif (
-            row.state == "requested"
+            not preview
+            and row.state == "requested"
             and len(row.letters) == row.requests == 1
             and task.status == BillingTask.STATUS_REQUESTED
         ):
@@ -193,6 +201,18 @@ def groups(month, user, payment_id=None):
                     payments[pk], item, previous.get(pk), g.get("decision"), rules[pk]
                 )
                 item["project"]["to"] = list(item["rule"]["to"])
+        if preview:
+            # Never issue review credentials, drafts or addresses to a reader.
+            output.append(
+                {
+                    "items": [
+                        {"pk": i["pk"], "rule": {"ready": i["rule"]["ready"]}}
+                        for i in g["items"]
+                    ],
+                    "purpose": "new",
+                }
+            )
+            continue
         # Preserve the revision stored with manual decisions. Bind the open
         # form separately to the exact rules (including per-payment overrides).
         g["form_revision"] = (
@@ -224,16 +244,43 @@ def all_ids(month):
     ).values("pk")
 
 
-def attach(request, context):
-    if allowed(request) and context["period"] and not context["archived"]:
-        row = context.get("row")
-        context["address_groups"] = groups(
-            context["month"], request.user, row.payment.pk if row else None
-        )
-        if row:
+def attach(request, context, rows):
+    if not context["period"] or context["archived"]:
+        return
+    card = context.get("row")
+    pk = card.payment.pk if card else None
+    active = [
+        r
+        for r in rows
+        if r.proposal and not r.forwards and (r.state == "pending" or r.requests)
+    ]
+    if allowed(request):
+        current = groups(context["month"], request.user, pk)
+        context["address_groups"] = current
+        if card:
             from .daily import annotate
 
-            annotate(row, context["address_groups"], request.user)
+            annotate(card, current, request.user)
+    elif any(r.state == "pending" for r in active):
+        current = _groups(context["month"], None, pk)
+    else:
+        current = []
+    requested = {
+        item["pk"]: item["rule"]["ready"]
+        for group in current
+        if group["purpose"] == "new"
+        for item in group["items"]
+    }
+    forwards = forward_ready({r.payment.pk: r.payment for r in active})
+    for r in active:
+        if r.state not in ("pending", "requested"):
+            continue
+        r.destinations = dict(
+            request=requested.get(r.payment.pk, False)
+            if r.state == "pending"
+            else None,
+            forward=forwards[r.payment.pk],
+        )
 
 
 @never_cache

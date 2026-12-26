@@ -66,6 +66,18 @@
         <h3>{% if scope == "review" %}Все замечания{% else %}{{ scope_label }}{% endif %} · {{ page.paginator.count }}</h3>
         <span class="ob-muted">Счёт в Альянс · ориентир за 14 дней до платежа</span>
     </div>
+    {% if missing_routes %}
+    <details class="mx-3 mb-3">
+        <summary>Где уточнить адреса · ближайший срок {{ missing_routes.0.deadline|date:"d.m.Y" }}</summary>
+        <ul class="mt-2 mb-0">
+            {% for pair in missing_routes %}
+            <li>{{ pair.deadline|date:"d.m" }} · <a href="{% querystring insurer=pair.insurer_id branch=pair.branch_id page=None %}">{{ pair.insurer }} · {{ pair.branch }}</a>
+                {% if pair.request %} · запрос в СК — {{ pair.request }}{% endif %}{% if pair.forward %} · передача в Альянс — {{ pair.forward }}{% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </details>
+    {% endif %}
     {% if page.object_list %}
     <div class="ob-scroll" role="region" tabindex="0" aria-label="Взносы">
         <table class="ob-payments">
@@ -133,7 +145,7 @@
     </nav>
     {% endif %}
 </section>
-<p class="ob-muted">Здесь показаны неоплаченные взносы по действующим полисам с участием брокера. Если срок передачи в Альянс наступил, взнос из «Ждём ответа» также виден в «Нужна помощь». Задача может быть в другом месяце.</p>
+<p class="ob-muted">Здесь показаны неоплаченные взносы по действующим полисам с участием брокера. Через два дня после запроса или при наступлении срока передачи в Альянс взнос из «Ждём ответа» также виден в «Нужна помощь». Задача может быть в другом месяце.</p>
 {% include "billing/observer/addresses.html" %}
 {% if address_groups %}<a class="ob-return" href="#ob-worklist">↑ К списку взносов</a>{% endif %}
 {% endblock %}

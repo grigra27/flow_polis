@@ -75,7 +75,7 @@ def predict(views, body, method, *, single_pdf=True):
         single_pdf
         and method in ("strict", "layout", "ocr")
         and any(
-            model.only_invalid_reference(text, best.number)
+            model.only_invalid_reference(text, best.number, index)
             for text, choice in zip(marker_views, choices)
             if choice.cents is not None
         )

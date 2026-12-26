@@ -71,7 +71,44 @@ _AFTER_ID = re.compile(
 )
 
 
-def only_invalid_reference(text, number):
+def _confirmed_payment_reference(text, number, index):
+    """A standalone invoice ID may corroborate, but cannot supply, a contract ID."""
+    if (
+        not re.fullmatch(r"[0-9]+(?:/[0-9]+)+", number)
+        or sum(c.isdigit() for c in number) < 7
+        or text.count(number) != 2
+    ):
+        return False
+    key = re.escape(number)
+    if not re.search(
+        r"\bсчет\s+no\s*" + key + r"\s+от\s+\d{1,2}\.\d{1,2}\.\d{2,4}",
+        text,
+    ):
+        return False
+    # Only a full insurance payment statement followed by a multi-word
+    # description. A free suffix, even a long one, remains ambiguous.
+    payment = re.search(
+        r"\bоплата\s+страховой\s+премии\s+по\s+договору\s+страхования\s+"
+        r"(?:\w+\s+)?no\s*"
+        + key
+        + r"[-–—]([а-яa-z]{5,})[,;.]?\s+[а-яa-z0-9]{2,}\s+[а-яa-z0-9]+",
+        text,
+    )
+    if not payment or re.match(
+        r"серия|часть|верси|продлен|дополн|прилож|изменен|переоформ|"
+        r"дубликат|суффикс|вариант|renew|suffix|addendum|version",
+        payment[1],
+    ):
+        return False
+    # A registered continuation is always stronger than a layout explanation.
+    return not any(
+        "".join(p.translate(_PRINT).split()).startswith((number + "-", number + "/"))
+        for group in index.index.values()
+        for p in group
+    )
+
+
+def only_invalid_reference(text, number, index):
     """A payment identifier or a fragment of a longer key is not a policy."""
     found = False
     for match in re.finditer(re.escape(number) + r"(?![\w/-])", text):
@@ -90,7 +127,7 @@ def only_invalid_reference(text, number):
         ):
             return False
         found = True
-    return found
+    return found and not _confirmed_payment_reference(text, number, index)
 
 
 def _printed_index(index):

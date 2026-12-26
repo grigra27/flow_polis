@@ -152,3 +152,35 @@ def test_separate_sign_does_not_allow_a_truncated_policy(policy, suffix):
 def test_sentence_punctuation_is_not_a_suffix(policy, label, tail):
     result = shadow.predict([invoice(REGISTERED + tail, label)], "", "strict")
     assert result.number == REGISTERED.lower()
+
+
+def payment_note(tail, header="220/331/772"):
+    return (
+        f"Счёт № {header} от 20.01.2026\n"
+        "Назначение платежа: Оплата страховой премии по договору страхования "
+        f"КАСКО № 220/331/772{tail}\n{TOTAL}"
+    )
+
+
+@pytest.mark.parametrize("tail", ["-ALPINE мотор Север", "-станок, модель Настольный"])
+def test_standalone_bill_and_full_insurance_payment_reference(tail):
+    make_payment("220/331/772")
+    assert shadow.predict([payment_note(tail)], "", "strict").cents == 1702837
+
+
+@pytest.mark.parametrize(
+    "tail",
+    ["-A", "-123", "-ALPINE", "-ALPINE1 номер заказа", "-продление на год", "/2"],
+)
+def test_payment_reference_cannot_ignore_a_suffix(tail):
+    make_payment("220/331/772")
+    assert shadow.predict([payment_note(tail)], "", "strict").cents is None
+
+
+def test_payment_description_needs_a_separate_complete_id():
+    make_payment("220/331/772")
+    tail = "-ALPINE автомобиль Север"
+    text = payment_note(tail)
+    assert shadow.predict([payment_note(tail, "99")], "", "strict").cents is None
+    make_payment("220/331/772-ALPINE")
+    assert shadow.predict([text], "", "strict").cents is None

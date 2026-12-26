@@ -1,0 +1,7 @@
+{% extends "billing/observer/base.html" %}
+{% block observation %}
+<div id="question">
+    {% if question_notice %}<p class="ob-notice mb-3">{{ question_notice }}</p>{% endif %}
+    {% include "billing/observer/question.html" %}
+</div>
+{% endblock %}

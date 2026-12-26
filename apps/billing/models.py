@@ -529,3 +529,31 @@ class BillyAddressDecision(models.Model):
                 fields=["scope", "version"], name="billy_address_version"
             )
         ]
+
+
+class BillyQuestionEvent(models.Model):
+    """Журнал Билли. Версия общая для взноса, в том числе при смене месяца."""
+
+    payment_id = models.PositiveBigIntegerField("Взнос")
+    period_code = models.CharField("Месяц", max_length=7, db_index=True)
+    version = models.PositiveIntegerField("Версия")
+    reason = models.CharField("Причина", max_length=64)
+    title = models.CharField("Вопрос", max_length=255)
+    owner_id = models.PositiveBigIntegerField("Кто взял вопрос")
+    owner_name = models.CharField("Имя сотрудника", max_length=255)
+    since = models.DateTimeField("Взят в работу")
+    result = models.CharField("Ответ сотрудника", max_length=1000, blank=True)
+    checked_at = models.DateTimeField("Повторная проверка", null=True)
+    outcome = models.TextField("Что проверил Билли", blank=True)
+    next_step = models.TextField("Следующий шаг", blank=True)
+    open = models.BooleanField("В работе")
+    private = models.BooleanField("Есть сведения из личной сверки")
+
+    class Meta:
+        verbose_name = "Событие вопроса Билли"
+        verbose_name_plural = "События вопросов Билли"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payment_id", "version"], name="billy_question_version"
+            )
+        ]

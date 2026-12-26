@@ -20,7 +20,7 @@ from .delivery import PREPARATION, SMTP_ACCEPTED
 
 from ..models import BillingPeriod
 from ..services import add_months, parse_period_code, visible_period_months
-from . import attention, guidance
+from . import attention, guidance, questions
 from .invoice_list import annotate_page, display_result
 from .service import FORWARD, STATES, observe_month
 from .waiting import annotate_waiting
@@ -127,6 +127,7 @@ def _list_context(request, month, rows, period, today):
         annotate_page(request, month, period, requests)
     for row in selected:
         attention.classify(row, today, invoice_tone=getattr(row, "invoice_tone", None))
+    selected, departed = questions.filter_rows(request, month, selected, rows)
     selected.sort(key=lambda row: row.attention_priority)
 
     # Карточки — альтернативные срезы одних и тех же отфильтрованных данных.
@@ -155,6 +156,7 @@ def _list_context(request, month, rows, period, today):
     return {
         "months": months.items(),
         "page": page,
+        "departed_questions": departed,
         "scope": scope,
         "scope_label": scopes[scope][0],
         "missing_routes": attention.missing_routes(scopes[scope][1])
@@ -175,6 +177,52 @@ def _list_context(request, month, rows, period, today):
         "following": add_months(month, 1) if month < date(9998, 12, 1) else None,
         "archives": archives,
     }
+
+
+def read_card(request, context, payment_id, *, recheck=False):
+    """Same fresh observation, routing and visible receipt for GET and hand-back."""
+    from .addresses import attach
+    from .handover import advise, project, routes
+    from .one_reply import panel
+
+    mail_access = request.user.has_perm("communications.view_outboundemail")
+    show_cc = mail_access and request.user.has_perm(
+        "communications.view_outboundemailrecipient"
+    )
+    show_files = mail_access and request.user.has_perm(
+        "communications.view_outboundemailattachment"
+    )
+    month, today = context["month"], context["today"]
+    period, rows = observe_month(
+        month, payment_id=payment_id, show_cc=show_cc, show_files=show_files
+    )
+    context.update(
+        period=period,
+        archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
+    )
+    if not rows:
+        return None
+    row = rows[0]
+    annotate_waiting(rows, today)
+    context.update(row=row, show_cc=show_cc, show_files=show_files)
+    attach(request, context, rows)
+    receipt = panel(request, row, period)
+    if recheck:
+        advise(row, receipt, month)
+    else:
+        context.update(
+            timeline=_timeline(row),
+            one_reply=receipt,
+            handover=project(request, row, receipt, month),
+        )
+    if receipt and receipt.get("invoice") and not receipt.get("ticket"):
+        display_result(row, receipt)
+    attention.classify(row, today, invoice_tone=getattr(row, "invoice_tone", None))
+    routes(context)
+    guidance.annotate(
+        row, today, archived=context["archived"], viewer_id=request.user.pk
+    )
+    return row
 
 
 @never_cache
@@ -230,46 +278,21 @@ def observer(request, payment_id=None):
     if payment_id is not None:
         if payment_id > 2**63 - 1:
             return HttpResponseNotFound()
-        # TO, тема и автор уже доступны в карточке BillingTask. Дополнительные
-        # сведения из админки требуют соответствующих прав. BCC не показываем.
-        mail_access = request.user.has_perm("communications.view_outboundemail")
-        show_cc = mail_access and request.user.has_perm(
-            "communications.view_outboundemailrecipient"
-        )
-        show_files = mail_access and request.user.has_perm(
-            "communications.view_outboundemailattachment"
-        )
-        period, rows = observe_month(
-            month, payment_id=payment_id, show_cc=show_cc, show_files=show_files
-        )
-        if not rows:
-            return HttpResponseNotFound()
-        annotate_waiting([rows[0]], today)
-        context.update(row=rows[0], timeline=_timeline(rows[0]), show_files=show_files)
+        row = read_card(request, context, payment_id)
+        if row is None:
+            return questions.departed_card(request, context, payment_id)
+        show_cc = context["show_cc"]
+        questions.card(request, context, row)
+        template = "billing/observer/payment.html"
     else:
         context["can_review_recipients"] = allowed(request)
         period, rows = observe_month(month)
         annotate_waiting(rows, today)
-    context.update(
-        period=period,
-        archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
-    )
-    attach(request, context, rows)
-    if payment_id is not None:
-        from .one_reply import panel
-
-        context["one_reply"] = panel(request, rows[0], period)
-        from .handover import project
-
-        context["handover"] = project(request, rows[0], context["one_reply"], month)
-        result = context["one_reply"] or {}
-        if result.get("invoice") and not result.get("ticket"):
-            display_result(rows[0], result)
-        attention.classify(
-            rows[0], today, invoice_tone=getattr(rows[0], "invoice_tone", None)
+        context.update(
+            period=period,
+            archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
         )
-        template = "billing/observer/payment.html"
-    else:
+        attach(request, context, rows)
         context.update(_list_context(request, month, rows, period, today))
         # Preserve page-local historical badges for other states, without
         # re-reading requests or opening unrelated letters outside this page.
@@ -284,9 +307,9 @@ def observer(request, payment_id=None):
             if not hasattr(item, "next_action"):
                 advise(item, None, month)
         template = "billing/observer/index.html"
-    from .handover import routes
+        from .handover import routes
 
-    routes(context)
+        routes(context)
     if payment_id is not None:
         row = context["row"]
         row.is_card = True
@@ -300,9 +323,12 @@ def observer(request, payment_id=None):
     # The original issue strings participate in review signatures. Translate
     # only the rendered rows, after all eligibility and revision checks.
     for item in [context["row"]] if payment_id is not None else context["page"]:
-        guidance.annotate(
-            item, today, archived=context["archived"], viewer_id=request.user.pk
-        )
+        if payment_id is None:
+            guidance.annotate(
+                item, today, archived=context["archived"], viewer_id=request.user.pk
+            )
+            if item.question and item.question.state == "free":
+                item.question.title = item.guidance.question
         item.issues = [
             issue.replace("без подтверждения SMTP", "без подтверждения отправки")
             .replace(
@@ -319,7 +345,8 @@ def observer(request, payment_id=None):
     # no-referrer may turn Origin into null on a browser POST.
     response.headers["Referrer-Policy"] = (
         "strict-origin"
-        if context.get("address_groups")
+        if (payment_id is not None and row.question and row.question.token)
+        or context.get("address_groups")
         or (context.get("one_reply") or {}).get("ticket")
         else "no-referrer"
     )

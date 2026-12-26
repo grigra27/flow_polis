@@ -224,7 +224,8 @@ def _requested(row, forward_missing):
     )
 
 
-def _problem(row, issues):
+def _problems(row, issues):
+    """Ordered causes. A higher-priority alert must not hide an unresolved claim."""
     due = short_date(row.payment.due_date)
     duplicate = next((i for i in issues if i.startswith("Риск дубля")), None)
     if duplicate or any("несколько успешных попыток" in i for i in issues):
@@ -238,70 +239,70 @@ def _problem(row, issues):
             reason = f"Писем {name} — {count}."
         else:
             reason = "У одного письма несколько успешных попыток отправки."
-        return tip(
+        yield "duplicate", tip(
             "Не ушло ли письмо дважды?",
             reason,
             "Сверьте получателей и время отправки каждого письма. Повторно ничего не отправляйте.",
             "history",
         )
     if row.payment.alliance_paid:
-        return tip(
+        yield "payment", tip(
             "Когда Альянс оплатил взнос?",
             f"Оплата отмечена, но дата не указана. Дата по графику — {due}.",
             "Сверьте оплату с графиком и подтверждением платежа. До уточнения не запрашивайте новый счёт.",
             "task",
         )
     if not row.source_available:
-        return tip(
+        yield "source", tip(
             "Проверьте историю писем",
             "Flow не смог получить сведения об отправках.",
             "Обратитесь к администратору. До восстановления истории ничего не отправляйте.",
             "task",
         )
     if row.state == "unknown":
-        return tip(
+        yield "unknown", tip(
             "Письмо действительно ушло?",
             "Нет достоверного результата отправки.",
             "Сверьте последние попытки и папку «Отправленные». Не отправляйте письмо повторно.",
             "history",
         )
     if row.state == "conflict" or any(i.startswith("Письмо №") for i in issues):
-        return tip(
+        yield "conflict", tip(
             "Сверьте отметки об отправке",
             "Статус письма не совпадает с историей попыток.",
             "Сравните даты и результат последней попытки. Пока не отправляйте письмо повторно.",
             "history",
         )
     if row.state == "preparation" or "Сбой подготовки до начала отправки." in issues:
-        return tip(
+        yield "preparation", tip(
             "Проверьте, почему письмо не подготовилось",
             "Ошибка возникла до начала отправки.",
             "Сверьте адреса и вложения в задаче. Проверьте другие попытки отправки.",
             "history",
         )
     if row.state == "refused" or "Получен подтверждённый отказ SMTP." in issues:
-        return tip(
+        yield "refused", tip(
             "Уточните причину отказа",
             "Почтовая служба отклонила письмо.",
             "Проверьте адрес получателя и историю отправок. Не дублируйте письмо.",
             "history",
         )
     if any(i.startswith("Нет периода") for i in issues):
-        return tip(
+        yield "period", tip(
             "Проверьте месяц взноса",
             f"Для взноса на {due} нет месяца в «Очередных взносах».",
             "Сверьте дату в графике и список месяцев в разделе «Платежи».",
             "task",
         )
     if not row.task:
-        return tip(
+        yield "task", tip(
             "Почему нет задачи по взносу?",
             f"Взнос на {due} есть в графике, но задачи нет.",
             "Сверьте полис и дату в разделе «Очередные взносы». Уточните, не работали ли со взносом вне Flow.",
             "task",
         )
     if any(i.startswith("Период задачи") for i in issues):
-        return tip(
+        yield "month", tip(
             "За какой месяц этот взнос?",
             f"Задача за {row.task.period.code}, дата по графику — {due}.",
             "Сравните месяц задачи с датой платежа по полису. До сверки не запрашивайте счёт.",
@@ -310,14 +311,14 @@ def _problem(row, issues):
     if any(i.startswith("Срок запроса в задаче") for i in issues):
         deadline = row.task.invoice_request_deadline
         actual = short_date(deadline) if deadline else "не указан"
-        return tip(
+        yield "deadline", tip(
             "Уточните срок запроса",
             f"В задаче срок — {actual}, по графику — {short_date(row.deadline)}.",
             "Сверьте дату взноса и срок в задаче. Не дублируйте запрос.",
             "task",
         )
     if any(i.startswith("ДФА") for i in issues):
-        return tip(
+        yield "contract", tip(
             "Договор ещё действует?",
             "Договор отмечен действующим, но есть дата закрытия."
             if row.payment.policy.dfa_active
@@ -325,6 +326,19 @@ def _problem(row, issues):
             "Сверьте дату закрытия договора и дату взноса. Уточните, нужен ли счёт.",
             "task",
         )
+    issues = [
+        i
+        for i in issues
+        if i.startswith(
+            (
+                "Неизвестный статус",
+                "В задаче",
+                "Данные о",
+                "Последнее изменение",
+                "В истории",
+            )
+        )
+    ]
     if issues or row.state == "marked":
         reason = (
             issues[0] if issues else "В задаче есть отметка без подтверждения отправки."
@@ -333,7 +347,7 @@ def _problem(row, issues):
             reason = reason.replace(
                 "без подтверждения SMTP", "без подтверждения отправки"
             )
-        return tip(
+        yield "status", tip(
             "Сверьте статус задачи",
             reason,
             "Сравните отметки в задаче с отправленными письмами. До проверки ничего не отправляйте.",
@@ -362,7 +376,27 @@ def annotate(row, today, *, archived, viewer_id):
         row.state == "requested" or (row.state == "pending" and missing_forward)
     )
     issues = [i for i in row.visible_issues if i != MULTIPLE]
-    guide = _problem(row, issues)
+    problems = dict(_problems(row, issues))
+    guide = next(iter(problems.values()), None)
+    # Keep the identity of each current cause independent of wording and priority.
+    row.question_reasons = list(problems)
+    if missing_request:
+        row.question_reasons.append("request_rule")
+    if missing_forward and (
+        row.state == "pending" or getattr(row, "invoice_tone", None) == "requested"
+    ):
+        row.question_reasons.append("forward_rule")
+    if row.state == "pending" and row.deadline < today:
+        row.question_reasons.append("overdue")
+    if row.state in {"draft", "cancelled"}:
+        row.question_reasons.append(row.state)
+    if row.state == "requested":
+        if getattr(row, "invoice_tone", None) in {"conflict", "gap", "queued"}:
+            row.question_reasons.append("invoice")
+        elif getattr(row, "waiting", None):
+            row.question_reasons.append("waiting")
+        elif getattr(row, "invoice_tone", None) in {None, "none"}:
+            row.question_reasons.append("requested")
     extra = []
     if (
         active

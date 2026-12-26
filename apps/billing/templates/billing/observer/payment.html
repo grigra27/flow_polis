@@ -2,7 +2,10 @@
 {% load currency_filters %}
 {% block observation %}
 {% with payment=row.payment task=row.task policy=row.payment.policy %}
-{% include "billing/observer/guidance.html" %}
+<div id="question">
+    {% include "billing/observer/guidance.html" %}
+    {% if row.question %}{% include "billing/observer/question.html" with question=row.question payment_id=payment.pk %}{% endif %}
+</div>
 <div class="task-layout">
     <div class="d-flex flex-column gap-3">
         <section id="ob-schedule" class="mgr-section">
@@ -75,7 +78,7 @@
         <section class="mgr-section">
             <div class="mgr-section-head">
                 <span class="mgr-section-head-title"><i class="bi bi-arrow-repeat"></i> Задача в «Очередных взносах»</span>
-                {% if task and row.guidance.target != "task" %}<a class="mgr-section-head-link" href="{{ task.get_absolute_url }}">Открыть задачу <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+                {% if task and row.guidance.target != "task" %}<a class="mgr-section-head-link" href="{{ task.get_absolute_url }}"{% if row.question.state == "mine" %} target="_blank" rel="noopener noreferrer" title="Откроется в новой вкладке"{% endif %}>Открыть задачу <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
             </div>
             <div class="mgr-section-body">
                 {% if task %}

@@ -32,6 +32,7 @@
 <section id="ob-worklist" class="mgr-section ob-list" aria-label="Рабочий список">
     <form class="ob-filters" method="get" role="search">
         <input type="hidden" name="scope" value="{{ scope }}">
+        {% if request.GET.handler == "mine" or request.GET.handler == "free" %}<input type="hidden" name="handler" value="{{ request.GET.handler }}">{% endif %}
         <label>Месяц платежа<select name="period">
             {% for key,value in months %}<option value="{{ key }}" {% if code == key %}selected{% endif %}>{{ value|date:"F Y"|capfirst }}</option>{% endfor %}
         </select></label>
@@ -53,7 +54,7 @@
             <option value="">Все</option>
             {% for key,name in states %}<option value="{{ key }}" {% if request.GET.state == key %}selected{% endif %}>{{ name }}</option>{% endfor %}
         </select></label>
-        <label>Ответственный<select name="owner">
+        <label>За взнос отвечает<select name="owner">
             <option value="">Все</option>
             <option value="mine" {% if request.GET.owner == "mine" %}selected{% endif %}>Я</option>
             <option value="free" {% if request.GET.owner == "free" %}selected{% endif %}>Не назначен</option>
@@ -62,6 +63,14 @@
     </form>
     <div class="mgr-section-head">
         <h3>{% if scope == "review" %}Все замечания{% else %}{{ scope_label }}{% endif %} · {{ page.paginator.count }}</h3>
+        <nav class="ob-q-filters" aria-label="Кто разбирает вопрос Билли">
+            <span>Вопросы Билли</span>
+            <div>
+                <a href="{% querystring handler=None page=None period=code %}" {% if request.GET.handler != "mine" and request.GET.handler != "free" %}aria-current="page"{% endif %}>Все</a>
+                <a href="{% querystring handler='mine' page=None period=code %}" {% if request.GET.handler == "mine" %}aria-current="page"{% endif %}>У меня</a>
+                <a href="{% querystring handler='free' page=None period=code %}" {% if request.GET.handler == "free" %}aria-current="page"{% endif %}>Свободные</a>
+            </div>
+        </nav>
         <nav class="ob-stats" aria-label="Сверка по выбранным фильтрам">
             {% for key,label,count in counters %}
             <a class="ob-stat ob-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>
@@ -70,6 +79,18 @@
             {% endfor %}
         </nav>
     </div>
+    {% if departed_questions %}
+    <section class="ob-q-departed" aria-labelledby="ob-outside">
+        <h3 id="ob-outside">У вас в работе · вне списка взносов</h3>
+        <p class="ob-muted">Этих взносов больше нет в списке за выбранный месяц. Откройте вопрос и верните Билли с результатом.</p>
+        {% for entry in departed_questions %}
+        <a href="{% url 'digital_employees:payment' entry.payment_id %}{% querystring period=entry.code %}#question">
+            <span>{{ entry.question.title|default:"Вопрос по взносу" }}</span>
+            <span>В работе с {{ entry.question.since|date:"d.m.Y H:i" }} <i aria-hidden="true" class="bi bi-arrow-right"></i></span>
+        </a>
+        {% endfor %}
+    </section>
+    {% endif %}
     {% if missing_routes %}
     <details class="ob-missing" open>
         <summary>Где уточнить адреса · ближайший срок {{ missing_routes.0.deadline|date:"d.m.Y" }}</summary>
@@ -107,6 +128,7 @@
                 <td data-label="Полис">
                     <a href="{{ card_url }}{% querystring period=code %}">{{ policy.policy_number|default:"Без номера" }}</a>
                     <small>Год {{ item.payment.year_number }} · Взнос № {{ item.payment.installment_number }}</small>
+                    {% if item.responsibility %}<small class="ob-owner"><i aria-hidden="true" class="bi bi-person"></i> {{ item.responsibility }}</small>{% endif %}
                 </td>
                 <td data-label="Страховщик">{% insurer_logo policy.insurer size='small' %}</td>
                 <td data-label="Филиал">{% branch_logo policy.branch size='small' %}<small class="ob-cluster">Кластер {{ item.cluster }}</small></td>
@@ -136,7 +158,15 @@
                         <i aria-hidden="true" class="bi bi-arrow-right"></i>
                         <span class="visually-hidden">К взносу № {{ item.payment.installment_number }} по полису {{ policy.policy_number }}</span>
                     </a>
-                    {% if item.responsibility %}<small class="ob-owner"><i aria-hidden="true" class="bi bi-person"></i> {{ item.responsibility }}</small>{% endif %}
+                    {% if item.question.state == "mine" %}
+                    <small class="ob-q-flag ob-q-me"><i class="bi bi-person-check" aria-hidden="true"></i> Вопрос у вас</small>
+                    {% elif item.question.state == "other" %}
+                    <small class="ob-q-flag"><i class="bi bi-person-lock" aria-hidden="true"></i> {% if item.question.holder %}Разбирает {{ item.question.holder }}{% else %}У коллеги в работе{% endif %}</small>
+                    {% elif item.question.state == "free" %}
+                    <small class="ob-q-flag">Вопрос свободен</small>
+                    {% elif item.question.state == "done" %}
+                    <small class="ob-q-flag">Билли перепроверил</small>
+                    {% endif %}
                 </td>
             </tr>
             {% endwith %}
@@ -145,7 +175,14 @@
         </table>
     </div>
     {% else %}
-    <p class="ob-empty">{% if empty_month %}В этом месяце нет подходящих взносов по графику.{% elif scope == "help" %}По выбранным фильтрам Билли не нужна помощь. <a href="{% querystring scope='all' page=None period=code %}">Показать взносы по графику</a>{% else %}Нет совпадений. Измените фильтры или выберите «По графику».{% endif %}</p>
+    <p class="ob-empty">
+        {% if request.GET.handler == "mine" or request.GET.handler == "free" %}
+        {% if departed_questions and request.GET.handler == "mine" %}Среди взносов в списке нет других ваших вопросов.{% else %}По выбранным фильтрам {% if request.GET.handler == "mine" %}у вас нет вопросов в работе{% else %}нет свободных вопросов{% endif %}.{% endif %}
+        <a href="?period={{ code }}">Все взносы за месяц</a>
+        {% elif empty_month %}В этом месяце нет подходящих взносов по графику.
+        {% elif scope == "help" %}По выбранным фильтрам Билли не нужна помощь. <a href="{% querystring scope='all' page=None period=code %}">Показать взносы по графику</a>
+        {% else %}Нет совпадений. Измените фильтры или выберите «По графику».{% endif %}
+    </p>
     {% endif %}
     {% if page.has_other_pages %}
     <nav aria-label="Страницы взносов" class="ob-pages">

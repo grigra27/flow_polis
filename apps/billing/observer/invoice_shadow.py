@@ -3,7 +3,7 @@ recipient, file path or historical decision is an input to the predictor.
 The numbered policy inventory is the current reference book, not a ground truth.
 """
 from decimal import Decimal
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import re
 from apps.billing.observer import invoice_amount
 
@@ -46,6 +46,124 @@ class PolicyIndex:
                 ):
                     candidates.add(key)
         return frozenset(candidates)
+
+
+# Match the entire registered spelling. Hyphens and slashes are significant.
+# Only visually equivalent Cyrillic and Latin letters can be interchanged.
+_PRINT = str.maketrans("авекмнорстух‐‑‒–—−", "abekmhopctyx------")
+_VALID_KEY = re.compile(r"[a-zа-я0-9]+(?:[-/][a-zа-я0-9]+)*")
+_EDGE = re.compile(r"[\w/-]")
+
+
+_OTHER_REFERENCE = re.compile(
+    r"\b(?:счет(?:а|у|ом)?(?:\s+на\s+оплату)?|invoice|инн|кпп|огрн(?:ип)?|бик|"
+    r"платеж(?:а|у|ом)?|платежн(?:ое|ого|ому)\s+поручени(?:е|я|ю)|"
+    r"номер\s+(?:счета|платежа|платежного\s+поручения))"
+    r"\s*[:#-]?\s*(?:(?:no|n)\.?\s*)?$"
+)
+
+
+# A slash can have padding. A dash attached to the token extends an ID.
+# A sentence dash before prose or a formatted amount is not a suffix.
+_BEFORE_ID = re.compile(r"\w(?: */ *|-)$")
+_AFTER_ID = re.compile(
+    r"(?: */ *\w|- *\w| +- *(?:[a-zа-я](?!\w)|[0-9]+(?![\w.,]| +[0-9])))"
+)
+
+
+def only_invalid_reference(text, number):
+    """A payment identifier or a fragment of a longer key is not a policy."""
+    found = False
+    for match in re.finditer(re.escape(number) + r"(?![\w/-])", text):
+        left = text[max(0, match.start() - 72) : match.start()]
+        if (
+            left
+            and _EDGE.fullmatch(left[-1])
+            and not re.search(r"(?<![\w/-])no$", left)
+        ):
+            continue
+        right = text[match.end() : match.end() + 40]
+        if not (
+            _OTHER_REFERENCE.search(left)
+            or _BEFORE_ID.search(left.translate(_PRINT))
+            or _AFTER_ID.match(right.translate(_PRINT))
+        ):
+            return False
+        found = True
+    return found
+
+
+def _printed_index(index):
+    by_head = {}
+    for group in index.index.values():
+        for spelling in group:
+            key = "".join(spelling.translate(_PRINT).split())
+            if (
+                7 <= len(key) <= 48
+                and sum(c.isdigit() for c in key) >= 7
+                and _VALID_KEY.fullmatch(key)
+            ):
+                by_head.setdefault(key[:5], []).append((key, spelling))
+    return by_head
+
+
+def _printed_matches(text, by_head):
+    line = text.translate(_PRINT)
+    positions = [n for n, c in enumerate(line) if not c.isspace()]
+    compact = "".join(line[p] for p in positions)
+    for i, start in enumerate(positions):
+        if start and _EDGE.fullmatch(line[start - 1]):
+            # NFKC turns № into No, sometimes without a following space.
+            if line[max(0, start - 2) : start] != "no" or (
+                start > 2 and _EDGE.fullmatch(line[start - 3])
+            ):
+                continue
+        if _OTHER_REFERENCE.search(text[max(0, start - 72) : start]):
+            continue
+        for key, spelling in by_head.get(compact[i : i + 5], ()):
+            if not compact.startswith(key, i):
+                continue
+            end = positions[i + len(key) - 1] + 1
+            if end < len(line) and _EDGE.fullmatch(line[end]):
+                continue
+            if _AFTER_ID.match(line[end : end + 40]):
+                continue
+            if _BEFORE_ID.search(line[max(0, start - 16) : start]):
+                continue
+            source = line[start:end]
+            if len(source) > len(key) + 8 or source.count("\n") > 1:
+                continue
+            # Do not combine separate standalone numbers across table cells.
+            if key.isdigit() and " " not in spelling and source != key:
+                continue
+            yield start, end, spelling
+
+
+def recover_printed_policy(index, views, observations):
+    """Only rescue empty lookups. Do not change text used to read money or warnings."""
+    if any(o.numbers or o.status not in ("policy", "amount") for o in observations):
+        return observations, views
+    by_head = _printed_index(index)
+    by_view = [list(_printed_matches(text, by_head)) for text in views]
+    all_hits = {p for matches in by_view for _, _, p in matches}
+    if len(all_hits) != 1 or all_hits & index.duplicates:
+        return observations, views
+    policy = next(iter(all_hits))
+    confirmed, markers = [], []
+    for text, obs, matches in zip(views, observations, by_view):
+        if matches:
+            # Use the registered form for the marker check only. A view with no
+            # corroborating spelling cannot vote on the strength of another view.
+            for start, end, _ in reversed(matches):
+                text = text[:start] + policy + text[end:]
+            obs = replace(
+                obs,
+                numbers=frozenset({policy}),
+                status="proposed" if obs.status == "policy" else obs.status,
+            )
+        confirmed.append(obs)
+        markers.append(text)
+    return confirmed, markers
 
 
 def predict_text(content, index, pages=1):
@@ -260,7 +378,7 @@ class Proposal:
     cents: int | None = None
 
 
-def propose(observation):
+def propose(observation, *, policy_text=None):
     """Return a shadow proposal, never an authorization to send.
 
     The input is the frozen result of blind.predict_text(). Neither scheduled
@@ -282,7 +400,7 @@ def propose(observation):
     result = independent_amount(observation.text)
     if result.kind != "words_and_digits":
         return Proposal("unresolved_total")
-    marked = marked_numbers(observation.text)
+    marked = marked_numbers(observation.text if policy_text is None else policy_text)
     if any(p.rstrip(".") != policy for p in marked):
         return Proposal("policy_marker_conflict")
     return Proposal("words_and_digits", policy, result.cents)

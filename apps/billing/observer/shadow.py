@@ -20,7 +20,7 @@ from .one_reply import Book
 SUFFIX = ".invoice_shadow_result"
 
 
-def predict(views, body, method):
+def predict(views, body, method, *, single_pdf=True):
     """No target, original outgoing record, address, or employee decision here."""
     need(1 <= len(views) <= 3 and (method == "ocr" or len(views) == 1))
     mail = rules.normalized(body)
@@ -50,7 +50,15 @@ def predict(views, body, method):
             "long_text",
         ):
             return model.Proposal(obs.status)
-    choices = [model.propose(o) for o in observations]
+    marker_views = views
+    if single_pdf and method in ("strict", "layout", "ocr"):
+        observations, marker_views = model.recover_printed_policy(
+            index, views, observations
+        )
+    choices = [
+        model.propose(o, policy_text=marker)
+        for o, marker in zip(observations, marker_views)
+    ]
     for choice in choices:
         if choice.kind in ("conflict", "policy_marker_conflict"):
             return choice
@@ -63,11 +71,21 @@ def predict(views, body, method):
     if not votes:
         return model.Proposal(choices[0].kind)
     best = votes[0]
+    if (
+        single_pdf
+        and method in ("strict", "layout", "ocr")
+        and any(
+            model.only_invalid_reference(text, best.number)
+            for text, choice in zip(marker_views, choices)
+            if choice.cents is not None
+        )
+    ):
+        return model.Proposal("uncertain_policy")
     if best.number in index.duplicates:
         return model.Proposal("duplicate_number")
     if rules.conflicting(mail, best.cents):
         return model.Proposal("conflict")
-    for text in [mail, *views]:
+    for text in [mail, *marker_views]:
         if any(p.rstrip(".") != best.number for p in model.marked_numbers(text)):
             return model.Proposal("policy_marker_conflict")
     if method == "ocr":

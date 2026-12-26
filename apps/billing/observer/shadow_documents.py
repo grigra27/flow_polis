@@ -92,7 +92,7 @@ def predict(documents, body):
     formats = [d["format"] for d in documents]
     need(formats in (["doc"], ["pdf", "pdf"]))
     parts = tuple(
-        shadow.predict(tuple(d["views"]), body, d["method"])
+        shadow.predict(tuple(d["views"]), body, d["method"], single_pdf=False)
         if d["views"]
         else model.Proposal("unreadable")
         for d in documents

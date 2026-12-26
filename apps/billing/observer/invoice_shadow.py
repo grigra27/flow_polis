@@ -164,6 +164,48 @@ class Evidence:
     cents: int | None = None
 
 
+# A business activity code may resemble a decimal amount. Only an explicit
+# code heading and its standard two-part format qualify. Keep currency units.
+_ACTIVITY = re.compile(r"\bоквэд *: *$")
+_SPLIT_COLUMN = re.compile(
+    r"(?<![\w.,/\-])([0-9]{1,3}) *\n *руб ?\. ([0-9]{3}[,.][0-9]{2}) *(?=\n|$)"
+)
+
+
+def ocr_conflict(views, choices, cents):
+    """Veto other totals. A reordered table header is not a second price.
+
+    Do not manufacture evidence by repairing a scan. Only two already accepted
+    readings with the amount in words AND digits can explain a split column.
+    Do not use this correction for a labelled total or a free-standing amount.
+    """
+    confirmed = {
+        i
+        for i, p in enumerate(choices)
+        if p.kind == "words_and_digits" and p.cents == cents
+    }
+    for i, text in enumerate(views):
+        if i in confirmed and len(confirmed) >= 2:
+            pieces = list(_SPLIT_COLUMN.finditer(text))
+            if len(pieces) == 1:
+                m = pieces[0]
+                full = m[1] + " " + m[2]
+                value = int(m[1] + m[2][:3] + m[2][-2:])
+                header = re.compile(r"\bруб ?\. " + re.escape(full) + r" *(?=\n|$)")
+                prefix = text[text.rfind("\n", 0, m.start()) + 1 : m.start()]
+                if (
+                    value == cents
+                    and not invoice_amount.TOTAL.search(prefix)
+                    and not _BILLED.search(prefix)
+                    and not _MONEY.match(text[m.end() : m.end() + 18])
+                    and any(header.search(views[j]) for j in confirmed if i != j)
+                ):
+                    text = text[: m.start()] + full + text[m.end() :]
+        if independent_amount(text, veto_against=cents).kind == "disagree":
+            return True
+    return False
+
+
 def independent_amount(text, *, veto_against=None):
     """Ignore dates and references. Require two agreeing representations."""
     clean = " ".join(invoice_amount.normalized(text).split())
@@ -178,6 +220,12 @@ def independent_amount(text, *, veto_against=None):
     for m in _DIGITAL.finditer(clean):
         cents = int(m[1].replace(" ", "")) * 100 + int(m[2])
         if not cents:
+            continue
+        if (
+            re.fullmatch(r"[0-9]{2}\.[0-9]{2}", m[0])
+            and _ACTIVITY.search(clean[max(0, m.start() - 16) : m.start()])
+            and not _MONEY.match(clean[m.end() : m.end() + 18])
+        ):
             continue
         amounts.add(cents)
         if _BILLED.search(clean[max(0, m.start() - 62) : m.start()]):

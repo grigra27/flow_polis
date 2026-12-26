@@ -71,10 +71,7 @@ def predict(views, body, method):
         if any(p.rstrip(".") != best.number for p in model.marked_numbers(text)):
             return model.Proposal("policy_marker_conflict")
     if method == "ocr":
-        if any(
-            model.independent_amount(view, veto_against=best.cents).kind == "disagree"
-            for view in views
-        ):
+        if model.ocr_conflict(views, choices, best.cents):
             return model.Proposal("conflict")
         if len(votes) < 2:
             return model.Proposal("single_ocr")
@@ -100,6 +97,10 @@ def remember(cfg, late, prediction, method, status, detail, policy, plan):
     need(
         method in ("none", "strict", "partial", "layout", "ocr")
         or method in one_invoice.PDF_REASON
+        or (
+            status == "unconfirmed"
+            and (method, detail) in (("doc", "no_pdf"), ("pdf_pair", "many_pdf"))
+        )
     )
     key = fingerprint(["billy-shadow-v1", cfg["rule"]["parent"], late])
     book = _book(key)
@@ -135,6 +136,10 @@ def remember(cfg, late, prediction, method, status, detail, policy, plan):
         official=status,
         detail=detail,
     )
+    if method in ("pdf_pair", "doc"):
+        # Track blind accuracy separately. These files always need human review.
+        row["candidate"] = row["prediction"]
+        row["prediction"] = "review"
     data = dict(row, signature=one_invoice.signature(row))
     raw = json.dumps(data, separators=(",", ":")).encode()
     need(0 < len(raw) <= 1024)
@@ -159,7 +164,7 @@ def remember(cfg, late, prediction, method, status, detail, policy, plan):
 
 def _comparison(row, text):
     """Compare only two fields in the later standard employee letter in memory."""
-    if row["prediction"] == "review":
+    if row.get("candidate", row["prediction"]) == "review":
         return "abstained"
     numbers = re.findall(r"(?im)^Номер полиса:[ \t]*([^\r\n]+)", text)
     sums = re.findall(
@@ -222,6 +227,8 @@ def report(labels=None):
     staff = Counter()
     manual = Counter()
     checked = Counter()
+    methods = Counter()
+    candidates = Counter()
     receipts = []
     base = _book("0" * 64).base
     for path in base.glob("*" + SUFFIX):
@@ -243,6 +250,9 @@ def report(labels=None):
         bucket[row["kind"]] += 1
         decision = row["prediction"]
         checked[decision] += 1
+        methods[row["method"]] += 1
+        if "candidate" in row:
+            candidates[row["candidate"]] += 1
         total["ocr"] += row["method"] == "ocr"
         total["late"] += int(row["late"])
         total["official_warning_with_shadow_match"] += (
@@ -262,6 +272,8 @@ def report(labels=None):
         totals=total,
         reason=bucket,
         prediction=checked,
+        method=methods,
+        candidate=candidates,
         subsequent_actions=staff,
         explicit_labels=manual,
     )

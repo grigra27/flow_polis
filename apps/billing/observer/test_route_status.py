@@ -122,5 +122,5 @@ def test_visible_two_day_reminder(admin, monkeypatch, elapsed):
         assert totals(page)["help"] == int(elapsed == 2)
         for response in (page, card):
             text = response.content.decode()
-            assert ("Проверьте, не пришёл ли счёт напрямую." in text) == (elapsed == 2)
+            assert ("Счёт пришёл напрямую?" in text) == (elapsed == 2)
             assert "Прямого ответа пока нет" not in text

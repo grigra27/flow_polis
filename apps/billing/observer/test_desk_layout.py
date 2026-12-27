@@ -46,7 +46,7 @@ def test_worklist_first_and_logos_on_each_screen(reviewer, monkeypatch):
     assert desk.count('id="addresses"') == 1 and 'href="#addresses"' in desk
     assert 'href="#ob-worklist"' in desk
     assert 'id="ob-question"' in card and "Результат проверки ответа" not in card
-    assert "На какой адрес запросить счёт?" in card
+    assert "Кому в страховой компании направить запрос счёта?" in card
     for screen in (desk, recipients):
         assert ">Страховщик и филиал</th>" not in screen
         assert ">Страховщик</th>" in screen and ">Филиал</th>" in screen

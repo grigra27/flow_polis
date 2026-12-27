@@ -199,7 +199,7 @@ def test_duplicate_and_another_cause_do_not_disappear_on_return(admin):
     assert post(admin, p, current.token, "return", "Закрыть вручную").status_code == 302
     updated = question(admin, p)
     assert updated.state == "mine" and updated.history[0]["open"]
-    assert "дважды" in updated.history[0]["next_step"]
+    assert "Второе письмо отправили намеренно?" in updated.history[0]["next_step"]
     assert OutboundEmail.objects.count() == 2
 
 

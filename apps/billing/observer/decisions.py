@@ -13,7 +13,7 @@ OPTIONS = {
     "request_rule": {"check"},
     "forward_rule": {"check"},
     "payment": {"check"},
-    "duplicate": {"intentional", "duplicate", "later"},
+    "duplicate": {"intentional", "duplicate"},
     "waiting": {"received", "remind", "wait"},
     "amount": {"invoice_valid", "correction", "manual"},
 }
@@ -124,10 +124,12 @@ def project(row, event, today, viewer_id, archived):
             4,
         )
         row.guidance = guidance.tip(
-            "Повторная отправка подтверждена"
+            "Письмо повторно отправили по ошибке"
             if data.get("block_delivery")
             else "Отправки проверены",
-            "Повторный запрос по этому взносу не нужен.",
+            "Билли остановил автоматическую отправку по этому взносу."
+            if data.get("block_delivery")
+            else "Все отправки были нужны.",
             "История отправок сохранена.",
             "history",
         )
@@ -220,20 +222,18 @@ def choose(choice, row, old, request, today):
             data["block_delivery"] = True
             return (
                 data,
-                "Подтверждена повторная отправка. Дальнейшая автоматическая отправка заблокирована.",
+                "Письмо отправили повторно по ошибке. Билли больше не будет отправлять письма по этому взносу автоматически.",
             )
-        return data, "Отправки были запланированы."
-    if choice in ("wait", "later"):
-        day = today + timedelta(days=1)
-        if choice == "wait":
-            try:
-                day = date.fromisoformat(request.POST.get("until", ""))
-            except ValueError:
-                raise ValueError("Выберите дату следующей проверки.") from None
-            if day <= today:
-                raise ValueError("Выберите дату после сегодняшнего дня.")
+        return data, "Сотрудник подтвердил, что все отправки были нужны."
+    if choice == "wait":
+        try:
+            day = date.fromisoformat(request.POST.get("until", ""))
+        except ValueError:
+            raise ValueError("Укажите дату, к которой обещали прислать счёт.") from None
+        if day <= today:
+            raise ValueError("Выберите дату после сегодняшнего дня.")
         data["until"] = day.isoformat()
-        return data, f"Проверка отложена до {day:%d.%m.%Y}."
+        return data, f"Счёт обещали к {day:%d.%m.%Y}."
     if choice in REVIEW:
         data.update(review=choice, review_key=review_key(row))
         return data, REVIEW[choice][0] + ". " + REVIEW[choice][1]

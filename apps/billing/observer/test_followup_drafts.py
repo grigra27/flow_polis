@@ -255,6 +255,17 @@ def test_reminder_enters_queue_only_by_visible_button(owner, client, monkeypatch
         'value="remind"' in res.content.decode()
         and 'value="take"' not in res.content.decode()
     )
+    html = res.content.decode()
+    assert "Подготовить напоминание" in html and "Счёт уже получен" in html
+    assert "Когда обещали прислать счёт?" in html
+    assert "Вернуть в очередь в эту дату" in html
+    picker = html.split('name="until"', 1)[1].split(">", 1)[0]
+    assert "min=" in picker and "required" in picker and "value=" not in picker
+    for choice in ("received", "remind"):
+        assert (
+            "formnovalidate" in html.split(f'value="{choice}"', 1)[1].split(">", 1)[0]
+        )
+    assert "только на Gmail директора" in html and "Страховщику письмо не уйдёт" in html
     assert drafts.run("draft_list", owner, grant())["ready"] == []
     token = res.context["row"].question.direct
     assert post(client, p, token, "decide", choice="remind").status_code == 302
@@ -286,6 +297,13 @@ def test_invoice_actions_from_real_card(
 
     res = view()
     assert res.context["row"].invoice_tone == "conflict"
+    html = res.content.decode()
+    assert "Сумма в счёте верна?" in html and "Сумма верна, сверю график" in html
+    assert "Подготовить запрос об исправлении" in html and "Проверю вручную" in html
+    assert (
+        "Сумма в графике сама не изменится" in html
+        and "только на Gmail директора" in html
+    )
     assert (
         'value="take"' not in res.content.decode()
         and 'value="correction"' in res.content.decode()

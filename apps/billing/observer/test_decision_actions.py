@@ -107,7 +107,7 @@ def test_payment_field_and_race(admin):
 def test_rules_and_other_cases(admin):
     p = make_payment()
     pair(p)
-    assert "Настроить правило" in screen(admin, p)
+    assert "Проверить адреса" in screen(admin, p)
     q = question(admin, p)
     assert choose(admin, p, "duplicate").status_code == 400
     assert not Event.objects.exists()
@@ -120,13 +120,52 @@ def test_rules_and_other_cases(admin):
     assert question(admin, p).state == "done" and p.pk not in inbox(admin)
 
 
-def test_defer_resume_and_wake(admin, monkeypatch):
+def test_duplicate_only_accepts_a_verdict(admin):
     p = double()
-    assert choose(admin, p, "later").status_code == 302
+    html = screen(admin, p)
+    for choice in ("intentional", "duplicate"):
+        assert f'value="{choice}"' in html
+    assert 'value="later"' not in html and 'value="wait"' not in html
+    assert "Разобраться завтра" not in html
+    assert choose(admin, p, "later").status_code == 400
+    assert (
+        choose(
+            admin, p, "wait", until=(TODAY + timedelta(days=1)).isoformat()
+        ).status_code
+        == 400
+    )
+    assert p.pk in inbox(admin) and not Event.objects.exists()
+
+
+def previously_deferred(client, p):
+    # До изменения интерфейса сотрудник уже мог отложить проверку повтора.
+    row = client.get(detail(p), MONTH, secure=True).context["row"]
+    Event.objects.create(
+        payment_id=p.pk,
+        period_code="2027-01",
+        version=1,
+        reason="duplicate",
+        title=row.guidance.question,
+        owner_id=int(client.session["_auth_user_id"]),
+        owner_name="Сотрудник",
+        since=timezone.now(),
+        checked_at=timezone.now(),
+        open=False,
+        private=False,
+        decision_data=dict(
+            action="later",
+            key=decisions.stamp(row),
+            mode="duplicate",
+            reasons=row.question_reasons,
+            until=(TODAY + timedelta(days=1)).isoformat(),
+        ),
+    )
+
+
+def test_previously_deferred_still_visible_on_due_date(admin, monkeypatch):
+    p = double()
+    previously_deferred(admin, p)
     assert p.pk not in inbox(admin)
-    assert choose(admin, p, "resume").status_code == 302
-    assert p.pk in inbox(admin)
-    assert choose(admin, p, "later").status_code == 302
     day = timezone.now() + timedelta(days=1)
     monkeypatch.setattr(timezone, "now", lambda: day)
     assert p.pk in inbox(admin)
@@ -138,6 +177,7 @@ def test_waiting_and_received(admin, monkeypatch):
     day = timezone.now() + timedelta(days=4)
     monkeypatch.setattr(timezone, "now", lambda: day)
     assert question(admin, p).mode == "waiting"
+    assert choose(admin, p, "wait", until="").status_code == 400
     assert choose(admin, p, "wait", until=TODAY.isoformat()).status_code == 400
     assert (
         choose(
@@ -161,7 +201,7 @@ def test_waiting_and_received(admin, monkeypatch):
 
 def test_new_payment_issue_wakes_deferred_duplicate(admin):
     p = double()
-    assert choose(admin, p, "later").status_code == 302
+    previously_deferred(admin, p)
     assert p.pk not in inbox(admin)
     p.alliance_paid = True
     p.save(update_fields=["alliance_paid"])

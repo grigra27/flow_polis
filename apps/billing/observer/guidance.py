@@ -115,17 +115,17 @@ _RECEIPTS = {
 def _invoice(row, status, forward_missing):
     if row.invoice_tone == "conflict":
         return tip(
-            "Проверьте расхождение в сумме",
+            "Сумма в счёте верна?",
             "Сумма счёта отличается от суммы в графике.",
-            "Сверьте оригинал с графиком и уточните сумму у страховщика. Пока не передавайте счёт в Альянс.",
+            "Сверьте оригинал с графиком. Пока не передавайте счёт в Альянс.",
             "invoice",
         )
     if row.invoice_tone == "requested":
         if forward_missing:
             return tip(
-                "Кому передать счёт в Альянс?",
+                "Кому в Альянсе передать счёт?",
                 "Суммы предварительно совпали. Адресаты не подтверждены.",
-                "Сверьте оригинал и правило для филиала и менеджера. Пока не отправляйте письмо.",
+                "Сверьте оригинал. Пока не отправляйте письмо.",
                 "forward_rule",
             )
         return tip(
@@ -165,16 +165,16 @@ def _pending(row, today, request_missing, forward_missing):
             else "Адрес запроса не подтверждён."
         )
         return tip(
-            "На какой адрес запросить счёт?",
+            "Кому в страховой компании направить запрос счёта?",
             f"{timing} {reason}",
-            "Сверьте правило для филиала. Проверьте, не запрашивали ли счёт вне Flow.",
+            "Выберите адрес для этого страховщика и филиала.",
             "request_rule",
         )
     if forward_missing:
         return tip(
-            "Кому передать счёт в Альянс?",
+            "Кому в Альянсе передать счёт?",
             f"{timing} Адрес СК есть. Получатели в Альянсе не подтверждены.",
-            "Сверьте филиал и менеджера. Проверьте, не запрашивали ли счёт вне Flow.",
+            "Уточните, есть ли отдельное правило для менеджера сделки.",
             "forward_rule",
         )
     if row.deadline <= today:
@@ -208,16 +208,18 @@ def _requested(row, forward_missing):
     if wait.overdue:
         timing = f"Срок передачи в Альянс прошёл {short_date(row.transfer)}."
     reminder = (
-        "" if getattr(row, "response_note", "") else " Не отправляйте запрос повторно."
+        ""
+        if getattr(row, "response_note", "")
+        else " Не отправляйте запрос повторно из почты."
     )
     why = f"{wait.elapsed.capitalize()}. {timing}"
     if wait.urgent or wait.remind:
         return tip(
-            "Проверьте служебную почту сегодня."
-            if wait.urgent
-            else "Проверьте, не пришёл ли счёт напрямую.",
+            "Страховщик уже прислал счёт?" if wait.urgent else "Счёт пришёл напрямую?",
             why,
-            "Сверьте переписку с менеджером." + reminder,
+            ("Проверьте служебную почту сегодня. " if wait.urgent else "")
+            + "Сверьте переписку с менеджером."
+            + reminder,
             "history",
         )
     return tip(
@@ -234,6 +236,7 @@ def _problems(row, issues):
     duplicate = next((i for i in issues if i.startswith("Риск дубля")), None)
     if duplicate or any("несколько успешных попыток" in i for i in issues):
         repeats = [issue for issue in issues if issue.startswith("Риск дубля")]
+        twice = False
         if len(repeats) > 1:
             reason = "Есть повторные запросы в СК и передачи в Альянс. Проверьте обе группы писем."
         elif duplicate:
@@ -243,11 +246,19 @@ def _problems(row, issues):
                 else "со счётом в Альянс"
             )
             count = duplicate.rsplit(" ", 1)[-1].rstrip(".")
+            accepted = row.requests if "запрос в СК" in duplicate else row.forwards
+            twice = (
+                count == "2"
+                and accepted == 2
+                and not any("несколько успешных попыток" in i for i in issues)
+            )
             reason = f"Писем {name} — {count}."
         else:
             reason = "У одного письма несколько успешных попыток отправки."
         yield "duplicate", tip(
-            "Не ушло ли письмо дважды?",
+            "Второе письмо отправили намеренно?"
+            if twice
+            else "Все эти отправки были нужны?",
             reason,
             "Сверьте получателей и время отправки. Повторно ничего не отправляйте.",
             "history",

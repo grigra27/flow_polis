@@ -12,6 +12,11 @@
     function follow() {
         const target = document.getElementById(location.hash.slice(1));
         if (!target || !page.contains(target)) return;
+        // После ответа сотруднику видны и результат, и сам вопрос.
+        if (target.id === "question" && document.querySelector("main > .alert[role=alert]")) {
+            window.scrollTo({ top: 0, behavior: "instant" });
+            return;
+        }
         reveal(target);
         target.scrollIntoView({block: "start"});
     }

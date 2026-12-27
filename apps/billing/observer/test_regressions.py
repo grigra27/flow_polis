@@ -74,8 +74,17 @@ def test_duplicate(first, second, unknown, kind, admin, monkeypatch):
     if unknown:
         assert "Итог неизвестен" in page.content.decode()
         assert f"{len(row.issues)} замечан" in page.content.decode()
+    prompt = (
+        "Второе письмо отправили намеренно?"
+        if first == second == "sent"
+        else "Все эти отправки были нужны?"
+    )
     for response in (page, card):
-        assert "Не ушло ли письмо дважды?" in response.content.decode()
+        assert prompt in response.content.decode()
+    html = card.content.decode()
+    assert "Да, все отправки были нужны" in html and "Нет, это ошибочный повтор" in html
+    assert "заблокирует дальнейшую автоматическую отправку" in html
+    assert 'value="later"' not in html and "Разобраться завтра" not in html
     assert "Сверьте получателей и время" in card.content.decode()
     assert "Повторно ничего не отправляйте." in card.content.decode()
 
@@ -259,11 +268,11 @@ def test_cache_and_id_after_change_of_user(client, settings, monkeypatch):
             "forwarded",
             "Повторно не отправляйте",
         ),
-        ("duplicate", "Не ушло ли письмо дважды?"),
+        ("duplicate", "Второе письмо отправили намеренно?"),
         ("unknown", "Письмо действительно ушло?"),
         (
             "pending",
-            "На какой адрес запросить счёт?",
+            "Кому в страховой компании направить запрос счёта?",
         ),
         ("marked", "Сверьте статус задачи"),
         ("archived", "Месяц в архиве"),
@@ -307,7 +316,9 @@ def test_next_step_with_multiple_addresses(case, expected, admin, monkeypatch):
         assert expected in text
         if case == "forwarded":
             assert text.count("Повторно не отправляйте") == 1
-        assert ("На какой адрес запросить счёт?" in text) == (case == "pending")
+        assert ("Кому в страховой компании направить запрос счёта?" in text) == (
+            case == "pending"
+        )
     assert row.guidance.question == page.context["page"][0].guidance.question
     assert row.guidance.action in card.content.decode()
     if case == "unknown":

@@ -6,26 +6,26 @@
     <div class="dc-buttons">
         {% if kind == "request_rule" or kind == "forward_rule" %}
             {% include "billing/observer/decision_link.html" %}
-            <button class="decision-button dc-secondary" name="choice" value="check">Проверить повторно</button>
+            <button class="decision-button dc-secondary" name="choice" value="check">Проверить адреса</button>
         {% elif kind == "payment" %}
             <a class="decision-button" href="{{ question.policy_url }}" target="_blank" rel="noopener noreferrer">{% if question.can_edit %}Указать дату оплаты{% else %}Открыть график{% endif %} <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
-            <button class="decision-button dc-secondary" name="choice" value="check">Проверить повторно</button>
+            <button class="decision-button dc-secondary" name="choice" value="check">Проверить дату</button>
         {% elif kind == "duplicate" %}
-            <button class="decision-button" name="choice" value="intentional">Всё верно, так и задумано</button>
-            <button class="decision-button dc-secondary" name="choice" value="duplicate">Да, произошла повторная отправка</button>
-            <button class="decision-button dc-quiet" name="choice" value="later" title="Напомнить завтра">Разобраться завтра</button>
+            <button class="decision-button" name="choice" value="intentional">Да, все отправки были нужны</button>
+            <button class="decision-button dc-secondary" name="choice" value="duplicate">Нет, это ошибочный повтор</button>
         {% elif kind == "amount" %}
-            <button class="decision-button" name="choice" value="invoice_valid">Верна сумма в счёте</button>
-            {% if not question.unavailable %}<button class="decision-button dc-secondary" name="choice" value="correction">Запросить исправленный счёт</button>{% endif %}
-            <button class="decision-button dc-quiet" name="choice" value="manual">Передать на ручную проверку</button>
+            <button class="decision-button" name="choice" value="invoice_valid">Сумма верна, сверю график</button>
+            {% if not question.unavailable %}<button class="decision-button dc-secondary" name="choice" value="correction">Подготовить запрос об исправлении</button>{% endif %}
+            <button class="decision-button dc-quiet" name="choice" value="manual">Проверю вручную</button>
         {% elif kind == "waiting" %}
-            {% if not question.unavailable %}<button class="decision-button" name="choice" value="remind">Повторить запрос</button>{% endif %}
-            <button class="decision-button dc-secondary" name="choice" value="received">Счёт уже получен</button>
-            <details class="dc-delay">
-                <summary>Подождать до даты</summary>
-                <label>Дата проверки <input name="until" type="date" min="{{ question.tomorrow|date:'Y-m-d' }}" value="{{ question.tomorrow|date:'Y-m-d' }}"></label>
-                <button class="decision-button dc-secondary" name="choice" value="wait">Отложить</button>
+            {# Enter in the date field must submit the date, never a different decision. #}
+            <details class="dc-delay order-last">
+                <summary>Когда обещали прислать счёт?</summary>
+                <label>Дата ответа <input name="until" type="date" min="{{ question.tomorrow|date:'Y-m-d' }}" required></label>
+                <button class="decision-button dc-secondary" name="choice" value="wait">Вернуть в очередь в эту дату</button>
             </details>
+            <button class="decision-button" name="choice" value="received" formnovalidate>Счёт уже получен</button>
+            {% if not question.unavailable %}<button class="decision-button dc-secondary" name="choice" value="remind" formnovalidate>Подготовить напоминание</button>{% endif %}
         {% elif kind == "paused" %}
             <button class="decision-button dc-secondary" name="choice" value="resume">Вернуть в очередь сейчас</button>
         {% elif kind == "finish" or kind == "review" %}
@@ -34,8 +34,10 @@
             <button class="decision-button dc-secondary" name="choice" value="check">Проверить повторно</button>
         {% endif %}
     </div>
-    {% if kind == "waiting" or kind == "amount" %}
-        <small>{% if question.unavailable %}{{ question.unavailable }}{% else %}Запрос пойдёт только директору по расписанию. Страховщику письмо не уйдёт.{% endif %}</small>
+    {% if kind == "duplicate" %}
+        <small>При ошибочном повторе Билли заблокирует дальнейшую автоматическую отправку писем по этому взносу.</small>
+    {% elif kind == "waiting" or kind == "amount" %}
+        <small>{% if kind == "amount" %}Сумма в графике сама не изменится. {% endif %}{% if question.unavailable %}{{ question.unavailable }}{% else %}По вашей команде Билли подготовит письмо по расписанию только на Gmail директора. Страховщику письмо не уйдёт.{% endif %}</small>
     {% endif %}
     {% if kind != "paused" %}
     <div class="dc-more">

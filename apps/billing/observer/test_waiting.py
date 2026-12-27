@@ -68,7 +68,7 @@ def test_moscow_midnight_and_deadline(django_assert_num_queries):
             html = step(row, today)
             assert row.waiting and phrase in html
             assert html.count("Ждём ответа") == int(days < 2 and today < row.transfer)
-            assert ("Проверьте, не пришёл ли счёт напрямую." in html) == (
+            assert ("Счёт пришёл напрямую?" in html) == (
                 days >= 2 and today < row.transfer
             )
             assert row.attention == (

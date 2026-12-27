@@ -79,7 +79,8 @@ def test_overdue_with_both_routes_unresolved_and_mixed_risk(
         assert "несколько адресов" in row.guidance.why and "Альянсе" in row.guidance.why
         danger = same(admin, risk)
         assert (
-            danger.guidance.target == "history" and "дважды" in danger.guidance.question
+            danger.guidance.target == "history"
+            and danger.guidance.question == "Второе письмо отправили намеренно?"
         )
         assert "Альянс — 2" in danger.guidance.why and "без даты" in danger.guidance.why
         assert not danger.can_forward_rule and len(danger.issues) >= 2
@@ -185,3 +186,27 @@ def test_pair_and_next_check_are_visible_only_in_context(client, monkeypatch, tm
         assert "Следующая проверка по расписанию" in after.response_note
         assert "Прямого ответа пока нет" in after.response_note
         assert "@" not in str(after.guidance)
+
+
+@pytest.mark.parametrize("edit", [True, False])
+def test_card_words_match_permissions(client, edit, monkeypatch):
+    from .test_book_rules import pair
+
+    user = User.objects.create_user("desk-reader", is_staff=True, is_superuser=edit)
+    client.force_login(user)
+    p = make_payment("rule")
+    pair(p)
+    paid = make_payment("paid")
+    paid.alliance_paid = True
+    paid.save(update_fields=["alliance_paid"])
+    with read_only(monkeypatch):
+        rule = client.get(detail(p), MONTH, secure=True).content.decode()
+        date_card = client.get(detail(paid), MONTH, secure=True).content.decode()
+    assert ("Настроить получателей" in rule) == edit
+    assert ("Открыть правило" in rule) != edit
+    assert 'value="check">Проверить адреса' in rule
+    assert ("Указать дату оплаты" in date_card) == edit
+    assert ("Открыть график" in date_card) != edit
+    assert 'value="check">Проверить дату' in date_card
+    assert f"#installment-{paid.pk}" in date_card
+    assert 'value="take"' not in rule and 'value="take"' not in date_card

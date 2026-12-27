@@ -61,7 +61,7 @@ def test_duplicate(first, second, unknown, kind, admin, monkeypatch):
     mail(payment, first, kind=kind)
     mail(payment, second, kind=kind)
     with read_only(monkeypatch):
-        page = admin.get(index(), MONTH)
+        page = admin.get(index(), MONTH | {"scope": "all"})
         card = admin.get(detail(payment), MONTH)
     row = card.context["row"]
     print(first, second, kind, counts(page), row.state, row.issues)
@@ -84,7 +84,7 @@ def test_finished_scope_is_invoice_not_payment(admin):
     payment = make_payment(status="sent_to_leasing")
     mail(payment, "sent")
     mail(payment, "sent", kind=FORWARD)
-    response = admin.get(index(), MONTH)
+    response = admin.get(index(), MONTH | {"scope": "all"})
     card = admin.get(detail(payment), MONTH)
     assert counts(response) == (1, 1, 0, 0)
     assert "Доставка не подтверждена" in response.content.decode()
@@ -291,7 +291,7 @@ def test_next_step_with_multiple_addresses(case, expected, admin, monkeypatch):
         period.save(update_fields=["status"])
 
     with read_only(monkeypatch):
-        page = admin.get(index(), MONTH)
+        page = admin.get(index(), MONTH | {"scope": "all"})
         card = admin.get(detail(payment), MONTH)
     row = card.context["row"]
     warning = "У страховщика несколько адресов. Адресат не подтверждён."
@@ -331,7 +331,7 @@ def test_staff_facing_history(admin, monkeypatch, status, kind, label):
     if kind:
         mail(payment, "sent", kind=kind)
     with read_only(monkeypatch):
-        page = admin.get(index(), MONTH)
+        page = admin.get(index(), MONTH | {"scope": "all"})
         card = admin.get(detail(payment), MONTH)
         row = card.context["row"]
         text = render_to_string(

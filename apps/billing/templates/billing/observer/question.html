@@ -1,6 +1,6 @@
 {% url 'digital_employees:question' payment_id=payment_id as question_url %}
 {% with last=question.history.0 %}
-<section class="ob-panel ob-q-panel ob-q-{{ question.state }}" aria-labelledby="ob-q-title">
+<section class="decision-claim ob-q-{{ question.state }}" aria-labelledby="ob-q-title">
     <div class="ob-q-bar">
         <div>
             <h2 id="ob-q-title">
@@ -9,17 +9,17 @@
                 {% elif question.state == "other" %}
                 <i class="bi bi-person-lock" aria-hidden="true"></i> {% if question.holder %}Вопрос разбирает {{ question.holder }}{% else %}Вопрос у коллеги{% endif %}
                 {% elif question.state == "free" %}
-                <i class="bi bi-person-plus" aria-hidden="true"></i> {% if last %}Новый вопрос Билли{% else %}Вопрос свободен{% endif %}
+                <i class="bi bi-person-plus" aria-hidden="true"></i> {% if last %}Новый вопрос {{ employee.name|default:"Билли" }}{% else %}Вопрос свободен{% endif %}
                 {% else %}
-                <i class="bi bi-check-circle" aria-hidden="true"></i> Вопрос возвращён Билли
+                <i class="bi bi-check-circle" aria-hidden="true"></i> {{ employee.name|default:"Билли" }} проверил результат. Вопрос закрыт.
                 {% endif %}
             </h2>
             {% if question.state == "free" %}
-            <p>Возьмите вопрос, чтобы коллеги видели, кто им занимается. Ответственный за взнос останется прежним.</p>
+            <p>Взять вопрос может один сотрудник. Ответственный за взнос не изменится.</p>
             {% elif question.state == "mine" or question.state == "other" %}
-            {% if question.since %}<p>В работе с {{ question.since|date:"d.m.Y H:i" }} МСК{% if question.state == "other" %}. Вернуть вопрос может только тот, кто взял его в работу.{% endif %}</p>{% endif %}
+            {% if question.since %}<p>В работе с {{ question.since|date:"d.m.Y H:i" }} МСК{% if question.state == "other" %}. Вернуть вопрос {{ employee.name|default:"Билли" }} может только этот сотрудник.{% endif %}</p>{% endif %}
             {% if row and question.title and question.title != row.guidance.question %}
-            <p>Когда взяли в работу, Билли спрашивал «{{ question.title }}»</p>
+            <p>Исходный вопрос «{{ question.title }}»</p>
             {% endif %}
             {% endif %}
         </div>
@@ -27,15 +27,19 @@
         <form method="post" action="{{ question_url }}{% querystring period=code %}">
             {% csrf_token %}
             <input type="hidden" name="token" value="{{ question.token }}">
-            <button type="submit" name="action" value="take" class="ob-q-button">Взять в работу</button>
+            <button type="submit" name="action" value="take" class="decision-button">Взять в работу</button>
         </form>
+        {% elif question.state == "done" and next_question_url %}
+        <a href="{{ next_question_url }}" class="decision-button">Следующий вопрос <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        {% elif question.state == "done" %}
+        <a class="decision-button" href="{% url 'digital_employees:index' %}{% querystring period=code %}">К списку вопросов</a>
         {% endif %}
     </div>
-    {% if last %}
+    {% if last and not row or last.open %}
     <div class="ob-q-check{% if last.open %} ob-q-remains{% endif %}" role="status">
-        <span>Билли перепроверил {{ last.checked_at|date:"d.m.Y H:i" }} МСК</span>
+        <span>{{ employee.name|default:"Билли" }} перепроверил {{ last.checked_at|date:"d.m.Y H:i" }} МСК</span>
         <strong>{{ last.outcome }}</strong>
-        {% if last.next_step and last.next_step != row.guidance.action and last.next_step != row.guidance.question %}<p>{{ last.next_step }}</p>{% endif %}
+        {% if last.next_step and not row %}<p>{{ last.next_step }}</p>{% endif %}
     </div>
     {% endif %}
     {% if question.state == "mine" and question.token and question_url %}
@@ -45,16 +49,16 @@
         <div>
             <label for="ob-q-result">Результат проверки</label>
             <textarea id="ob-q-result" name="result" maxlength="1000" rows="2" required aria-describedby="ob-q-help" placeholder="Что вы проверили или исправили?"></textarea>
-            <small id="ob-q-help">Укажите, что изменили. Без адресов и текста писем. До 1 000 знаков.</small>
+            <small id="ob-q-help">Не указывайте адреса и текст писем.</small>
         </div>
         <div class="ob-q-submit">
-            <button type="submit" name="action" value="return" class="ob-q-button">Вернуть Билли</button>
-            <small>Билли сразу перепроверит данные. Если причина осталась, вопрос останется у вас.</small>
+            <button type="submit" name="action" value="return" class="decision-button">Вернуть {{ employee.name|default:"Билли" }}</button>
+            <small>{{ employee.name|default:"Билли" }} сразу проверит данные. Если причина осталась, вопрос будет у вас.</small>
         </div>
     </form>
     {% endif %}
     {% if question.history %}
-    <details class="ob-q-log">
+    <details class="ob-q-log" id="question-history">
         <summary>История вопроса · {{ question.history|length }}</summary>
         <ol>
             {% for entry in question.history %}
@@ -67,7 +71,7 @@
                 <div>
                     <strong>{{ entry.title }}</strong>
                     <p class="ob-q-result">{{ entry.result }}</p>
-                    <p>Билли · {{ entry.outcome }}{% if entry.next_step %} {{ entry.next_step }}{% endif %}</p>
+                    <p>{{ employee.name|default:"Билли" }} · {{ entry.outcome }}{% if entry.next_step %} {{ entry.next_step }}{% endif %}</p>
                 </div>
             </li>
             {% endfor %}

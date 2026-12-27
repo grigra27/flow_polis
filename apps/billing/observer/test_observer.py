@@ -298,7 +298,7 @@ def test_reconciliation(
             period=old, invoice_request_deadline=date(2026, 11, 26)
         )
     with read_only(monkeypatch):
-        response = admin.get(index(), MONTH)
+        response = admin.get(index(), MONTH | {"scope": "all"})
         card = admin.get(detail(payment), MONTH)
         assert not observe_month(TODAY)[1]
     assert counts(response) == (1, int(has_task), int(not has_task), int(not archived))
@@ -431,7 +431,7 @@ def test_mail(
         if attempts and attempts[0] == "failed" and kind == REQUEST:
             supply_data_reply(monkeypatch, email)
     with read_only(monkeypatch):
-        response = admin.get(index(), MONTH)
+        response = admin.get(index(), MONTH | {"scope": "all"})
         card = admin.get(detail(payment), MONTH)
     row = card.context["row"]
     assert counts(response) == (1, 1, 0, int(review))

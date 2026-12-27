@@ -1,23 +1,12 @@
-<section id="ob-history" class="mgr-section">
-    <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-clock-history"></i> История событий</span></div>
-    <div class="mgr-section-body">
-            <ol class="ob-history">
-            {% for at,source,text,actor in timeline %}
-                <li><time datetime="{{ at|date:'c' }}">{{ at|date:"d.m.Y H:i" }}</time>
-                <div><strong>{{ source }}</strong> · {{ text }}{% if actor %}<small>{{ actor.get_full_name|default:actor.username }}</small>{% endif %}</div></li>
-            {% empty %}<li>По этому взносу пока нет событий.</li>{% endfor %}
-            </ol>
-    </div>
-</section>
-<section id="ob-letters" class="mgr-section">
-    <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-send"></i> Письма в Flow · {{ row.letters|length }}</span></div>
-    <div class="mgr-section-body ob-letters">
-            {% if not row.source_available %}<p>Не удалось загрузить историю писем. Проверьте отправки вручную.</p>{% endif %}
+<details class="decision-fold" id="ob-letters"{% if not row.source_available or row.guidance.target == "history" and row.letters %} open{% endif %}>
+    <summary>Письма в Flow · {{ row.letters|length }}</summary>
+    <div class="decision-body ob-letters">
+            {% if not row.source_available %}<p class="decision-warning">Не удалось загрузить историю писем. Проверьте отправки вручную.</p>{% endif %}
             {% for letter in row.letters %}
             {% with email=letter.email %}
             <article class="ob-mail">
-                <h3>{{ email.get_kind_display }} <span class="ob-muted">· № {{ email.pk }}</span></h3>
-                <p>{% if letter.accepted %}Письмо отправлено.{% else %}Отправка не подтверждена. Статус в записи письма · «{{ email.get_status_display }}».{% endif %}{% if letter.uncertain %} Итог одной из попыток неизвестен. Проверьте историю, прежде чем отправлять снова.{% endif %}</p>
+                <h3>{{ email.get_kind_display }}</h3>
+                <p>{% if letter.accepted %}Письмо отправлено.{% else %}Отправка не подтверждена. Статус в записи письма · «{{ email.get_status_display }}».{% endif %}{% if letter.uncertain %} Итог одной из попыток неизвестен. Не отправляйте повторно. Проверьте историю.{% endif %}</p>
                 {% if email.sent_at %}<p>{% if letter.accepted %}Дата отправки{% else %}Дата в записи Flow{% endif %} · {{ email.sent_at|date:"d.m.Y H:i:s" }}</p>{% endif %}
                 {% if email.sent_by %}<p>{% if letter.accepted %}Отправил{% else %}Инициатор{% endif %} · {{ email.sent_by.get_full_name|default:email.sent_by.username }}</p>{% endif %}
                 <p>Тема · {{ email.subject }}</p>
@@ -42,4 +31,15 @@
             {% empty %}{% if row.source_available %}<p>Связанных писем в Flow нет.</p>{% endif %}{% endfor %}
             <p class="ob-muted">Здесь показаны адреса из самих писем. Изменения в адресной книге на них не влияют.</p>
     </div>
-</section>
+</details>
+<details class="decision-fold" id="ob-history">
+    <summary>История событий</summary>
+    <div class="decision-body">
+            <ol class="ob-history">
+            {% for at,source,text,actor in timeline %}
+                <li><time datetime="{{ at|date:'c' }}">{{ at|date:"d.m.Y H:i" }}</time>
+                <div><strong>{{ source }}</strong> · {{ text }}{% if actor %}<small>{{ actor.get_full_name|default:actor.username }}</small>{% endif %}</div></li>
+            {% empty %}<li>По этому взносу пока нет событий.</li>{% endfor %}
+            </ol>
+    </div>
+</details>

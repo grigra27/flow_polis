@@ -1,17 +1,22 @@
 {% if address_groups %}
+{% if row %}
+<details class="decision-fold" id="addresses">
+    <summary>Адресаты запросов · {{ address_groups|length }}</summary>
+{% else %}
 <section id="addresses" class="mgr-section">
     <div class="mgr-section-head">
         <strong class="mgr-section-head-title"><i class="bi bi-person-check"></i> Адресаты запросов · {{ address_groups|length }}</strong>
-        <span class="ob-muted">Без отправки писем</span>
+        <span class="ob-muted">Без отправки писем контрагентам</span>
     </div>
-    <div class="mgr-section-body">
+{% endif %}
+    <div class="{% if row %}decision-body{% else %}mgr-section-body{% endif %}">
         <p class="ob-muted mb-2">{% if row %}Здесь показана вся группа этого взноса.{% else %}Здесь все группы за {{ month|date:"F Y" }}, независимо от фильтров.{% endif %} Выбор действует только для отмеченных взносов, пока данные не изменятся. Адресная книга останется без изменений.</p>
         {% for g in address_groups %}
         <details class="border-top py-2" {% if row %}open{% endif %}>
             <summary>
                 <strong>{{ g.insurer }} · {{ g.branch }}</strong> · {{ g.items|length }}
                 <span class="ob-tag {% if g.decision %}ob-requested{% else %}ob-gap{% endif %}">
-                    {% if g.purpose == "used" %}Адрес отправленного запроса{% else %}Новый запрос{% endif %}{% if g.decision %} · Решение № {{ g.version }}{% endif %}
+                    {% if g.purpose == "used" %}Адрес отправленного запроса{% else %}Новый запрос{% endif %}{% if g.decision %} · Подтверждено{% endif %}
                 </span>
             </summary>
             {% if g.purpose == "used" %}
@@ -38,11 +43,11 @@
             <div class="ob-advice mb-2">{{ g.decision.source }} · {{ g.decision.address }} · {{ g.decision.author_name }} · {{ g.decision.created_at|date:"d.m.Y H:i" }}</div>
             <form method="post" action="{% url 'digital_employees:addresses' %}">
                 {% csrf_token %}<input type="hidden" name="token" value="{{ g.token }}">
-                <button class="btn btn-outline-danger btn-sm" name="action" value="revoke">Отозвать решение № {{ g.version }}</button>
+                <button class="btn btn-outline-danger btn-sm" name="action" value="revoke">Отозвать решение</button>
             </form>
             {% elif g.history %}<p class="ob-muted">Действующего решения нет. Проверьте состав группы.</p>{% endif %}
-            {% if g.purpose == "new" %}<details class="mb-2" {% if row %}open{% endif %}>
-                <summary>Тексты запросов и ручной выбор адреса</summary>
+            {% if g.purpose == "new" %}<details class="mb-2">
+                <summary>Выбрать адрес вручную и посмотреть тексты запросов</summary>
                 <p class="ob-muted mt-2">Если выбранный адрес отличается от правила, проверьте его перед подготовкой письма.</p>
             {% endif %}
             <form method="post" action="{% url 'digital_employees:addresses' %}">
@@ -64,8 +69,8 @@
                     <div class="ob-muted">Запрос отправлен {{ item.sent_at|date:"d.m.Y H:i" }} · Кому {{ item.used }}. Доставка не подтверждена.</div>
                     {% else %}
                     {% if item.draft_label %}<p class="ob-tag">{{ item.draft_label }}</p>
-                    {% elif item.prepared %}<p class="ob-tag">Билли подготовил проект письма по расписанию. Письмо не отправлено.</p>{% endif %}
-                    <details {% if item.pk == row.payment.pk %}open{% endif %}>
+                    {% elif item.prepared %}<p class="ob-tag">Билли подготовил проект письма по расписанию. Страховщику письмо не отправляется.</p>{% endif %}
+                    <details>
                         <summary>{% if item.prepared %}Проект запроса{% else %}Образец запроса{% endif %} · {% if item.rule.ready %}По правилу — {{ item.rule.to.0 }}{% else %}Ожидает проверки{% endif %}</summary>
                         <p class="ob-muted my-2">В пилоте письмо адресовано только на Gmail директора, без копий. Билли не отправляет его страховщику. Просмотр не создаёт черновик.</p>
                         <div class="bg-light rounded p-3 my-2">
@@ -85,12 +90,12 @@
             <details class="mt-2">
                 <summary>История решений · {{ g.history|length }}</summary>
                 {% for d in g.history %}
-                <p class="ob-muted my-2">№ {{ d.version }} · {{ d.created_at|date:"d.m.Y H:i" }} · {{ d.author_name }} · {{ d.source }} {{ d.address }} · Взносы {{ d.members|join:", " }}{% if d.excluded %} · Исключены {{ d.excluded|join:", " }}{% endif %}</p>
+                <p class="ob-muted my-2">{{ d.created_at|date:"d.m.Y H:i" }} · {{ d.author_name }} · {{ d.source }} {{ d.address }} · Взносы {{ d.members|join:", " }}{% if d.excluded %} · Исключены {{ d.excluded|join:", " }}{% endif %}</p>
                 {% endfor %}
             </details>
             {% endif %}
         </details>
         {% endfor %}
     </div>
-</section>
+{% if row %}</details>{% else %}</section>{% endif %}
 {% endif %}

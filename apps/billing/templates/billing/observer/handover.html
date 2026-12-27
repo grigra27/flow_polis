@@ -1,11 +1,8 @@
 {% if handover %}
-<section class="mgr-section" aria-labelledby="handover-title">
-    <div class="mgr-section-head">
-        <h2 class="mgr-section-head-title" id="handover-title">{% if handover.prepared %}Проект письма в Альянс{% else %}Предпросмотр письма в Альянс{% endif %}</h2>
-        <span class="ob-tag ob-queued">Без отправки писем</span>
-    </div>
-    <div class="mgr-section-body ob-transfer">
-        <p class="ob-muted">Запрос № {{ handover.request_no }} · Сверка {{ handover.when }} МСК · По счёту {{ handover.bill }}</p>
+<details class="decision-fold" id="handover-title"{% if row.guidance.target == "handover" or handover.original_state == "unconfirmed" or handover.original_state == "stale" %} open{% endif %}>
+    <summary>{% if handover.prepared %}Проект письма в Альянс{% else %}Предпросмотр письма в Альянс{% endif %}{% if handover.original_state == "missing" %} · без вложения{% endif %}</summary>
+    <div class="decision-body ob-transfer">
+        <p class="ob-muted">Сверка {{ handover.when }} МСК · По счёту {{ handover.bill }}</p>
         <p>{% if handover.prepared %}<strong>Проект подготовлен в Flow.</strong> {% endif %}В пилоте письмо адресовано только на Gmail директора, без копий.</p>
         {% if handover.notice %}<p>{{ handover.notice }}</p>{% endif %}
         {% if handover.original_notice %}
@@ -31,5 +28,5 @@
         </details>
         <small>Уточните, не отправил ли сотрудник счёт через Flow или из своей почты. Просмотр не ставит письмо в очередь.</small>
     </div>
-</section>
+</details>
 {% endif %}

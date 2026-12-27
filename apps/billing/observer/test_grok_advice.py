@@ -94,5 +94,6 @@ def test_verified_advice(tmp_path):
         submit()
     view = advice.display(book, record)
     html = render_to_string("billing/observer/grok_advice.html", {"advice": view})
-    assert answer["reason"] in html and ack["receipt"] in html
+    assert view["receipt"] == ack["receipt"]
+    assert answer["reason"] in html and ack["receipt"] not in html
     assert advice.display(book, dict(record, revision="c" * 64)) == {"stopped": True}

@@ -1,0 +1,55 @@
+<details class="bd-filters" {% if filtered or scope != 'all' and scope != 'inbox' and scope != 'waiting' %}open{% endif %}>
+    <summary class="bd-control"><i class="bi bi-sliders" aria-hidden="true"></i> Фильтры{% if filtered %} применены{% endif %}</summary>
+    <div class="bd-options">
+    <form class="bd-controls" method="get" role="search">
+        <input type="hidden" name="scope" value="{{ scope }}">
+        {% if request.GET.handler == "mine" or request.GET.handler == "free" %}<input type="hidden" name="handler" value="{{ request.GET.handler }}">{% endif %}
+        <label>Месяц платежа<select name="period">
+            {% for key,value in months %}<option value="{{ key }}" {% if code == key %}selected{% endif %}>{{ value|date:"F Y"|capfirst }}</option>{% endfor %}
+        </select></label>
+        <label>Поиск<input type="search" name="q" value="{{ search }}" placeholder="Номер полиса…" title="Поиск по номеру полиса, филиалу или страховщику" maxlength="150"></label>
+        <label>Страховщик<select name="insurer">
+            <option value="">Все</option>
+            {% for id,name in insurers %}<option value="{{ id }}" {% if request.GET.insurer == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></label>
+        <label>Филиал<select name="branch">
+            <option value="">Все</option>
+            {% for id,name in branches %}<option value="{{ id }}" {% if request.GET.branch == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></label>
+        <label>Кластер<select name="cluster">
+            <option value="">Все</option>
+            <option value="1" {% if request.GET.cluster == "1" %}selected{% endif %}>Кластер 1</option>
+            <option value="2" {% if request.GET.cluster == "2" %}selected{% endif %}>Кластер 2</option>
+        </select></label>
+        <label>Состояние<select name="state">
+            <option value="">Все</option>
+            {% for key,name in states %}<option value="{{ key }}" {% if request.GET.state == key %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></label>
+        <label>За взнос отвечает<select name="owner">
+            <option value="">Все</option>
+            <option value="mine" {% if request.GET.owner == "mine" %}selected{% endif %}>Я</option>
+            <option value="free" {% if request.GET.owner == "free" %}selected{% endif %}>Не назначен</option>
+        </select></label>
+        <button type="submit">Применить</button><a href="?period={{ code }}&amp;scope={{ scope }}">Сбросить</a>
+    </form>
+        <nav class="bd-selections" aria-label="Что требует внимания">
+            {% if address_groups %}<a href="#addresses">Проверить адреса за месяц</a>{% endif %}
+            {% for key,label,count in attention_counters %}
+            <a href="{% querystring scope=key period=code page=None %}" {% if scope == key %}aria-current="true"{% endif %}>{{ label }} · {{ count }}</a>
+            {% endfor %}
+        </nav>
+        <nav class="ob-stats" aria-label="Сверка по выбранным фильтрам">
+            {% for key,label,count in counters %}
+            <a class="ob-stat ob-{{ key }}" href="{% querystring scope=key page=None period=code %}" {% if scope == key %}aria-current="true"{% endif %}>
+                <span>{% if key == "review" %}Все замечания{% else %}{{ label }}{% endif %}</span><strong>{{ count }}</strong>
+            </a>
+            {% endfor %}
+        </nav>
+        {% if archives %}
+        <details class="bd-archives">
+            <summary>Архив периодов</summary>
+            {% for archive in archives %}<a href="{% querystring period=archive.code page=None scope='all' %}">{{ archive.label }}</a>{% endfor %}
+        </details>
+        {% endif %}
+    </div>
+</details>

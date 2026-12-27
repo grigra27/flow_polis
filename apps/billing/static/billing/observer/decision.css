@@ -1,0 +1,138 @@
+/* Карточка Билли. Списки и формы «Очередных взносов» не затрагиваем. */
+.decision-page {
+    --accent: #14665a;
+    --edge: #dce5e7;
+    --link: #165da0;
+    --pad: clamp(15px, 1.5vw, 22px);
+    color: #203348;
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.decision-page [id] { scroll-margin-top: 110px; }
+.decision-page :is(a:not(.btn, .decision-button), summary) { color: var(--link); }
+.decision-page :focus-visible { outline: 3px solid #3286c8; outline-offset: 3px; }
+.decision-card, .decision-block, .decision-fold {
+    background: #fff;
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+}
+.decision-lead, .decision-details {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(295px, 1fr);
+    gap: 16px;
+}
+.decision-lead { padding: var(--pad); }
+.decision-guide, .decision-claim, .decision-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 10px;
+}
+.decision-guide { justify-items: start; }
+.decision-byline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 14px;
+    font-size: 13px;
+    color: var(--muted);
+}
+.decision-byline > span:first-child { font-weight: 650; }
+.decision-guide h2 {
+    color: #162d40;
+    font-size: clamp(20px, 1.6vw, 24px);
+    font-weight: 650;
+    line-height: 1.25;
+    max-width: 48ch;
+}
+.decision-guide > p { max-width: 77ch; font-size: 15px; }
+.decision-guide :is(.decision-action, .ob-action) { font-weight: 600; }
+.decision-action { color: var(--accent); }
+.decision-amount {
+    padding-left: var(--pad);
+    border-left: 1px solid var(--edge);
+    color: var(--muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+.decision-amount strong { display: block; color: #162d40; font-size: 23px; line-height: 1.4; }
+.decision-amount dl { margin: 8px 0; }
+.decision-amount dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; }
+.decision-amount dt { font-weight: 400; }
+.decision-amount dd { margin: 0; color: #203348; font-weight: 600; }
+.decision-page .decision-alerts {
+    background: #fff6e5;
+    color: #814811;
+    margin: 0 var(--pad) 14px;
+    padding: 10px 12px 10px 29px;
+    border-radius: 8px;
+}
+.decision-page p.decision-alerts { margin-top: 14px; padding-left: 12px; }
+.decision-page .decision-reference { background: #f4f8fa; color: var(--muted); }
+.decision-page .decision-warning { color: #8b510d; }
+.decision-claim { padding: 14px var(--pad); }
+.decision-claim:not(:first-child) { border-top: 1px solid var(--edge); }
+.decision-page .decision-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 8px;
+    min-height: 40px;
+    font: inherit;
+    font-weight: 600;
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+}
+.decision-page .decision-button:hover { color: #fff; background: #0d5148; text-decoration: none; }
+.decision-page .ob-q-submit .decision-button { width: 100%; margin-bottom: 5px; }
+.decision-details { align-items: start; margin-top: 14px; }
+.decision-details > div { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+.decision-asof { padding: 0 6px; }
+.decision-block { padding: var(--pad); gap: 14px; }
+.decision-fold > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 14px var(--pad);
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+}
+.decision-fold > summary::-webkit-details-marker { display: none; }
+.decision-fold > summary::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+}
+.decision-fold[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.decision-body { padding: 0 var(--pad) var(--pad); }
+@media (max-width: 920px) {
+    .decision-lead, .decision-details { grid-template-columns: minmax(0,1fr); }
+    .decision-amount { border: 0; border-top: 1px solid var(--edge); padding: 12px 0 0; }
+}
+@media (max-width: 600px) {
+    .decision-page :is(.ob-q-bar, .ob-q-bar form, .decision-button) { width: 100%; }
+    .decision-guide > p { font-size: 14px; }
+}
+
+.decision-steps { display: grid; gap: 12px; }
+@media (max-width: 720px) {
+    .bd-card .ob-person > :not(.ob-mode), .bd-card .mgr-page-kicker,
+    .bd-card .mgr-header-actions { display: none; }
+    .bd-card .ob-person { width: auto; }
+    .bd-card .mgr-page-header { gap: 10px; }
+    .bd-card .mgr-breadcrumb { font-size: 12px; }
+    .decision-amount dl { margin-block: 4px; }
+    .decision-amount strong { display: inline; margin-left: 8px; font-size: 18px; }
+    .decision-guide { gap: 7px; }
+}

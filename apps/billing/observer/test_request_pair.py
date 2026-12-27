@@ -49,13 +49,15 @@ def test_one_pair_one_receipt(pair, client, monkeypatch, tmp_path):
     assert one_case.recipient_binding(pair) == one_case.recipient_digest([MAIN, SECOND])
     monkeypatch.delenv(one_case.ENV, raising=False)
     with read_only(monkeypatch):
-        for url in (index(), card):
-            text = client.get(url, MONTH, secure=True).content.decode()
+        for url, params in ((index(), MONTH | {"scope": "all"}), (card, MONTH)):
+            text = client.get(url, params, secure=True).content.decode()
             assert "Один запрос на два адреса" in text
             assert "private@training.example" not in text
     monkeypatch.setenv(one_case.ENV, "synthetic")
     with read_only(monkeypatch):
-        text = client.get(index(), MONTH, secure=True).content.decode()
+        text = client.get(
+            index(), MONTH | {"scope": "all"}, secure=True
+        ).content.decode()
         assert text.count("Предварительно совпадает") == 1
         result = client.get(card, MONTH, secure=True).context
         assert result["one_reply"]["equal"] and result["handover"]
@@ -96,7 +98,9 @@ def test_pair_changed_requires_review(pair, client, monkeypatch, change):
         assert result["one_reply"]["status"] == "stale" and not result["handover"]
         assert (
             "Ручная проверка"
-            in client.get(index(), MONTH, secure=True).content.decode()
+            in client.get(
+                index(), MONTH | {"scope": "all"}, secure=True
+            ).content.decode()
         )
 
 
@@ -110,7 +114,7 @@ def test_waiting_pair_display_keeps_signed_binding(client, tmp_path, monkeypatch
     pair = signed_payment(owner, "WAIT", ledger, second=SECOND, waiting=True)
     before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
     with read_only(monkeypatch):
-        listing = client.get(index(), MONTH, secure=True)
+        listing = client.get(index(), MONTH | {"scope": "all"}, secure=True)
         card = client.get(
             detail(pair.content_object.payment_schedule), MONTH, secure=True
         )

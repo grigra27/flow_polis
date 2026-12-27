@@ -1,19 +1,15 @@
 {% with guide=row.guidance %}
-<section class="ob-guide ob-panel ob-pick-{{ row.attention }}" aria-labelledby="ob-question">
-    <div class="ob-guide-icon" aria-hidden="true">
-        <i class="bi {% if row.attention == 'help' %}bi-exclamation-triangle{% elif row.attention == 'addresses' %}bi-envelope-at{% elif row.attention == 'waiting' %}bi-clock{% else %}bi-info-circle{% endif %}"></i>
+<section class="decision-guide" aria-labelledby="ob-question">
+    <div class="decision-byline">
+        <span{% if row.attention == "help" or row.attention == "addresses" %} class="decision-warning"{% endif %}>{{ row.attention_label|default:"Следующий шаг" }}</span>
+        {% include "billing/observer/status.html" with item=row card=True only %}
+        {% if row.responsibility %}<span><i class="bi bi-person" aria-hidden="true"></i> {% if row.question and row.responsibility != "Вы отвечаете за взнос" %}По взносу · {% endif %}{{ row.responsibility }}</span>{% endif %}
     </div>
-    <div class="ob-guide-body">
-        <div class="ob-guide-byline">
-            <span class="ob-category">{{ row.attention_label|default:"Следующий шаг" }}</span>
-            {% if row.responsibility %}<span><i class="bi bi-person" aria-hidden="true"></i> {% if row.question and row.responsibility != "Вы отвечаете за взнос" %}По взносу · {% endif %}{{ row.responsibility }}</span>{% endif %}
-        </div>
-        <h2 id="ob-question">{{ guide.question }}</h2>
-        <p>{{ guide.why }}</p>
-        <p class="ob-instruction">{{ guide.action }}</p>
-        {% if row.response_note %}<small>{{ row.response_note }}</small>{% endif %}
-        {% if row.state == "forwarded" and row.visible_forward_copy and not row.issues or row.visible_forward_copy and row.address_info_only %}<small>Подтверждать получение копии не требуется.</small>{% endif %}
-    </div>
+    <h2 id="ob-question">{{ guide.question }}</h2>
+    <p>{{ guide.why }}</p>
+    {% if guide.action and guide.action != guide.why %}<p class="decision-action">{{ guide.action }}</p>{% endif %}
+    {% if row.response_note %}<small>{{ row.response_note }}</small>{% endif %}
+    {% if row.state == "forwarded" and row.visible_forward_copy and not row.issues or row.visible_forward_copy and row.address_info_only %}<small>Подтверждать получение копии не требуется.</small>{% endif %}
     {% if guide.target == "request_rule" and row.can_request_rule %}
         {% include "billing/observer/rule_link.html" with purpose="request" primary=True %}
     {% elif guide.target == "forward_rule" and row.can_forward_rule %}

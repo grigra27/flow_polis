@@ -114,7 +114,7 @@ def test_signed_list(client, monkeypatch, tmp_path):
 
     def measure(count):
         with read_only(monkeypatch), CaptureQueriesContext(connection) as queries:
-            response = client.get(index(), MONTH, secure=True)
+            response = client.get(index(), MONTH | {"scope": "all"}, secure=True)
         text = response.content.decode()
         assert text.count("Предварительно совпадает") == count
         assert "private@training.example" not in text

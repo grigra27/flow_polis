@@ -41,7 +41,7 @@ def test_project_due_once_and_visible_only_while_current(tmp_path, monkeypatch, 
         response = client.get(detail(p), {"period": "2027-02"}, secure=True)
         assert response.status_code == 200
         return (
-            "Билли подготовил проект письма по расписанию. Письмо не отправлено."
+            "Билли подготовил проект письма по расписанию. Страховщику письмо не отправляется."
             in response.content.decode()
         )
 

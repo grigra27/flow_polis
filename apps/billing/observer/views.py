@@ -78,7 +78,15 @@ def _timeline(row):
 PAGE_SIZE = 25
 
 
-def _list_context(request, month, rows, period, today):
+def _work_sort(row):
+    # A visible open question stays actionable even if the original issue has
+    # just disappeared. The person who claimed it can still return the result.
+    state = row.question.state if row.question else ""
+    due = row.transfer if row.state == "requested" else row.deadline
+    return (row.attention_priority, state != "mine", due or date.max, row.payment.pk)
+
+
+def _selection(request, month, rows, period, today):
     params = request.GET
     branches = {}
     insurers = {}
@@ -129,6 +137,10 @@ def _list_context(request, month, rows, period, today):
         attention.classify(row, today, invoice_tone=getattr(row, "invoice_tone", None))
     selected, departed = questions.filter_rows(request, month, selected, rows)
     selected.sort(key=lambda row: row.attention_priority)
+    todo = sorted(
+        (r for r in selected if r.question and r.question.state in {"mine", "free"}),
+        key=_work_sort,
+    )
 
     # Карточки — альтернативные срезы одних и тех же отфильтрованных данных.
     groups = {
@@ -139,26 +151,19 @@ def _list_context(request, month, rows, period, today):
     }
     attention_groups = attention.groups(selected)
     scopes = {**groups, **attention_groups}
-    scope = params.get("scope", "all")
+    scopes["inbox"] = ("Требуют решения", todo)
+    filters = ("branch", "insurer", "owner", "state", "cluster")
+    filtered = bool(search or any(params.get(name) for name in filters))
+    scope = params.get("scope", "all" if filtered else "inbox")
     if scope not in scopes:
         scope = "all"
-    page = Paginator(scopes[scope][1], PAGE_SIZE).get_page(params.get("page"))
-    archives = list(
-        BillingPeriod.objects.filter(status=BillingPeriod.STATUS_ARCHIVED).order_by(
-            "-year", "-month"
-        )
-    )
-    months = {
-        m.strftime("%Y-%m"): m
-        for m in visible_period_months(month)
-        if 2 <= m.year <= 9998
-    }
-    return {
-        "months": months.items(),
-        "page": page,
+    return scopes[scope][1], {
         "departed_questions": departed,
         "scope": scope,
         "scope_label": scopes[scope][0],
+        "queue_count": len(scopes["inbox"][1]),
+        "filtered": filtered,
+        "desk": True,
         "missing_routes": attention.missing_routes(scopes[scope][1])
         if scope == "addresses"
         else [],
@@ -172,6 +177,45 @@ def _list_context(request, month, rows, period, today):
         "insurers": sorted(insurers.items(), key=lambda item: item[1]),
         "states": STATES.items(),
         "search": search,
+    }
+
+
+def actionable_rows(request, month, today):
+    """Rebuild the same visible queue after a return, without reserving anything."""
+    from .addresses import attach
+
+    period, rows = observe_month(month)
+    annotate_waiting(rows, today)
+    attach(
+        request,
+        dict(
+            month=month,
+            period=period,
+            archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
+        ),
+        rows,
+    )
+    selected, _ = _selection(request, month, rows, period, today)
+    return [r for r in selected if r.question and r.question.state in {"mine", "free"}]
+
+
+def _list_context(request, month, rows, period, today):
+    selected, details = _selection(request, month, rows, period, today)
+    page = Paginator(selected, PAGE_SIZE).get_page(request.GET.get("page"))
+    archives = list(
+        BillingPeriod.objects.filter(status=BillingPeriod.STATUS_ARCHIVED).order_by(
+            "-year", "-month"
+        )
+    )
+    months = {
+        m.strftime("%Y-%m"): m
+        for m in visible_period_months(month)
+        if 2 <= m.year <= 9998
+    }
+    return {
+        "months": months.items(),
+        "page": page,
+        **details,
         "empty_month": not rows,
         "previous": add_months(month, -1) if month > date(2, 1, 1) else None,
         "following": add_months(month, 1) if month < date(9998, 12, 1) else None,

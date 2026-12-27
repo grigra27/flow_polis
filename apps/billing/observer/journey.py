@@ -80,7 +80,7 @@ def annotate(row, draft=None):
             steps.append(
                 Step(
                     "Черновик в Assistant",
-                    "Один проверенный PDF. Письмо не отправлено.",
+                    "Один проверенный PDF.",
                     "confirmed",
                 )
             )

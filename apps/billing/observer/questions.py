@@ -125,9 +125,41 @@ def _events(pk):
     return Event.objects.filter(payment_id=pk).order_by("-version")
 
 
+def _next_question_url(request, context, current, question):
+    """First remaining visible question in the same filtered queue, without claiming it."""
+    if not question or question.state != "done":
+        return ""
+    try:
+        from .views import actionable_rows
+
+        month = context["month"]
+        for row in actionable_rows(request, month, context["today"]):
+            # The list has already resolved visibility and ownership for this viewer.
+            if not row.question or row.question.state not in {"mine", "free"}:
+                continue
+            payment = row.payment
+            if payment.pk == current or payment.due_date.replace(day=1) != month:
+                continue
+            query = request.GET.copy()
+            query["period"] = context["code"]
+            return reverse(
+                "digital_employees:payment",
+                args=[payment.pk],
+                query=query,
+                fragment="question",
+            )
+    except Exception:
+        # A failing optional queue lookup must not hide the completed answer.
+        return ""
+    return ""
+
+
 def card(request, context, row):
     pk = row.payment.pk
     row.question = _question(request, context["code"], pk, list(_events(pk)), row)
+    context["next_question_url"] = _next_question_url(
+        request, context, pk, row.question
+    )
 
 
 def departed_card(request, context, payment_id):
@@ -144,6 +176,7 @@ def departed_card(request, context, payment_id):
     context.update(
         question=q,
         payment_id=payment_id,
+        next_question_url=_next_question_url(request, context, payment_id, q),
         question_notice="В этом месяце Билли больше не наблюдает взнос. Здесь остался ваш вопрос.",
     )
     response = render(request, "billing/observer/question_only.html", context)

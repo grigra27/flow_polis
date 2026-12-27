@@ -204,11 +204,11 @@ def test_protocol(case, admin, monkeypatch):
                 2027, 1, 1
             )
             extra = "декабрь 0 → январь 1"
-        page = admin.get(index(), params)
+        page = admin.get(index(), params | {"scope": "all"})
         card = admin.get(detail(payment), params)
         assert page.context["today"] == TODAY
         if case == 40:
-            second = admin.get(index(), params | {"page": 2})
+            second = admin.get(index(), params | {"scope": "all", "page": 2})
             one = admin.get(index(), params | {"cluster": "1"})
             two = admin.get(index(), params | {"cluster": "2"})
             assert counts(page) == counts(second) == (2, 1, 1, 1)

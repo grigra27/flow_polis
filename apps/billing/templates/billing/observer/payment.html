@@ -1,123 +1,70 @@
 {% extends "billing/observer/base.html" %}
-{% load currency_filters %}
+{% load static currency_filters %}
 {% block observation %}
 {% with payment=row.payment task=row.task policy=row.payment.policy %}
-<div id="question">
-    {% include "billing/observer/guidance.html" %}
-    {% if row.question %}{% include "billing/observer/question.html" with question=row.question payment_id=payment.pk %}{% endif %}
-</div>
-<div class="task-layout">
-    <div class="d-flex flex-column gap-3">
-        <section id="ob-schedule" class="mgr-section">
-            <div class="mgr-section-head"><span class="mgr-section-head-title"><i class="bi bi-info-circle"></i> Взнос по графику</span></div>
-            <div class="mgr-section-body">
-                <div class="task-hero-grid{% if payment.amount|rub_compact|length > 10 %} ob-wide-amount{% endif %}">
-                    <div class="task-hero-tile task-hero-tile--deadline">
-                        <div class="task-hero-head">
-                            <span class="task-hero-icon"><i class="bi bi-hourglass-split"></i></span>
-                            <span class="task-hero-label">Срок запроса счёта</span>
-                        </div>
-                        <div class="task-hero-value">{{ row.deadline|date:"d.m.Y" }}</div>
-                        <div class="task-hero-sub">По графику</div>
-                    </div>
-                    <div class="task-hero-tile task-hero-tile--due">
-                        <div class="task-hero-head">
-                            <span class="task-hero-icon"><i class="bi bi-calendar-event"></i></span>
-                            <span class="task-hero-label">Дата платежа</span>
-                        </div>
-                        <div class="task-hero-value">{{ payment.due_date|date:"d.m.Y" }}</div>
-                        <div class="task-hero-sub">Взнос № {{ payment.installment_number }}</div>
-                    </div>
-                    <div class="task-hero-tile task-hero-tile--amount">
-                        <div class="task-hero-head">
-                            <span class="task-hero-icon"><i class="bi bi-cash-coin"></i></span>
-                            <span class="task-hero-label">Сумма платежа</span>
-                        </div>
-                        <div class="task-hero-value">{{ payment.amount|rub_compact }} ₽</div>
-                        <div class="task-hero-sub">Год {{ payment.year_number }}</div>
-                    </div>
-                </div>
-                <div class="ob-line ob-facts">
-                    <span>Счёт в Альянс · ориентир <strong>{{ row.transfer|date:"d.m.Y" }}</strong></span>
-                    <span>{% if payment.alliance_paid %}Оплата отмечена, но в графике нет даты оплаты.{% else %}Оплата не подтверждена. В графике нет даты оплаты.{% endif %}</span>
-                </div>
-                <div class="ob-muted mt-2">Полис действует с участием брокера · ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · Дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %} · График № {{ payment.pk }}</div>
-            </div>
-        </section>
-        {% if one_reply %}
-        <section class="mgr-section" aria-labelledby="one-reply-title">
-            <div class="mgr-section-head"><span id="one-reply-title" class="mgr-section-head-title">Ответ страховщика</span></div>
-            <div class="mgr-section-body">
-                {% if one_reply.ticket %}
-                <form method="post" action="{% url 'digital_employees:one-start' payment_id=payment.pk %}">
-                    {% csrf_token %}
-                    <input type="hidden" name="ticket" value="{{ one_reply.ticket }}">
-                    {% if one_reply.invoice %}
-                    <p class="ob-muted mb-2">После вашего согласия Билли один раз сверит прежний ответ, получит текст письма и одного PDF и сравнит счёт с графиком. В Flow останется только результат.</p>
-                    <button type="submit" class="btn btn-primary">Сверить счёт с графиком</button>
-                    {% else %}
-                    <p class="ob-muted mb-2">Подтвердите доступ в Assistant. Билли один раз проверит связь с отправленным запросом и количество PDF во входящем письме. Текст и файлы останутся в почте.</p>
-                    <button type="submit" class="btn btn-primary">{% if one_reply.resume %}Продолжить проверку{% else %}Проверить ответ страховщика{% endif %}</button>
-                    {% endif %}
-                </form>
-                {% else %}
-                {% if one_reply.plan %}
-                <dl class="row mb-2">
-                    <div class="col-md-4"><dt>Счёт</dt><dd>{{ one_reply.bill }}</dd></div>
-                    <div class="col-md-4"><dt>По графику</dt><dd>{{ one_reply.plan }}</dd></div>
-                    <div class="col-md-4"><dt>Разница</dt><dd>{{ one_reply.difference }}</dd></div>
+<div class="decision-page">
+    <article id="question" class="decision-card" aria-labelledby="ob-question">
+        <div class="decision-lead">
+            {% include "billing/observer/guidance.html" %}
+            <aside id="ob-schedule" class="decision-amount" aria-label="Взнос по графику">
+                <span>Взнос по графику</span>
+                <strong>{{ payment.amount|rub_compact }} ₽</strong>
+                <dl>
+                    <div><dt>Дата платежа</dt><dd>{{ payment.due_date|date:"d.m.Y" }}</dd></div>
+                    <div><dt>Срок запроса счёта</dt><dd>{{ row.deadline|date:"d.m.Y" }}</dd></div>
+                    <div><dt>В Альянс · ориентир</dt><dd>{{ row.transfer|date:"d.m.Y" }}</dd></div>
                 </dl>
-                {% endif %}
-                <div role="status">{{ one_reply.message }}</div>
-                {% if one_reply.grok %}{% include "billing/observer/grok_advice.html" with advice=one_reply.grok only %}{% endif %}
-                {% if one_reply.when %}<div class="ob-muted mt-2">{{ one_reply.when }} МСК</div>{% endif %}
-                {% endif %}
-            </div>
-        </section>
+                {% if payment.alliance_paid %}<p class="decision-warning">Оплата отмечена, но в графике нет даты оплаты.</p>{% else %}<small>Оплата не подтверждена. В графике нет даты оплаты.</small>{% endif %}
+            </aside>
+        </div>
+        {% if row.issues|length > 1 or row.issues and row.issues.0 != row.guidance.why and "Риск дубля" not in row.issues.0 %}
+        <ul class="decision-alerts{% if row.address_info_only %} decision-reference{% endif %}">
+            {% for issue in row.issues %}{% if issue != row.guidance.why and "Риск дубля" not in issue %}<li>{{ issue }}</li>{% endif %}{% endfor %}
+        </ul>
         {% endif %}
-        <section class="mgr-section">
-            <div class="mgr-section-head">
-                <span class="mgr-section-head-title"><i class="bi bi-arrow-repeat"></i> Задача в «Очередных взносах»</span>
-                {% if task and row.guidance.target != "task" %}<a class="mgr-section-head-link" href="{{ task.get_absolute_url }}"{% if row.question.state == "mine" %} target="_blank" rel="noopener noreferrer" title="Откроется в новой вкладке"{% endif %}>Открыть задачу <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
-            </div>
-            <div class="mgr-section-body">
-                {% if task %}
-                <div class="task-status-row">
-                    <span class="bil-status bil-status--{{ task.status }}">{{ task.get_status_display }}</span>
-                    <span class="task-email-send-hint">Задача № {{ task.pk }} · {{ task.period.label }}{% if task.period.status == "archived" %} (архив){% endif %}</span>
+        {% if row.question %}{% include "billing/observer/question.html" with question=row.question payment_id=payment.pk %}{% endif %}
+    </article>
+    <div class="decision-details">
+        <div>
+            {% if one_reply %}
+            <section class="decision-block" aria-labelledby="one-reply-title">
+                <h3 id="one-reply-title">Ответ страховщика</h3>
+                <div>
+                    {% if one_reply.ticket %}
+                    <form method="post" action="{% url 'digital_employees:one-start' payment_id=payment.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="ticket" value="{{ one_reply.ticket }}">
+                        {% if one_reply.invoice %}
+                        <p class="ob-muted mb-2">После вашего согласия {{ employee.name|default:"Билли" }} один раз сверит прежний ответ, получит текст письма и одного PDF и сравнит счёт с графиком. В Flow останется только результат.</p>
+                        <button type="submit" class="decision-button">Сверить счёт с графиком</button>
+                        {% else %}
+                        <p class="ob-muted mb-2">Подтвердите доступ в Assistant. {{ employee.name|default:"Билли" }} один раз проверит связь с отправленным запросом и количество PDF во входящем письме. Текст и файлы останутся в почте.</p>
+                        <button type="submit" class="decision-button">{% if one_reply.resume %}Продолжить проверку{% else %}Проверить ответ страховщика{% endif %}</button>
+                        {% endif %}
+                    </form>
+                    {% else %}
+                    {% if one_reply.plan %}
+                    <dl class="row mb-2">
+                        <div class="col-md-4"><dt>Счёт</dt><dd>{{ one_reply.bill }}</dd></div>
+                        <div class="col-md-4"><dt>По графику</dt><dd>{{ one_reply.plan }}</dd></div>
+                        <div class="col-md-4"><dt>Разница</dt><dd>{{ one_reply.difference }}</dd></div>
+                    </dl>
+                    {% endif %}
+                    <div role="status">{{ one_reply.message }}</div>
+                    {% if one_reply.grok %}{% include "billing/observer/grok_advice.html" with advice=one_reply.grok only %}{% endif %}
+                    {% if one_reply.when %}<div class="ob-muted mt-2">{{ one_reply.when }} МСК</div>{% endif %}
+                    {% endif %}
                 </div>
-                <div class="ob-muted mt-2">
-                    Срок запроса в задаче · {{ task.invoice_request_deadline|date:"d.m.Y" }}
-                    {% if task.requested_at %}<br>Отметка запроса · {{ task.requested_at|date:"d.m.Y H:i" }}{% endif %}
-                    {% if task.sent_to_leasing_at %}<br>Отметка передачи · {{ task.sent_to_leasing_at|date:"d.m.Y H:i" }}{% endif %}
-                    <br>Отметка в задаче не подтверждает отправку.
-                </div>
-                {% else %}Для этого взноса задача не найдена.{% endif %}
-            </div>
-        </section>
-        {% include "billing/observer/handover.html" %}
-        {% include "billing/observer/addresses.html" %}
-        {% include "billing/observer/history.html" %}
-    </div>
-    <div class="ob-summary{% if row.attention == 'help' %} ob-attention{% endif %}">
-        <section class="mgr-section">
-            <div class="mgr-section-head">
-                <h2 class="mgr-section-head-title">Состояние взноса</h2>
-                {% include "billing/observer/status.html" with item=row card=True only %}
-            </div>
-            <div class="mgr-section-body d-grid gap-3">
-                {% if "Риск дубля" in row.issues.0 %}
-                <details class="ob-issues">
-                    <summary>Подробности проверки · {{ row.issues|length }}</summary>
-                    <ul>{% for issue in row.issues %}<li>{{ issue }}</li>{% endfor %}</ul>
-                </details>
-                {% elif row.issues %}
-                {% if row.issues|length > 1 or row.issues.0 != row.guidance.why %}
-                <ul class="ob-notice{% if row.address_info_only %} ob-reference{% endif %}">
-                    {% for issue in row.issues %}<li>{{ issue }}</li>{% endfor %}
-                </ul>
-                {% endif %}
-                {% endif %}
+            </section>
+            {% endif %}
+            {% include "billing/observer/handover.html" %}
+            {% include "billing/observer/addresses.html" %}
+            {% include "billing/observer/history.html" %}
+        </div>
+        <div>
+            <details class="decision-fold" id="ob-progress">
+                <summary>Этапы работы {{ employee.name|default:"Билли" }}</summary>
+                <div class="decision-body decision-steps">
                 {% if row.journey %}
                 <ol class="ob-journey" aria-label="Этапы работы со счётом">
                     {% for step in row.journey %}
@@ -132,12 +79,8 @@
                 {% endif %}
                 <p class="ob-muted">{% if row.requests and not one_reply %}Результат проверки ответа здесь не показан. {% endif %}Отправка не подтверждает доставку. Письма из Outlook могут не отображаться в Flow.</p>
                 {% if row.state == "pending" %}{% include "billing/observer/destinations.html" with item=row only %}{% endif %}
-                <nav class="ob-links" aria-label="Подробнее о взносе">
-                    {% if row.question %}<a href="#question">{% if row.question.state == "mine" %}К моему вопросу{% elif row.question.state == "done" %}Результат проверки{% else %}К вопросу {{ employee.name }}{% endif %}</a>{% endif %}
-                    {% if one_reply and row.guidance.target != "invoice" %}<a href="#one-reply-title">Ответ страховщика</a>{% endif %}
-                    {% if address_groups and row.guidance.target != "addresses" %}<a href="#addresses">Проверить адреса</a>{% endif %}
-                    {% if row.letters and row.guidance.target != "history" %}<a href="#ob-letters">История отправок ({{ row.letters|length }})</a>{% endif %}
-                    {% if handover and row.guidance.target != "handover" %}<a href="#handover-title">{% if handover.prepared %}Проект письма в Альянс{% else %}Предпросмотр письма в Альянс{% endif %}</a>{% endif %}
+                {% if row.can_request_rule and row.guidance.target != "request_rule" or row.can_forward_rule and row.guidance.target != "forward_rule" %}
+                <nav class="ob-links" aria-label="Правила переписки">
                     {% if row.can_request_rule and row.guidance.target != "request_rule" %}
                     {% include "billing/observer/rule_link.html" with purpose="request" %}
                     {% endif %}
@@ -145,10 +88,31 @@
                     {% include "billing/observer/rule_link.html" with purpose="forward" %}
                     {% endif %}
                 </nav>
-                <small>По данным Flow на {{ today|date:"d.m.Y" }}</small>
-            </div>
-        </section>
+                {% endif %}
+                </div>
+            </details>
+            <details class="decision-fold" id="ob-task">
+                <summary>Задача в «Очередных взносах»</summary>
+                <div class="decision-body">
+                    {% if task and row.guidance.target != "task" %}<a class="decision-link" href="{{ task.get_absolute_url }}"{% if row.question.state == "mine" %} target="_blank" rel="noopener noreferrer" title="Откроется в новой вкладке"{% endif %}>Открыть задачу <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+                    {% if task %}
+                    <div class="task-status-row">
+                        <span class="bil-status bil-status--{{ task.status }}">{{ task.get_status_display }}</span>
+                        <span class="task-email-send-hint">{{ task.period.label }}{% if task.period.status == "archived" %} (архив){% endif %}</span>
+                    </div>
+                    <div class="ob-muted mt-2">
+                        Срок запроса в задаче · {{ task.invoice_request_deadline|date:"d.m.Y" }}
+                        {% if task.requested_at %}<br>Отметка запроса · {{ task.requested_at|date:"d.m.Y H:i" }}{% endif %}
+                        {% if task.sent_to_leasing_at %}<br>Отметка передачи · {{ task.sent_to_leasing_at|date:"d.m.Y H:i" }}{% endif %}
+                        <br>Отметка в задаче не подтверждает отправку.
+                    </div>
+                    {% else %}Для этого взноса задача не найдена.{% endif %}
+                <small class="decision-asof">По данным Flow на {{ today|date:"d.m.Y" }} · Год {{ payment.year_number }}<br>Полис действует с участием брокера · ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · Дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %}</small>
+                </div>
+            </details>
+        </div>
     </div>
 </div>
 {% endwith %}
+<script src="{% static 'billing/observer/decision.js' %}?v=20261227-54" defer></script>
 {% endblock %}

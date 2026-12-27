@@ -1,7 +1,11 @@
 {% extends "billing/observer/base.html" %}
+{% load static %}
 {% block observation %}
-<div id="question">
-    {% if question_notice %}<p class="ob-notice mb-3">{{ question_notice }}</p>{% endif %}
-    {% include "billing/observer/question.html" %}
+<div class="decision-page">
+    <article id="question" class="decision-card">
+        {% if question_notice %}<p class="decision-alerts" role="status">{{ question_notice }}</p>{% endif %}
+        {% include "billing/observer/question.html" %}
+    </article>
 </div>
+<script src="{% static 'billing/observer/decision.js' %}?v=20261227-54" defer></script>
 {% endblock %}

@@ -9,9 +9,14 @@
 <link rel="stylesheet" href="{% static 'billing/css/period_list.css' %}?v=2026-11-14">
 {% endif %}
 <link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261227-48">
+{% if desk %}
+<link rel="stylesheet" href="{% static 'billing/observer/desk.css' %}?v=20261227-54">
+{% elif row or question %}
+<link rel="stylesheet" href="{% static 'billing/observer/decision.css' %}?v=20261227-54">
+{% endif %}
 {% endblock %}
 {% block content %}
-<div class="observer mgr-root billing-workspace {% if row or question %}billing-task{% else %}billing-list billing-period-list{% endif %}">
+<div class="observer {% if desk %}bd-desk {% elif row or question %}bd-card {% endif %}mgr-root billing-workspace {% if row or question %}billing-task{% else %}billing-list billing-period-list{% endif %}">
     {% url 'digital_employees:index' as index_url %}
     {% querystring period=code as filters %}
     {% if row or question %}
@@ -23,11 +28,23 @@
         <span class="current">{% if row %}{{ row.payment.policy.policy_number|default:"Без номера" }}{% else %}Вопрос по взносу{% endif %}</span>
     </nav>
     {% endif %}
+    {% if desk %}
+    <header class="bd-top">
+        <div class="bd-title">
+            {% include "billing/observer/avatar.html" %}
+            <div><h1>{{ employee.name }}</h1><span>{{ employee.position }}</span></div>
+        </div>
+        <nav aria-label="Инструменты {{ employee.name|default:"Билли" }}" class="bd-tools">
+            <a class="bd-control" href="{% url 'digital_employees:readiness' %}{% querystring period=code %}"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Ближайшие запросы</a>
+            {% if can_review_recipients %}<a class="bd-control" href="?period={{ code }}&amp;recipients=1"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Адресаты по сроку запроса</a>{% endif %}
+        </nav>
+    </header>
+    {% else %}
     <header class="mgr-page-header">
         <div class="ob-heading">
             {% if question %}
             <div class="mgr-page-kicker">Вопрос по взносу · {{ month|date:"F Y" }}</div>
-            <h1 class="mgr-page-title">{{ question.title|default:"Вопрос Билли" }}</h1>
+            <h1 class="mgr-page-title">{{ question.title|default:"Вопрос по взносу" }}</h1>
             {% elif row %}
             {% with policy=row.payment.policy %}
             <div class="mgr-page-kicker">Полис · {{ month|date:"F Y" }}</div>
@@ -49,7 +66,7 @@
                 <strong>{{ employee.name }}</strong>
                 <div>{{ employee.position }}</div>
             </div>
-            <span class="ob-mode"><i class="bi bi-eye"></i> Без отправки писем</span>
+            <span class="ob-mode"><i class="bi bi-eye"></i> Без отправки писем контрагентам</span>
         </div>
         {% if row or question or readiness_page %}
         <div class="mgr-header-actions">
@@ -57,6 +74,7 @@
         </div>
         {% endif %}
     </header>
+    {% endif %}
     {% if archived and not question %}
     <p class="ob-notice">Архив · {{ period.label }}. Сверяйте прежние отметки с текущим графиком.</p>
     {% elif not readiness_page and not question and not period and request.GET.recipients != "1" %}

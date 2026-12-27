@@ -1,5 +1,13 @@
 {% load static %}
 <link rel="stylesheet" href="{% static 'billing/observer/activity.css' %}?v=20261226-45">
+<details class="bd-summary">
+    <summary><i class="bi bi-activity" aria-hidden="true"></i> Что сделал Билли
+        {% if failed %}<strong>Проверка прервалась</strong>
+        {% elif not counts %}<span>Нет свежей сводки</span>
+        {% elif counts.exceptions or counts.uncertain or counts.draft_held or counts.draft_unavailable %}<strong>Есть вопросы по проверке</strong>
+        {% else %}<span>Проверка завершена {{ at }} МСК</span>{% endif %}
+        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+    </summary>
 <section class="ba-summary ob-panel" aria-label="Что сделал Билли">
     <div class="ba-heading">
         <i aria-hidden="true" class="bi bi-activity"></i>
@@ -15,7 +23,7 @@
         </div>
         {% if counts.drafts or counts.draft_held or counts.draft_unavailable %}
         <div class="ba-line">
-            {% if counts.drafts %}<span>Черновиков запроса в Assistant <b>{{ counts.drafts }}</b> · без отправки</span>{% endif %}
+            {% if counts.drafts %}<span>Черновиков запроса в Assistant <b>{{ counts.drafts }}</b> · без отправки контрагентам</span>{% endif %}
             {% if counts.draft_held %}<strong class="ba-alert">Не подтверждено черновиков · {{ counts.draft_held }}</strong>{% endif %}
             {% if counts.draft_unavailable %}<strong class="ba-alert">Возникла ошибка при подготовке. Проверьте черновики в Assistant перед повтором.</strong>{% endif %}
         </div>
@@ -39,3 +47,4 @@
         <span>Следующая проверка {{ next }}</span>
     </div>
 </section>
+</details>

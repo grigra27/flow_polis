@@ -25,7 +25,7 @@ DEC = {"period": "2026-12"}
 
 
 def same(client, payment, params=MONTH):
-    listing = client.get(index(), params, secure=True)
+    listing = client.get(index(), params | {"scope": "all"}, secure=True)
     row = next(r for r in listing.context["page"] if r.payment.pk == payment.pk)
     card = client.get(detail(payment), params, secure=True).context["row"]
     assert (row.guidance, row.attention, row.responsibility) == (
@@ -134,6 +134,9 @@ def test_invoice_category_is_scoped_on_both_pages(client, monkeypatch, tmp_path)
             "missing_routes"
         ][0]
         assert data["request"] == 0 and data["forward"] == 1
+        inbox = client.get(index(), MONTH, secure=True).content.decode()
+        assert f"Передать до {row.transfer:%d.%m.%Y}" in inbox
+        assert "Запросить до" not in inbox
     client.force_login(User.objects.create_user("reader", is_staff=True))
     with read_only(monkeypatch):
         row = same(client, p)

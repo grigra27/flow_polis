@@ -181,7 +181,7 @@ def test_manual_reply_notice_is_not_a_request_blocker(admin, monkeypatch):
     assert cases[p.pk]["manual"] and not cases[other.pk]["manual"]
     assert "вручную" in response.content.decode()
     with read_only(monkeypatch):
-        desk = admin.get(index(), {"period": "2027-01"})
+        desk = admin.get(index(), {"period": "2027-01", "scope": "all"})
         card = admin.get(detail(p), {"period": "2027-01"})
         clean = admin.get(detail(other), {"period": "2027-01"})
     assert card.context["row"].destinations["request"] is True

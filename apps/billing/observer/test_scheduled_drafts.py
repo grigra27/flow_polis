@@ -53,8 +53,14 @@ def test_two_months_one_claim_each_even_after_timeout(queue, tmp_path, client):
     first, second = q.run("draft_list")["ready"]
     assert {first["payment"], second["payment"]} == {q.a.pk, q.b.pk}
     result = q.run("draft_reserve", first)
-    assert set(result) == {"case", "subject", "body"} and "@" not in str(result)
-    assert "С Уважением" not in result["body"]
+    assert set(result) == {"case", "subject", "body", "body_html"} and "@" not in str(
+        result
+    )
+    payment = next(p for p in [q.a, q.b] if p.pk == first["payment"])
+    assert result["subject"] == payment.billing_task.build_letter_subject()
+    assert result["body"] == payment.billing_task.build_letter_text()
+    assert result["body_html"] == payment.billing_task.build_letter_html()
+    assert result["body"].count("С Уважением,") == 1
     assert q.run("draft_reserve", first) == {}
     assert q.run("draft_list") == dict(ready=[second], held=1)
     q.run("draft_reserve", second)
@@ -62,7 +68,7 @@ def test_two_months_one_claim_each_even_after_timeout(queue, tmp_path, client):
     assert q.run("draft_list") == dict(ready=[], held=1)
     assert not q.save()["created"] and not OutboundEmail.objects.exists()
     assert "не подтверждено" in drafts.label(**first)
-    assert "личный черновик" in drafts.label(**second)
+    assert "создал черновик" in drafts.label(**second)
     assert all(
         b"@" not in f.read_bytes() and b"DEMO" not in f.read_bytes()
         for f in tmp_path.iterdir()

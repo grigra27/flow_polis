@@ -122,7 +122,7 @@ def _receipt(row, item, user, today, *, save=False, collect=None):
         return None
     key = invoice.signature(
         [
-            "first-project-v1",
+            "first-project-v2",
             user.pk,
             p.pk,
             t.pk,
@@ -136,6 +136,7 @@ def _receipt(row, item, user, today, *, save=False, collect=None):
             rule,
             draft["subject"],
             draft["body_text"],
+            draft["body_html"],
         ]
     )
     book = Book(dict(ledger=invoice.LEDGER, rule=dict(parent=key)))

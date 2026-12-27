@@ -23,7 +23,7 @@ def transfer(case, binding, monkeypatch, tmp_path):
     ledger = tmp_path / "pilot"
     ledger.mkdir(mode=0o700)
     now = int(time.time())
-    sender = "sender@training.example"
+    sender = letters.SENDER
     cfg = dict(
         owner=c.owner.pk,
         forward=c.p.pk,
@@ -182,7 +182,7 @@ def test_confirmed_result_and_stale_marker(transfer, monkeypatch):
         version=1,
         state="draft",
         profile=letters.PROFILE,
-        message_id=f"<{op}@training.example>",
+        message_id=f"<{op}@on-linebroker.ru>",
         sent_copy=None,
         acceptance_uncertain=False,
         recipient_details_pruned=False,
@@ -211,15 +211,16 @@ def test_confirmed_result_and_stale_marker(transfer, monkeypatch):
         source=None,
         sent_folder="Sent",
         drafts_folder="Drafts",
-        body=text["body"] + "\n\nУчебная подпись",
+        body=text["body"],
+        body_html=text["body_html"],
         subject=text["subject"],
         attachments=[attachment],
         to=[gmail],
         cc=[],
         bcc=[],
         sensitive=False,
-        body_format="plain",
-        reason="DE-18D · forward",
+        body_format="flow",
+        reason="DE-50 · forward",
     )
     draft["from"] = c.sender
     result = dict(

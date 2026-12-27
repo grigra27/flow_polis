@@ -110,12 +110,12 @@ def test_request_drafts_are_confirmed_separately(cache):
     view = summary(drafts=2, draft_held=1, draft_unavailable=1)
     html = template.render(Context(view))
     assert "Новых проектов писем <b>0</b> в Flow" in html
-    assert "Личных черновиков запроса в Assistant <b>2</b>" in html
+    assert "Черновиков запроса в Assistant <b>2</b>" in html
     assert "Не подтверждено черновиков · 1" in html and "без отправки" in html
     assert "ошибка при подготовке" in html
     interrupted = summary(drafts=0, draft_held=1, draft_unavailable=1)
     html = template.render(Context(interrupted))
-    assert "Личных черновиков" not in html and "перед повтором" in html
+    assert "Черновиков запроса" not in html and "перед повтором" in html
     assert "counts" not in summary(drafts=1)
     assert "counts" not in summary(drafts=1, draft_held=1, draft_unavailable=2)
     assert "counts" not in summary(drafts=True, draft_held=0, draft_unavailable=0)

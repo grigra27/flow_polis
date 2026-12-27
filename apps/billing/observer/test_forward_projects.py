@@ -111,12 +111,15 @@ def test_question_rule_next_slot_exactly_once(case, client, settings):
     )
     draft = c.card()["handover"]
     assert draft["prepared"] and draft["pilot_to"]
-    assert (
-        draft["subject"].startswith("[ТЕСТ БИЛЛИ]") and "Не оплачивать" in draft["body"]
+    message = {key: draft[key] for key in ("subject", "body", "body_html")}
+    assert message == dict(
+        subject=c.p.billing_task.build_alliance_letter_subject(),
+        body=c.p.billing_task.build_alliance_letter_text(),
+        body_html=c.p.billing_task.build_alliance_letter_html(),
     )
     assert "@" not in draft["body"] and "attachment" not in draft
     assert draft["to"] and draft["cc"]
-    envelope = forward_projects._envelope(c.policy["gmail_sha256"], "Счёт", "Образец")
+    envelope = forward_projects._envelope(c.policy["gmail_sha256"], message)
     assert envelope["to"] == [settings.COMMUNICATIONS_BCC_EMAILS]
     assert not envelope["cc"] and not envelope["bcc"] and not envelope["attachments"]
     (marker,) = c.files()

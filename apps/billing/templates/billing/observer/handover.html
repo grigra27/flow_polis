@@ -6,7 +6,7 @@
     </div>
     <div class="mgr-section-body ob-transfer">
         <p class="ob-muted">Запрос № {{ handover.request_no }} · Сверка {{ handover.when }} МСК · По счёту {{ handover.bill }}</p>
-        {% if handover.prepared %}<p><strong>Проект подготовлен в Flow.</strong> {% if handover.pilot_to %}В пилоте письмо адресовано только на Gmail директора, без копий.{% endif %}</p>{% endif %}
+        <p>{% if handover.prepared %}<strong>Проект подготовлен в Flow.</strong> {% endif %}В пилоте письмо адресовано только на Gmail директора, без копий.</p>
         {% if handover.notice %}<p>{{ handover.notice }}</p>{% endif %}
         {% if handover.original_notice %}
         <p class="{% if handover.original_state == 'draft' %}ob-file-confirmed{% else %}ob-notice{% endif %}">{{ handover.original_notice }}</p>
@@ -27,7 +27,7 @@
         {% endif %}
         <details>
             <summary>{% if handover.prepared %}Текст проекта{% else %}Образец письма{% endif %} · {{ handover.subject }}</summary>
-            <div class="py-3 text-break">{{ handover.body|linebreaksbr }}</div>
+            <div class="py-3 text-break">{{ handover.body_html }}</div>
         </details>
         <small>Уточните, не отправил ли сотрудник счёт через Flow или из своей почты. Просмотр не ставит письмо в очередь.</small>
     </div>

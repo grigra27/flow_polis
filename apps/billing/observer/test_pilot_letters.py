@@ -27,7 +27,7 @@ def sample(monkeypatch, tmp_path, settings):
     insurer.save()
     gmail = secrets.token_hex(18) + "@" + "gmail.com"
     settings.COMMUNICATIONS_BCC_EMAILS = gmail
-    sender = "sender@training.example"
+    sender = pilot.SENDER
     now = int(pilot.time.time())
     cfg = dict(
         owner=owner.pk,
@@ -98,7 +98,7 @@ def returned(s, kind="forward"):
         version=1,
         state="draft",
         profile=pilot.PROFILE,
-        message_id="<" + op + "@training.example>",
+        message_id="<" + op + "@on-linebroker.ru>",
         sent_copy=None,
         acceptance_uncertain=False,
         recipient_details_pruned=False,
@@ -124,7 +124,6 @@ def returned(s, kind="forward"):
             else [pilot.original(s.cfg["forward"], s.mail.pk)],
         }
     )
-    draft["body"] += "\n\nУчебная подпись"
     return dict(**data, created=status, draft=draft)
 
 
@@ -145,7 +144,8 @@ def test_both_slots(sample, monkeypatch):
             draft = data["draft"]
             assert draft["to"] == [s.gmail] and not draft["cc"] and not draft["bcc"]
             assert (
-                draft["subject"].startswith("[ТЕСТ БИЛЛИ]") and "@" not in draft["body"]
+                draft["subject"].startswith("СТРАХОВАНИЕ — Счет — ")
+                and "@" not in draft["body"]
             )
             assert len(draft["attachments"]) == int(kind == "forward")
             with pytest.raises(Closed):
@@ -183,6 +183,8 @@ def test_both_slots(sample, monkeypatch):
         "subject",
         "body",
         "signature",
+        "body_html",
+        "old_signature",
         "id",
         "hash",
         "size",
@@ -223,8 +225,10 @@ def test_tamper(sample, field):
         d["mode"] = "reply_all"
     elif field == "sender":
         d["from"] = other
-    elif field in ("body", "subject"):
+    elif field in ("body", "subject", "body_html"):
         d[field] = "altered"
+    elif field == "old_signature":
+        d["body"] += "\n\nУчебная подпись"
     elif field == "signature":
         d["body"] += "!"
     elif field in ("id", "size", "name"):
@@ -331,7 +335,9 @@ def test_preview(sample):
         assert (
             preview["recipient_verified"] and not preview["cc"] and not preview["bcc"]
         )
-        assert "Рабочий маршрут не подтверждён" in preview["body"]
+        assert "Рабочий маршрут не подтверждён" not in preview["body"]
+        assert preview["body"].endswith(pilot.SIGN_OFF)
+        assert "<strong>" in preview["body_html"]
         assert "@" not in str(preview)
     assert not list(sample.ledger.iterdir())
 

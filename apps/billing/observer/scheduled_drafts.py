@@ -48,7 +48,7 @@ def label(payment, revision):
         status = "unknown"
     return {
         "new": "",
-        "created": "Билли создал личный черновик в Assistant для директора. Отправки не было.",
+        "created": "Билли создал черновик в Assistant для директора. Отправки не было.",
         "changed": "Данные изменились. Сверьте прежний черновик в Assistant. Повторная подготовка остановлена.",
         "unknown": "Создание черновика не подтверждено. Проверьте Assistant перед повтором.",
     }[status]
@@ -89,7 +89,7 @@ def run(mode, user, policy, target=None):
             if status == "created":
                 continue
             try:
-                pilot_letters.letter_text(draft)
+                pilot_letters.staff_letter(draft, "request")
             except Closed:
                 held += 1
                 continue
@@ -106,8 +106,7 @@ def run(mode, user, policy, target=None):
     book = _book(payment)
     if target["revision"] != revision or state(book, revision) != "new":
         return {}
-    subject, text = pilot_letters.letter_text(draft)
-    data = dict(case=book.parent, subject=subject, body=text)
+    data = dict(case=book.parent, **pilot_letters.staff_letter(draft, "request"))
     need(timezone.localdate() == today and book.unused())
     # A lost reply, process death or profile change cannot reopen this case.
     _save(book, "start", revision, gmail=policy["gmail_sha256"])

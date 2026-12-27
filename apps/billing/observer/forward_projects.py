@@ -74,13 +74,13 @@ def _receipt(row, user):
     return record, check
 
 
-def _book(row, user, receipt, rule, version, subject, body):
+def _book(row, user, receipt, rule, version, message):
     record, check = receipt
     need(rule["ready"] and rule["to"] and rule["rule_id"])
     # The key changes when a route changes, even with the same invoice.
     key = one_invoice.signature(
         [
-            "flow-forward-v1",
+            "flow-forward-v2",
             user.pk,
             row.payment.pk,
             row.task.pk,
@@ -89,8 +89,7 @@ def _book(row, user, receipt, rule, version, subject, body):
             check,
             rule,
             version,
-            subject,
-            body,
+            message,
         ]
     )
     book = Book(dict(ledger=one_invoice.LEDGER, rule=dict(parent=key)))
@@ -98,19 +97,19 @@ def _book(row, user, receipt, rule, version, subject, body):
     return book
 
 
-def _envelope(pin, subject, body):
-    """Construct the complete test envelope in memory. No live rule can set a header."""
+def _envelope(pin, message):
+    """A rule can never supply pilot headers. Both renderings are signed as a unit."""
+    need(set(message) == {"subject", "body", "body_html"})
     return dict(
         to=[pilot_letters.director(pin)],
         cc=[],
         bcc=[],
         attachments=[],
-        subject=pilot_letters.MARK + " " + subject,
-        body="ТЕСТ БИЛЛИ · Только для проверки. Не оплачивать.\n\n" + body,
+        **message,
     )
 
 
-def _verify(book, saved, source, subject, body):
+def _verify(book, saved, source, message):
     item = dict(saved)
     signature = item.pop("signature")
     need(set(item) == {"project", "source", "gmail_sha256", "letter", "at"})
@@ -120,7 +119,7 @@ def _verify(book, saved, source, subject, body):
         and item["source"] == source
         and HEX.fullmatch(item["gmail_sha256"])
     )
-    letter = _envelope(item["gmail_sha256"], subject, body)
+    letter = _envelope(item["gmail_sha256"], message)
     need(item["letter"] == one_invoice.signature(letter))
     return letter
 
@@ -154,15 +153,14 @@ def prepare(row, user, policy, source, owner_tag, *, save, duplicate=False):
         and parent == row.letters[0].email.message_id
     )
     rule = book_rules.resolve(p, "forward")
-    subject, body = t.build_alliance_letter_subject(), t.build_alliance_letter_text()
+    message = pilot_letters.forward_letter(t)
     book = _book(
         row,
         user,
         receipt,
         rule,
         entry.version if entry else 0,
-        subject,
-        body,
+        message,
     )
     saved = book.read("result")
     created = saved is None
@@ -173,14 +171,12 @@ def prepare(row, user, policy, source, owner_tag, *, save, duplicate=False):
             project=book.parent,
             source=source,
             gmail_sha256=policy["gmail_sha256"],
-            letter=one_invoice.signature(
-                _envelope(policy["gmail_sha256"], subject, body)
-            ),
+            letter=one_invoice.signature(_envelope(policy["gmail_sha256"], message)),
             at=timezone.now().isoformat(timespec="seconds"),
         )
         book.save("result", dict(data, signature=one_invoice.signature(data)))
         saved = book.read("result")
-    _verify(book, saved, source, subject, body)
+    _verify(book, saved, source, message)
     need(saved["gmail_sha256"] == policy["gmail_sha256"])
     return created
 
@@ -208,14 +204,14 @@ def annotate(user, row, draft):
     try:
         receipt = _receipt(row, user)
         need(receipt)
+        message = {k: draft[k] for k in ("subject", "body", "body_html")}
         book = _book(
             row,
             user,
             receipt,
             draft["rule"],
             entry.version if entry else 0,
-            draft["subject"],
-            draft["body"],
+            message,
         )
         saved = book.read("result")
         if not saved:
@@ -223,9 +219,7 @@ def annotate(user, row, draft):
                 "notice"
             ] = "Для текущих данных проект ещё не подготовлен. Билли проверит их по расписанию."
             return
-        letter = _verify(
-            book, saved, receipt[0]["source"], draft["subject"], draft["body"]
-        )
+        letter = _verify(book, saved, receipt[0]["source"], message)
         from apps.policies.models import PaymentSchedule
 
         need(
@@ -254,5 +248,6 @@ def annotate(user, row, draft):
         pilot_to=True,
         subject=letter["subject"],
         body=letter["body"],
+        body_html=letter["body_html"],
     )
     return book.parent

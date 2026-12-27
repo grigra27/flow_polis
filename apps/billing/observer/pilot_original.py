@@ -16,7 +16,7 @@ from .one_contract import HEX, fingerprint, need, sha, strict
 from .one_reply import Book
 
 RECEIPT = Path("/tmp/billy-pilot-original-v2")
-PROFILE = "personal_chatgpt"
+PROFILE = "billy_service"
 
 
 def receipt_path(payment_id, request_id):

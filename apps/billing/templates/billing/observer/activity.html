@@ -15,7 +15,7 @@
         </div>
         {% if counts.drafts or counts.draft_held or counts.draft_unavailable %}
         <div class="ba-line">
-            {% if counts.drafts %}<span>Личных черновиков запроса в Assistant <b>{{ counts.drafts }}</b> · без отправки</span>{% endif %}
+            {% if counts.drafts %}<span>Черновиков запроса в Assistant <b>{{ counts.drafts }}</b> · без отправки</span>{% endif %}
             {% if counts.draft_held %}<strong class="ba-alert">Не подтверждено черновиков · {{ counts.draft_held }}</strong>{% endif %}
             {% if counts.draft_unavailable %}<strong class="ba-alert">Возникла ошибка при подготовке. Проверьте черновики в Assistant перед повтором.</strong>{% endif %}
         </div>

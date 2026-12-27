@@ -1,5 +1,6 @@
 """DE-18D. Closed operator exchange. No mailbox, delivery backend or queue."""
 import hmac
+import json
 import os
 from pathlib import Path
 import re
@@ -22,8 +23,8 @@ from .service import observe_month
 
 CONTROL = Path("/run/billy-de18d")
 LEDGER = "/var/lib/billy-de18d"
-PROFILE = "personal_chatgpt"
-MARK = "[ТЕСТ БИЛЛИ]"
+PROFILE = "billy_service"
+SENDER = "online@on-linebroker.ru"
 SIGN_OFF = '\n\nС Уважением,\nООО "Он-лайн брокер"'
 KINDS = ("request", "forward")
 
@@ -73,7 +74,7 @@ def validate(cfg):
         and cfg["request"] != cfg["forward"]
         and all(cfg[k] is None or (type(cfg[k]) is int and cfg[k] > 0) for k in KINDS)
     )
-    need(HEX.fullmatch(cfg["sender_sha256"]) and HEX.fullmatch(cfg["gmail_sha256"]))
+    need(cfg["sender_sha256"] == sha(SENDER) and HEX.fullmatch(cfg["gmail_sha256"]))
     return director(cfg["gmail_sha256"])
 
 
@@ -153,18 +154,33 @@ def slot(cfg, kind):
     return sha("DE-18D/" + kind)
 
 
-def letter_text(draft):
-    subject, body = draft["subject"], draft["body_text"]
+def staff_letter(draft, kind):
+    """Only employee-generated content crosses the draft boundary. No routing metadata."""
+    subject, body, html = draft["subject"], draft["body_text"], draft["body_html"]
+    need(kind in KINDS)
     need(
-        subject.isprintable()
+        subject.startswith("СТРАХОВАНИЕ — Счет — ")
+        and subject.isprintable()
         and subject == subject.strip()
         and len(subject) <= 490
-        and body.endswith(SIGN_OFF)
+        and body.startswith("Добрый день.\n")
+        and body.endswith("Спасибо." + SIGN_OFF)
+        and body.count(SIGN_OFF) == 1
+        and len(body) <= 16000
         and "@" not in subject + body
-        and MARK not in subject + body
+        and "[ТЕСТ БИЛЛИ]" not in subject + body
+        and "ТЕСТ БИЛЛИ ·" not in body
         and all(c == "\n" or c.isprintable() or c == "\u00a0" for c in body)
     )
-    return subject, body.removesuffix(SIGN_OFF)
+    headers = {"ДОГОВОР СТРАХОВАНИЯ", "ПЛАТЁЖ"} if kind == "forward" else None
+    need(html == BillingTask._wrap_letter_html(body, section_headers=headers))
+    message = dict(subject=subject, body=body, body_html=html)
+    need(len(json.dumps(message, separators=(",", ":")).encode()) < 60000)
+    return message
+
+
+def forward_letter(task):
+    return staff_letter(build_alliance_forward_email_payload(task, []), "forward")
 
 
 def project(cfg, kind, *, preflight=False):
@@ -247,28 +263,21 @@ def project(cfg, kind, *, preflight=False):
         revision.extend(
             [letter.email.pk, str(letter.email.updated_at), draft["metadata"]]
         )
-    subject, body = letter_text(draft)
-    revision.append(fingerprint(rule))
-    warning = (
-        ""
-        if rule.get("ready") is True
-        else "Рабочий маршрут не подтверждён. Образец только для владельца.\n\n"
-    )
-    return revision, subject, warning + body, files
+    revision.extend([fingerprint(rule), PROFILE, sha(SENDER)])
+    return revision, staff_letter(draft, kind), files
 
 
 def compose(cfg, kind, gmail):
     need(kind in KINDS and gmail == validate(cfg))
-    revision, subject, text, files = project(cfg, kind)
+    revision, text, files = project(cfg, kind)
     content = dict(
         to=[gmail],
         cc=[],
         bcc=[],
-        subject=MARK + " " + subject,
-        body="ТЕСТ БИЛЛИ · Только для проверки. Не оплачивать.\n\n" + text,
-        body_format="plain",
+        **text,
+        body_format="flow",
         sensitive=False,
-        reason="DE-18D · " + kind,
+        reason="DE-50 · " + kind,
         attachment_ids=[f["id"] for f in files],
     )
     plan = fingerprint([cfg, kind, revision, content, files])
@@ -287,12 +296,12 @@ def compose(cfg, kind, gmail):
 
 
 def check_draft(cfg, args, files, created, draft, *, private=False):
-    """a8c2756 status + complete get_assistant_draft. Reject any unknown fields."""
+    """Check the exact stored text, HTML and corporate sender. Never append a signature."""
     content = args["content"]
     op = draft["operation_id"]
     sender = draft["from"]
     need(re.fullmatch("[0-9a-f]{32}", op) and sha(sender) == cfg["sender_sha256"])
-    need(re.fullmatch(r"[^\s@,;<>]+@[^\s@,;<>]+", sender))
+    need(sender == SENDER)
     mid = "<" + op + "@" + sender.split("@")[1] + ">"
     delivery = dict(
         subject=content["subject"],
@@ -324,7 +333,7 @@ def check_draft(cfg, args, files, created, draft, *, private=False):
         status["smtp_" + kind] = []
         status["smtp_" + kind + "_count"] = 0
     if private:
-        # Personal Assistant cfac9c8: only its isolated, non-sending mode.
+        # DE-48A continues to accept only an unpublished draft.
         need(len(files) == 1 and args["publish"] is False)
         status.update(
             published=False,
@@ -333,13 +342,6 @@ def check_draft(cfg, args, files, created, draft, *, private=False):
             send_block_reason="interactive_send_disabled",
         )
     need(fingerprint(created) == fingerprint(status))
-    signed = draft["body"]
-    prefix = content["body"] + "\n\n"
-    need(
-        signed.startswith(prefix)
-        and signed[len(prefix) :].strip()
-        and len(signed) <= 16000
-    )
     expected = dict(
         status, **{k: v for k, v in content.items() if k != "attachment_ids"}
     )
@@ -349,10 +351,9 @@ def check_draft(cfg, args, files, created, draft, *, private=False):
             "mode": "new",
             "published": False,
             "source": None,
-            "body": signed,
             "attachments": files,
-            "sent_folder": draft["sent_folder"],
-            "drafts_folder": draft["drafts_folder"],
+            "sent_folder": "Sent",
+            "drafts_folder": "Drafts",
         }
     )
     need(fingerprint(draft) == fingerprint(expected))
@@ -377,6 +378,7 @@ def exchange(action, data):
             kind=kind,
             subject=args["content"]["subject"],
             body=args["content"]["body"],
+            body_html=args["content"]["body_html"],
             attachments=[{k: f[k] for k in ("name", "size", "sha256")} for f in files],
             recipient_verified=True,
             cc=[],
@@ -399,8 +401,17 @@ def exchange(action, data):
             **call,
             **{
                 k: draft[k]
-                for k in ("from", "to", "cc", "bcc", "subject", "body", "attachments")
-            }
+                for k in (
+                    "from",
+                    "to",
+                    "cc",
+                    "bcc",
+                    "subject",
+                    "body",
+                    "body_html",
+                    "attachments",
+                )
+            },
         )
     need(book.read("probe") == dict(seal=seal))
     need(control(kind + ".approved.json") == dict(kind=kind, seal=seal))

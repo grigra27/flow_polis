@@ -14,7 +14,7 @@ PREFIX = "forward_original_"
 NOTICES = {
     "missing": "Оригинал счёта не приложен.",
     "unconfirmed": "Не удалось подтвердить создание черновика. Проверьте результат в Assistant. Не повторяйте операцию.",
-    "draft": "В Assistant был создан личный черновик с одним проверенным PDF. Письмо не отправлено.",
+    "draft": "В Assistant был создан черновик с одним проверенным PDF. Письмо не отправлено.",
     "stale": "После подготовки черновика данные изменились. Не используйте прежнюю версию. Проверьте её в Assistant.",
 }
 
@@ -106,31 +106,12 @@ def snapshot(identity, cfg, policy, release, *, final=False):
     need(letter.email.pk == identity["request_id"])
     target, parent, *_ = original.current(**identity)
     rule = projects.book_rules.resolve(row.payment, "forward")
-    draft = dict(
-        rule=rule,
-        subject=row.task.build_alliance_letter_subject(),
-        body=row.task.build_alliance_letter_text(),
-    )
+    draft = dict(rule=rule, **letters.forward_letter(row.task))
     project = projects.annotate(user, row, draft)
     need(draft["prepared"] and project and draft["pilot_to"])
-    # Compare the exact text approved for Flow. Assistant adds the configured
-    # owner's signature itself, so do not also copy the Flow signature.
-    need(draft["body"].endswith(letters.SIGN_OFF))
-    text = dict(
-        subject=draft["subject"], body=draft["body"].removesuffix(letters.SIGN_OFF)
-    )
-    _, subject, body, _ = letters.project(cfg, "forward", preflight=True)
-    need(
-        text
-        == dict(
-            subject=letters.MARK + " " + subject,
-            body=projects._envelope(cfg["gmail_sha256"], subject, body)["body"],
-        )
-    )
-    # Leave room for the signed control fields inside the existing wire limits.
-    import json
-
-    need(len(json.dumps(text, separators=(",", ":")).encode()) < 60000)
+    # The same structured letter is committed by Flow and re-derived from the task.
+    _, text, _ = letters.project(cfg, "forward", preflight=True)
+    need(text == {key: draft[key] for key in ("subject", "body", "body_html")})
     slot = letters.slot(cfg, "forward")
     book = _book(payment_id)
     legacy = Book(dict(ledger=letters.LEDGER, rule=dict(parent=slot)))

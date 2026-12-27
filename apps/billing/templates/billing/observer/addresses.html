@@ -70,7 +70,7 @@
                         <p class="ob-muted my-2">В пилоте письмо адресовано только на Gmail директора, без копий. Билли не отправляет его страховщику. Просмотр не создаёт черновик.</p>
                         <div class="bg-light rounded p-3 my-2">
                             <strong>{{ item.project.subject }}</strong>
-                            <div class="mt-2" style="white-space:pre-wrap">{{ item.project.body_text }}</div>
+                            <div class="mt-2 text-break">{{ item.project.body_html }}</div>
                         </div>
                     </details>
                     {% endif %}

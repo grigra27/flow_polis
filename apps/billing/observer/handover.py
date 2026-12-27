@@ -130,6 +130,7 @@ def project(request, row, receipt, month):
         cc=", ".join(rule["cc"]),
         subject=task.build_alliance_letter_subject(),
         body=task.build_alliance_letter_text(),
+        body_html=task.build_alliance_letter_html(),
         bill=receipt["bill"],
         when=receipt["when"],
         request_no=row.letters[0].email.pk,

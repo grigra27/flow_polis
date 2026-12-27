@@ -1,7 +1,7 @@
 """Gmail-only private request drafts. Called by the existing server runner, never by GET."""
 from django.utils import timezone
 
-from . import daily, handover, one_case, one_invoice, pilot_letters
+from . import daily, followup_drafts, handover, one_case, one_invoice, pilot_letters
 from .one_contract import Closed, HEX, fingerprint, need
 from .one_reply import Book
 
@@ -80,8 +80,9 @@ def run(mode, user, policy, target=None):
         return {"confirmed": True}
     pending = {}
     daily.projects(today, user, collect=pending)
+    held = followup_drafts.collect(today, user, policy["exclude"], pending)
     if mode == "draft_list":
-        ready, held = [], 0
+        ready = []
         for payment, (revision, draft) in pending.items():
             if payment in policy["exclude"]:
                 continue

@@ -19,6 +19,7 @@ from django.views.decorators.http import require_POST
 from apps.accounts.context_processors import can_view_digital_employees
 from apps.policies.models import PaymentSchedule
 from ..models import BillyQuestionEvent as Event
+from . import decisions, paid_questions
 
 SALT = "billing.billy.question.v1"
 OPEN = {"help", "addresses"}
@@ -32,6 +33,8 @@ class Question:
     since: datetime | None = None
     token: str = ""
     history: tuple = ()
+    direct: str = ""
+    mode: str = ""
 
 
 def visible(event, user):
@@ -57,7 +60,7 @@ def state(user, event, row=None):
         return Question("done", event.title, event.owner_name, event.since)
 
 
-def filter_rows(request, month, selected, all_rows):
+def filter_rows(request, month, selected, all_rows, today=None, archived=False):
     """One query, before counters. Never confuse claim ownership with BillingTask."""
     actor = request.user
     code = month.strftime("%Y-%m")
@@ -65,15 +68,31 @@ def filter_rows(request, month, selected, all_rows):
     latest = Event.objects.filter(payment_id=OuterRef("payment_id")).order_by(
         "-version"
     )
-    entries = Event.objects.filter(
-        Q(payment_id__in=current) | Q(period_code=code, open=True, owner_id=actor.pk),
-        version=Subquery(latest.values("version")[:1]),
-    ).defer("result", "outcome", "next_step")
+    entries = (
+        Event.objects.filter(
+            Q(payment_id__in=current)
+            | Q(period_code=code, open=True, owner_id=actor.pk),
+            version=Subquery(latest.values("version")[:1]),
+        )
+        .exclude(
+            ~Q(payment_id__in=current),
+            payment_id__in=PaymentSchedule.objects.filter(
+                paid_date__isnull=False
+            ).values("pk"),
+        )
+        .defer("result", "next_step")
+    )
     by_id = {e.payment_id: e for e in entries}
     handler = request.GET.get("handler")
     rows = []
     for row in selected:
-        q = row.question = state(actor, by_id.get(row.payment.pk), row)
+        last = by_id.get(row.payment.pk)
+        if today and last and last.decision_data and visible(last, actor):
+            from . import guidance
+
+            guidance.annotate(row, today, archived=archived, viewer_id=actor.pk)
+            decisions.project(row, last, today, actor.pk, archived)
+        q = row.question = state(actor, last, row)
         if handler not in {"mine", "free"} or q and q.state == handler:
             rows.append(row)
     departed = [
@@ -106,6 +125,7 @@ def _question(request, code, pk, events, row=None):
         )
     q.history = tuple(
         dict(
+            automatic=decisions.action(e) in {"auto_paid", "auto_rule"},
             holder=e.owner_name,
             since=e.since,
             title=e.title,
@@ -156,7 +176,32 @@ def _next_question_url(request, context, current, question):
 
 def card(request, context, row):
     pk = row.payment.pk
-    row.question = _question(request, context["code"], pk, list(_events(pk)), row)
+    events = list(_events(pk))
+    last = events[0] if events else None
+    if last and visible(last, request.user):
+        decisions.project(
+            row, last, context["today"], request.user.pk, context["archived"]
+        )
+    row.question = q = _question(request, context["code"], pk, events, row)
+    if q and (q.state in {"free", "mine"} or getattr(row, "wait_until", None)):
+        decisions.configure(q, row, request, context["today"])
+        if q.state == "mine" and last.reason not in _reasons(row):
+            q.mode = "finish"
+        if q.mode == "review" and q.state == "free":
+            q.mode = ""  # Принять переданную коллегой ручную проверку.
+        if q.mode or q.state == "mine":
+            q.direct = signing.dumps(
+                [
+                    request.user.pk,
+                    pk,
+                    context["code"],
+                    last.version if last else 0,
+                    "decide",
+                    last.reason if q.mode == "finish" else _reasons(row)[0],
+                    decisions.signature(row, context),
+                ],
+                salt=SALT,
+            )
     context["next_question_url"] = _next_question_url(
         request, context, pk, row.question
     )
@@ -173,11 +218,20 @@ def departed_card(request, context, payment_id):
     q = _question(request, context["code"], payment_id, events)
     if not q:
         return HttpResponseNotFound()
+    paid = PaymentSchedule.objects.filter(
+        pk=payment_id, paid_date__isnull=False
+    ).exists()
+    if paid:
+        q.state, q.token = "done", ""
     context.update(
         question=q,
         payment_id=payment_id,
         next_question_url=_next_question_url(request, context, payment_id, q),
-        question_notice="В этом месяце Билли больше не наблюдает взнос. Здесь остался ваш вопрос.",
+        question_notice=(
+            "Взнос оплачен. Вопрос больше не требует решения."
+            if paid
+            else "Взнос больше не входит в этот месяц. Сверьте изменения в графике."
+        ),
     )
     response = render(request, "billing/observer/question_only.html", context)
     response.headers["Referrer-Policy"] = "strict-origin"
@@ -242,6 +296,13 @@ def _verdict(old, row, payment):
     )
 
 
+def _closed(request, code):
+    messages.success(request, "Данные уже обновлены. Вопрос закрыт автоматически.")
+    query = request.GET.copy()
+    query["period"] = code
+    return redirect(reverse("digital_employees:index", query=query))
+
+
 def _stale():
     return HttpResponse("Вопрос изменился или уже взят. Обновите карточку.", status=409)
 
@@ -258,7 +319,7 @@ def respond(request, payment_id):
     if not can_view_digital_employees(request.user):
         return HttpResponseForbidden()
     try:
-        actor, pk, code, version, action, reason = signing.loads(
+        actor, pk, code, version, action, reason, *snapshot = signing.loads(
             request.POST.get("token", ""), salt=SALT
         )
         month = date.fromisoformat(code + "-01")
@@ -272,15 +333,30 @@ def respond(request, payment_id):
     ):
         return HttpResponseForbidden()
     result = request.POST.get("result", "").strip()
-    if action == "return" and (not result or len(result) > 1000 or "\x00" in result):
+    if len(result) > 1000 or "\x00" in result:
         return HttpResponse(
-            "Опишите результат проверки, от 1 до 1000 знаков.", status=400
+            "Комментарий должен быть не длиннее 1000 знаков.", status=400
         )
+    choice = request.POST.get("choice", "")
     try:
         with transaction.atomic():
             old = _events(pk).first()
             if (old.version if old else 0) != version:
+                if (
+                    old
+                    and old.owner_id == actor
+                    and decisions.action(old) in {"auto_paid", "auto_rule"}
+                    and visible(old, request.user)
+                ):
+                    return _closed(request, code)
                 return _stale()
+            if (
+                action == "decide"
+                and old
+                and old.open
+                and (old.owner_id != actor or not visible(old, request.user))
+            ):
+                return HttpResponseForbidden()
             if action == "return" and (
                 not old
                 or not old.open
@@ -293,13 +369,90 @@ def respond(request, payment_id):
                 .only("due_date", "paid_date")
                 .first()
             )
+            if payment and payment.paid_date:
+                paid_questions.close_if_paid(pk)
+                return _closed(request, code)
             if payment and action == "return":
                 month = payment.due_date.replace(day=1)
             context = dict(today=timezone.localdate(), month=month)
             row = read_card(request, context, pk, recheck=True)
             now = timezone.now()
             private = bool(row and getattr(row, "invoice_status", None))
-            if action == "take":
+            if row and old and visible(old, request.user):
+                decisions.project(
+                    row, old, context["today"], actor, context["archived"]
+                )
+            if action == "decide":
+                if not row:
+                    return _stale()
+                held = old and old.open
+                # A recheck deliberately accepts changed evidence. A final verdict does not.
+                if choice == "release" and not held:
+                    return _stale()
+                if (
+                    choice == "check"
+                    and not held
+                    and reason not in {"request_rule", "forward_rule", "payment"}
+                ):
+                    return _stale()
+                if choice not in {"check", "release"} and snapshot != [
+                    decisions.signature(row, context)
+                ]:
+                    return _stale()
+                if choice == "resume" and not getattr(row, "wait_until", None):
+                    return _stale()
+                if choice not in {"check", "release", "resume"} and (
+                    row.attention not in OPEN or reason != _reasons(row)[0]
+                ):
+                    return _stale()
+                name = (
+                    request.user.get_full_name().strip() or request.user.get_username()
+                )
+                data = dict(decisions.carry(old), action=choice)
+                keep = False
+                step = ""
+                if choice == "release":
+                    message = "Вы освободили вопрос. Его может разобрать коллега."
+                elif choice == "resume":
+                    message = "Вопрос снова в очереди."
+                elif choice == "check":
+                    from types import SimpleNamespace
+
+                    source = (
+                        old if held else SimpleNamespace(reason=reason, private=False)
+                    )
+                    remains, message, step = _verdict(source, row, payment)
+                    keep = bool(held and remains)
+                    if remains and not keep:
+                        message = "Данные ещё не изменились. " + row.guidance.action
+                else:
+                    try:
+                        data, message = decisions.choose(
+                            choice, row, old, request, context["today"]
+                        )
+                    except ValueError as exc:
+                        return HttpResponse(
+                            str(exc),
+                            status=400,
+                            content_type="text/plain; charset=utf-8",
+                        )
+                    keep = choice in decisions.REVIEW
+                private = private or bool(held and old.private)
+                details = dict(
+                    title=old.title
+                    if held and old.reason == reason
+                    else row.guidance.question,
+                    reason=reason,
+                    owner_name=name[:255],
+                    since=old.since if held else now,
+                    result=result,
+                    checked_at=now,
+                    outcome=message,
+                    next_step=step,
+                    open=keep,
+                    decision_data=data,
+                )
+            elif action == "take":
                 if (
                     old
                     and old.open
@@ -313,6 +466,7 @@ def respond(request, payment_id):
                 )
                 details = dict(
                     title=row.guidance.question,
+                    decision_data=dict(decisions.carry(old), action="take"),
                     reason=reason,
                     owner_name=name[:255],
                     since=now,
@@ -327,6 +481,7 @@ def respond(request, payment_id):
                     owner_name=old.owner_name,
                     since=old.since,
                     result=result,
+                    decision_data=dict(decisions.carry(old), action="check"),
                     checked_at=now,
                     outcome=outcome,
                     next_step=step,
@@ -347,9 +502,14 @@ def respond(request, payment_id):
                 private=private,
                 **details,
             )
+            if details["open"]:
+                paid_questions.schedule_check(pk)
     except IntegrityError:
         return _stale()
-    messages.success(request, message)
+    if action == "decide" and choice == "check" and remains:
+        messages.info(request, message)
+    else:
+        messages.success(request, message)
     query = request.GET.copy()
     query["period"] = code
     return redirect(

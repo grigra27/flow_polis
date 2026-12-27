@@ -135,7 +135,14 @@ def _selection(request, month, rows, period, today):
         annotate_page(request, month, period, requests)
     for row in selected:
         attention.classify(row, today, invoice_tone=getattr(row, "invoice_tone", None))
-    selected, departed = questions.filter_rows(request, month, selected, rows)
+    selected, departed = questions.filter_rows(
+        request,
+        month,
+        selected,
+        rows,
+        today,
+        bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
+    )
     selected.sort(key=lambda row: row.attention_priority)
     todo = sorted(
         (r for r in selected if r.question and r.question.state in {"mine", "free"}),
@@ -262,6 +269,7 @@ def read_card(request, context, payment_id, *, recheck=False):
     attach(request, context, rows)
     receipt = panel(request, row, period)
     if recheck:
+        context["one_reply"] = receipt
         advise(row, receipt, month)
     else:
         context.update(
@@ -385,9 +393,10 @@ def observer(request, payment_id=None, *, readiness_page=False):
     # only the rendered rows, after all eligibility and revision checks.
     for item in [context["row"]] if payment_id is not None else context["page"]:
         if payment_id is None:
-            guidance.annotate(
-                item, today, archived=context["archived"], viewer_id=request.user.pk
-            )
+            if not getattr(item, "decision_applied", False):
+                guidance.annotate(
+                    item, today, archived=context["archived"], viewer_id=request.user.pk
+                )
             if item.question and item.question.state == "free":
                 item.question.title = item.guidance.question
         journey.annotate(item, context.get("handover"))
@@ -407,7 +416,11 @@ def observer(request, payment_id=None, *, readiness_page=False):
     # no-referrer may turn Origin into null on a browser POST.
     response.headers["Referrer-Policy"] = (
         "strict-origin"
-        if (payment_id is not None and row.question and row.question.token)
+        if (
+            payment_id is not None
+            and row.question
+            and (row.question.token or row.question.direct)
+        )
         or context.get("address_groups")
         or (context.get("one_reply") or {}).get("ticket")
         else "no-referrer"

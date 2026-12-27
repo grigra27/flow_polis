@@ -9,7 +9,7 @@
 }
 .observer .ba-heading, .observer .ba-line { display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; }
 .observer .ba-heading { gap: 10px; }
-.observer .ba-heading i { color: #157471; font-size: 22px; }
+.observer .ba-heading i { color: var(--accent); font-size: 22px; }
 .observer .ba-heading strong { display: block; color: var(--ink); font-size: 14px; }
 .observer .ba-heading span, .observer .ba-clock { font-size: 12px; }
 .observer .ba-clock { display: grid; gap: 2px; }

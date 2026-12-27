@@ -5,9 +5,11 @@
         {% include "billing/observer/status.html" with item=row card=True only %}
     </div>
     <p>{{ guide.why }}</p>
-    {% if guide.action and guide.action != guide.why %}<p class="decision-action">{{ guide.action }}</p>{% endif %}
+    {% if row.question.mode == "waiting" and not row.question.unavailable %}
+    <p class="decision-action">Сначала сверьте переписку с менеджером. Выберите, что делать дальше.</p>
+    {% elif guide.action and guide.action != guide.why %}<p class="decision-action">{{ guide.action }}</p>{% endif %}
     {% if row.response_note %}<small>{{ row.response_note }}</small>{% endif %}
     {% if row.state == "forwarded" and row.visible_forward_copy and not row.issues or row.visible_forward_copy and row.address_info_only %}<small>Подтверждать получение копии не требуется.</small>{% endif %}
-    {% if row.question.state != "free" %}{% include "billing/observer/decision_link.html" %}{% endif %}
+    {% if row.question.state != "free" and not row.question.mode %}{% include "billing/observer/decision_link.html" %}{% endif %}
 </section>
 {% endwith %}

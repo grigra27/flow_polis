@@ -1,11 +1,10 @@
 /* Карточка взноса Билли */
 .observer.bd-card {
-    --accent: #11665b;
-    --edge: #dfe7ed;
-    --link: #1e5f91;
+    --edge: var(--line);
+    --link: var(--accent);
     --pad: clamp(16px, 1.55vw, 23px);
-    --heading: #182f46;
-    color: #20374d;
+    --heading: var(--ink);
+    color: var(--app-color-text);
 }
 .dc-heading, .dc-parties, .dc-profile, .dc-title, .dc-sum {
     display: flex;
@@ -27,7 +26,7 @@
     font-size: 19px;
     color: var(--heading);
 }
-.dc-back:hover { background: #e9f5f2; color: var(--accent); }
+.dc-back:hover { background: var(--soft); color: var(--accent); }
 .dc-parties { font-size: 14px; flex-wrap: wrap; gap: 5px 18px; margin-top: 6px; }
 .dc-parties > span:last-child { color: var(--muted); font-size: 13px; }
 .dc-profile { gap: 10px; }
@@ -37,7 +36,7 @@
 .decision-page { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .decision-page [id] { scroll-margin-top: 118px; }
 .decision-page :is(a:not(.btn, .decision-button), summary) { color: var(--link); }
-.decision-page :focus-visible { outline: 3px solid #3286c8; outline-offset: 3px; }
+.decision-page :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .decision-card, .decision-block, .decision-fold {
     background: white;
     border: 1px solid var(--edge);
@@ -79,9 +78,9 @@
     font-weight: 600;
     color: var(--accent);
     border-radius: 9px;
-    background: #eaf6f3;
+    background: var(--soft);
 }
-.decision-page a.ob-action:hover { background: #daf0e9; }
+.decision-page a.ob-action:hover { background: var(--app-color-primary); color: white; }
 .decision-guide a.ob-action { margin-top: 6px; }
 .decision-amount {
     font-size: 13px;
@@ -133,7 +132,7 @@
     color: #fff;
     text-decoration: none;
 }
-.decision-page .decision-button:hover { color: #fff; background: #0d5148; text-decoration: none; }
+.decision-page .decision-button:hover { color: #fff; background: var(--app-color-primary); text-decoration: none; }
 .decision-page .ob-q-submit .decision-button { width: 100%; margin-bottom: 5px; }
 .decision-details { align-items: start; margin-top: 14px; }
 .decision-details > div { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
@@ -181,4 +180,31 @@
     .dc-focus .ob-q-return { grid-template-columns: minmax(0,1fr); }
     .decision-page :is(.ob-q-bar, .ob-q-bar form, .decision-button, a.ob-action) { width: 100%; justify-content: center; }
     .dc-focus .ob-q-bar { gap: 8px; }
+}
+
+/* Решения по взносу. Основное действие слева, комментарий необязателен. */
+.dc-choices { display: grid; gap: 10px; min-width: 0; }
+.dc-buttons, .dc-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dc-more { gap: 10px 20px; }
+.dc-buttons .decision-button { padding: 9px 14px; }
+.dc-choices .ob-action, .dc-choices .decision-button { text-align: center; justify-content: center; }
+.dc-choices .decision-button.dc-secondary { color: var(--accent); background: var(--soft); }
+.dc-choices .decision-button.dc-quiet { color: var(--accent); background: transparent; }
+.dc-choices .dc-buttons > .ob-action:first-child { background: var(--accent); color: white; }
+.dc-choices .dc-buttons .decision-button:hover, .dc-choices .dc-buttons > .ob-action:hover { background: var(--app-color-primary); color: white; }
+.dc-choices small { color: var(--muted); }
+.decision-page .dc-release, .decision-page .dc-note summary { font-size: 13px; color: var(--muted); cursor: pointer; }
+.dc-release { padding: 4px 0; border: none; background: none; }
+.dc-release:hover, .dc-note summary:hover { text-decoration: underline; }
+.dc-note summary { list-style: none; }
+.dc-note summary i { margin-right: 4px; }
+.dc-delay summary { padding: 8px; font-weight: 600; cursor: pointer; }
+.dc-note[open], .dc-delay[open] { width: 100%; }
+.dc-choices label { font-size: 13px; color: var(--muted); margin: 6px 8px 0 0; }
+.dc-choices .dc-note label, .dc-choices textarea { display: block; width: 100%; }
+.dc-choices textarea, .dc-choices input { font: inherit; color: var(--heading); padding: 8px; background: white; border: 1px solid #b4c3d4; border-radius: 8px; }
+.dc-choices textarea { resize: vertical; margin-top: 4px; }
+.dc-choices input { min-height: 40px; margin-left: 6px; }
+@media (max-width: 600px) {
+    .dc-buttons > :is(a, button) { width: 100%; }
 }

@@ -519,6 +519,15 @@ class Policy(TimeStampedModel):
 
 
 class PaymentScheduleQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        changed = super().update(**kwargs)
+        if changed and kwargs.get("paid_date") is not None:
+            # update и bulk_update обходят post_save. После commit сверяем даты в БД.
+            from apps.billing.observer.paid_questions import schedule_check
+
+            schedule_check(None, using=self.db)
+        return changed
+
     def osago(self):
         """Только платежи полисов ОСАГО."""
         return self.filter(osago_q("policy__"))

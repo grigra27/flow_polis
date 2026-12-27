@@ -40,7 +40,7 @@
 }
 .ob-mail-status > span { font-weight: 600; }
 .ob-mail-status i { margin-right: 2px; }
-.ob-mail-sent { color: var(--accent); }
+.ob-mail-sent { color: var(--success); }
 .ob-mail-warning {
     padding: 8px 10px;
     background: #fff6e5;

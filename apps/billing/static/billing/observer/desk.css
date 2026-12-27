@@ -1,9 +1,7 @@
 /* Questions and payments share the same month and filter bar. */
 .observer.bd-desk {
-    --accent: #11665b;
-    --soft: #e9f6f2;
-    --border: #e1e8ef;
-    --deep: #1c3148;
+    --border: var(--app-color-border);
+    --deep: var(--ink);
     color: var(--deep);
     gap: 14px;
 }
@@ -32,8 +30,8 @@
     justify-content: center;
     gap: 8px;
     background: white;
-    color: #384f65;
-    border: 1px solid #d7e1ea;
+    color: var(--app-color-primary);
+    border: 1px solid var(--app-color-border-strong);
     padding: 8px 13px;
     min-height: 36px;
     border-radius: 9px;
@@ -43,7 +41,7 @@
 }
 .observer.bd-desk :is(a.bd-control, a.bd-action, .bd-tabs a, .bd-months a):hover { text-decoration: none; }
 .bd-desk .bd-control:hover, .observer.bd-desk a.bd-control:hover,
-.bd-desk .bd-filters[open] summary.bd-control { background: #f1f8f7; border-color: #aacfc9; color: var(--accent); }
+.bd-desk .bd-filters[open] summary.bd-control { background: var(--soft); border-color: var(--accent); color: var(--accent); }
 .bd-head { padding: 20px 24px 10px; }
 .bd-board h2 { font-size: clamp(19px, 2vw, 23px); letter-spacing: -.02em; }
 .bd-board h2 span {
@@ -103,14 +101,14 @@
 .observer.bd-desk .bd-months a:focus-visible { outline-offset: -3px; }
 .observer.bd-desk .bd-months a:hover { color: var(--accent); background: var(--soft); }
 .bd-year { font-size: 13px; color: var(--muted); font-weight: 500; }
-.observer.bd-desk .bd-months .bd-now { color: var(--accent); box-shadow: inset 0 0 0 1px #86c9bc; }
+.observer.bd-desk .bd-months .bd-now { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .observer.bd-desk .bd-months a[aria-current] {
     background: var(--accent);
     color: white;
     box-shadow: none;
     outline-color: white;
 }
-.bd-months [aria-current] .bd-year { color: #d7f6ed; }
+.bd-months [aria-current] .bd-year { color: var(--soft); }
 .observer.bd-desk .bd-months .bd-today {
     gap: 8px;
     font-size: 13px;
@@ -118,7 +116,7 @@
     font-weight: 500;
 }
 .observer.bd-desk .bd-months a.bd-today { color: var(--accent); background: var(--soft); font-weight: 600; }
-.observer.bd-desk .bd-months a.bd-today:hover { background: #d7efe9; }
+.observer.bd-desk .bd-months a.bd-today:hover { background: var(--app-color-primary); color: white; outline-color: white; }
 .bd-today i { font-size: 16px; }
 @media (max-width: 1120px) {
     .bd-months { grid-template-columns: 40px minmax(0, 1fr) 40px 42px; }
@@ -150,14 +148,15 @@
     color: var(--accent);
     border-color: var(--accent);
 }
+.bd-tabs a:focus-visible { outline-offset: -3px; }
 .bd-filters > summary { position: absolute; margin-top: -46px; right: 24px; }
 .bd-filters > summary::-webkit-details-marker, .bd-summary > summary::-webkit-details-marker { display: none; }
-.bd-options { background: #f7f9fc; padding: 18px 24px; display: grid; gap: 14px; }
+.bd-options { background: var(--app-color-surface-muted); padding: 18px 24px; display: grid; gap: 14px; }
 .bd-controls { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); align-items: end; }
 .bd-controls label { font-size: 13px; font-weight: 600; display: grid; gap: 4px; min-width: 0; }
 .bd-controls :is(select, input) {
     background: white;
-    border: 1px solid #c7d6e4;
+    border: 1px solid var(--app-color-border-strong);
     color: var(--deep);
     padding: 7px 8px;
     border-radius: 7px;
@@ -179,9 +178,9 @@
 .bd-rows th:first-child, .bd-rows td:first-child { width: 38%; padding-left: 24px; }
 .bd-rows :is(.bd-payment, .bd-go) { text-align: right; width: 15%; }
 .bd-rows .bd-go { width: 166px; padding-right: 24px; }
-.bd-rows th { font-size: 13px; color: var(--muted); background: #f7f9fc; font-weight: 500; padding-block: 10px; }
+.bd-rows th { font-size: 13px; color: var(--muted); background: var(--app-color-surface-muted); font-weight: 500; padding-block: 10px; }
 .bd-row + .bd-row td { border-top: 1px solid #e9eef3; }
-.bd-row:hover, .bd-row:focus-within { background: #f9fcfc; }
+.bd-row:hover, .bd-row:focus-within { background: var(--app-color-row-hover); }
 .bd-row:last-child td:first-child { border-bottom-left-radius: 16px; }
 .bd-row:last-child td:last-child { border-bottom-right-radius: 16px; }
 .bd-line { align-items: flex-start; gap: 13px; }
@@ -190,8 +189,8 @@
     flex: 0 0 36px;
     place-items: center;
     height: 36px;
-    background: #eef4fb;
-    color: #335e8d;
+    background: var(--soft);
+    color: var(--accent);
     border-radius: 11px;
     font-size: 17px;
     margin-top: 2px;
@@ -207,8 +206,9 @@
 .bd-payment { font-variant-numeric: tabular-nums; }
 .bd-payment strong { font-size: 15px; font-weight: 650; }
 .observer.bd-desk a.bd-action { color: var(--accent); background: var(--soft); border-color: transparent; }
-.observer.bd-desk a.bd-view { color: #415a72; background: #f1f5fa; }
+.observer.bd-desk a.bd-view { color: var(--app-color-primary); background: var(--app-color-row-hover); border-color: var(--line); }
 .observer.bd-desk a.bd-mine, .observer.bd-desk a.bd-action:hover { color: white; background: var(--accent); }
+.observer.bd-desk a.bd-mine:hover, .bd-controls button:hover { background: var(--app-color-primary); }
 .bd-empty { padding: 44px 16px; display: grid; justify-items: center; gap: 8px; text-align: center; }
 .bd-empty i { font-size: 26px; color: var(--accent); }
 .bd-empty a { font-size: 14px; }

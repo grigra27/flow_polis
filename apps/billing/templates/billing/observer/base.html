@@ -8,12 +8,12 @@
 {% else %}
 <link rel="stylesheet" href="{% static 'billing/css/period_list.css' %}?v=2026-11-14">
 {% endif %}
-<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261227-48">
+<link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261227-56">
 {% if desk %}
-<link rel="stylesheet" href="{% static 'billing/observer/desk.css' %}?v=20261227-55">
+<link rel="stylesheet" href="{% static 'billing/observer/desk.css' %}?v=20261227-56">
 {% elif row or question %}
-<link rel="stylesheet" href="{% static 'billing/observer/decision.css' %}?v=20261227-55">
-{% if row %}<link rel="stylesheet" href="{% static 'billing/observer/mail.css' %}?v=20261227-55">{% endif %}
+<link rel="stylesheet" href="{% static 'billing/observer/decision.css' %}?v=20261227-56">
+{% if row %}<link rel="stylesheet" href="{% static 'billing/observer/mail.css' %}?v=20261227-56">{% endif %}
 {% endif %}
 {% endblock %}
 {% block content %}

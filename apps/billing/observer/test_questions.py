@@ -73,7 +73,6 @@ def test_claim_repeat_correct_two_addresses_and_ownership(admin, monkeypatch):
     mine = question(admin, p)
     assert mine.state == "mine" and mine.holder == "demo"
     assert post(other, p, mine.token, "return", "подмена").status_code == 403
-    assert post(admin, p, mine.token, "return", "   ").status_code == 400
     assert post(admin, p, mine.token, "return", "а" * 1001).status_code == 400
     assert post(admin, p, mine.token, "return", "Проверил.").status_code == 302
     assert post(admin, p, mine.token, "return", "Дубль").status_code == 409
@@ -163,22 +162,27 @@ def test_access_csrf_stale_reason_and_filters(admin, settings):
         )
 
 
-def test_paid_remains_returnable_after_reopening_card(admin):
+def test_paid_with_open_tab_is_closed_without_a_comment(
+    admin, django_capture_on_commit_callbacks
+):
     p = make_payment()
     p.alliance_paid = True
     p.save(update_fields=["alliance_paid"])
     assert post(admin, p, question(admin, p).token).status_code == 302
     before = question(admin, p)
     p.paid_date = TODAY
-    p.save(update_fields=["paid_date"])
+    with django_capture_on_commit_callbacks(execute=True):
+        p.save(update_fields=["paid_date"])
     desk = admin.get(index(), MONTH | {"handler": "mine"}, secure=True)
     assert not desk.context["page"].object_list
-    assert desk.context["departed_questions"][0]["payment_id"] == p.pk
-    assert question(admin, p).state == "mine"
+    assert not desk.context["departed_questions"]
+    assert question(admin, p).state == "done"
+    assert not question(admin, p).token
+    assert question(admin, p).history[0]["automatic"]
     other = Client()
     other.force_login(User.objects.create_user("other", is_staff=True))
     assert other.get(detail(p), MONTH, secure=True).status_code == 404
-    assert post(admin, p, before.token, "return", "Заполнил дату").status_code == 302
+    assert post(admin, p, before.token, "return", "").status_code == 302
     q = question(admin, p)
     assert q.state == "done" and "16.12.2026" in q.history[0]["outcome"]
     assert not admin.get(index(), MONTH, secure=True).context["departed_questions"]

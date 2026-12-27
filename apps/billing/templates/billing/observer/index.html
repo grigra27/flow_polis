@@ -41,7 +41,7 @@
     {% if departed_questions %}
     <section class="ob-q-departed" aria-labelledby="ob-outside">
         <h3 id="ob-outside">У вас в работе · вне списка взносов</h3>
-        <p class="ob-muted">Этих взносов больше нет в списке за выбранный месяц. Откройте вопрос и верните {{ employee.name|default:"Билли" }} с результатом.</p>
+        <p class="ob-muted">Этих взносов больше нет в списке за выбранный месяц. Откройте вопрос и проверьте актуальный график.</p>
         {% for entry in departed_questions %}
         <a href="{% url 'digital_employees:payment' entry.payment_id %}{% querystring period=entry.code %}#question">
             <span>{{ entry.question.title|default:"Вопрос по взносу" }}</span>
@@ -90,7 +90,7 @@
                             <small>Полис {{ policy.policy_number|default:"без номера" }} · Взнос № {{ item.payment.installment_number }}</small>
                             {% if 'Риск дубля' in item.issues.0 %}<small class="bd-danger">Риск дубля · Не отправляйте повторно</small>
                             {% elif item.state == 'pending' and item.deadline < today and item.proposal %}<small class="bd-warn">Срок запроса прошёл · {{ item.deadline|date:"d.m.Y" }}</small>
-                            {% elif item.waiting.urgent or item.waiting.overdue or item.waiting.remind %}<small class="bd-warn">{{ item.waiting.elapsed|capfirst }}{% if item.waiting.overdue %} · срок прошёл{% endif %}</small>
+                            {% elif item.wait_until %}<small>Отложено</small>{% elif item.waiting.urgent or item.waiting.overdue or item.waiting.remind %}<small class="bd-warn">{{ item.waiting.elapsed|capfirst }}{% if item.waiting.overdue %} · срок прошёл{% endif %}</small>
                             {% elif item.attention == 'addresses' %}<small class="bd-due">{% if item.destinations.request == False %}Запросить до {{ item.deadline|date:"d.m.Y" }}{% else %}Передать до {{ item.transfer|date:"d.m.Y" }}{% endif %}</small>{% endif %}
                             {% if q.state == "other" %}<small>{% if q.holder %}Разбирает {{ q.holder }}{% else %}У коллеги в работе{% endif %}</small>{% endif %}
                             {% if scope != "inbox" %}

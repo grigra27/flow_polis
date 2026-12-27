@@ -1,0 +1,50 @@
+{% with kind=question.mode %}
+<form method="post" class="dc-choices" action="{{ question_url }}{% querystring period=code %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="decide">
+    <input type="hidden" name="token" value="{{ question.direct }}">
+    <div class="dc-buttons">
+        {% if kind == "request_rule" or kind == "forward_rule" %}
+            {% include "billing/observer/decision_link.html" %}
+            <button class="decision-button dc-secondary" name="choice" value="check">Проверить повторно</button>
+        {% elif kind == "payment" %}
+            <a class="decision-button" href="{{ question.policy_url }}" target="_blank" rel="noopener noreferrer">{% if question.can_edit %}Указать дату оплаты{% else %}Открыть график{% endif %} <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+            <button class="decision-button dc-secondary" name="choice" value="check">Проверить повторно</button>
+        {% elif kind == "duplicate" %}
+            <button class="decision-button" name="choice" value="intentional">Всё верно, так и задумано</button>
+            <button class="decision-button dc-secondary" name="choice" value="duplicate">Да, произошла повторная отправка</button>
+            <button class="decision-button dc-quiet" name="choice" value="later" title="Напомнить завтра">Разобраться завтра</button>
+        {% elif kind == "amount" %}
+            <button class="decision-button" name="choice" value="invoice_valid">Верна сумма в счёте</button>
+            {% if not question.unavailable %}<button class="decision-button dc-secondary" name="choice" value="correction">Запросить исправленный счёт</button>{% endif %}
+            <button class="decision-button dc-quiet" name="choice" value="manual">Передать на ручную проверку</button>
+        {% elif kind == "waiting" %}
+            {% if not question.unavailable %}<button class="decision-button" name="choice" value="remind">Повторить запрос</button>{% endif %}
+            <button class="decision-button dc-secondary" name="choice" value="received">Счёт уже получен</button>
+            <details class="dc-delay">
+                <summary>Подождать до даты</summary>
+                <label>Дата проверки <input name="until" type="date" min="{{ question.tomorrow|date:'Y-m-d' }}" value="{{ question.tomorrow|date:'Y-m-d' }}"></label>
+                <button class="decision-button dc-secondary" name="choice" value="wait">Отложить</button>
+            </details>
+        {% elif kind == "paused" %}
+            <button class="decision-button dc-secondary" name="choice" value="resume">Вернуть в очередь сейчас</button>
+        {% elif kind == "finish" or kind == "review" %}
+            {% if row.manual_review == "invoice_valid" %}<a class="decision-button" href="{{ question.policy_url }}" target="_blank" rel="noopener noreferrer">Сверить график</a>
+            {% elif row.manual_review %}{% include "billing/observer/decision_link.html" %}{% endif %}
+            <button class="decision-button dc-secondary" name="choice" value="check">Проверить повторно</button>
+        {% endif %}
+    </div>
+    {% if kind == "waiting" or kind == "amount" %}
+        <small>{% if question.unavailable %}{{ question.unavailable }}{% else %}Запрос пойдёт только директору по расписанию. Страховщику письмо не уйдёт.{% endif %}</small>
+    {% endif %}
+    {% if kind != "paused" %}
+    <div class="dc-more">
+        <details class="dc-note">
+            <summary><i class="bi bi-chat-left-text" aria-hidden="true"></i> Добавить комментарий</summary>
+            <label>Комментарий для истории <textarea name="result" rows="2" maxlength="1000" placeholder="Необязательно. Без адресов и текста писем."></textarea></label>
+        </details>
+        {% if question.state == "mine" %}<button class="dc-release" name="choice" value="release" formnovalidate>Освободить вопрос</button>{% endif %}
+    </div>
+    {% endif %}
+</form>
+{% endwith %}

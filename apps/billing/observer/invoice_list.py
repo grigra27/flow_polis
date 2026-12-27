@@ -32,6 +32,16 @@ def label(result):
 def display_result(row, result):
     """Keep the already disclosed categories only. Never retain the receipt."""
     row.invoice_label, row.invoice_tone = label(result)
+    if row.invoice_tone == "conflict":
+        # Принятое решение не должно перейти на другой результат сверки.
+        row.invoice_revision = one_invoice.signature(
+            [
+                result.get("bill"),
+                result.get("plan"),
+                result.get("when"),
+                result.get("status"),
+            ]
+        )
     row.invoice_status = result.get("status")
     row.invoice_detail = result.get("detail")
     if result.get("project_review"):

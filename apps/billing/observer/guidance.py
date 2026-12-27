@@ -233,7 +233,10 @@ def _problems(row, issues):
     due = short_date(row.payment.due_date)
     duplicate = next((i for i in issues if i.startswith("Риск дубля")), None)
     if duplicate or any("несколько успешных попыток" in i for i in issues):
-        if duplicate:
+        repeats = [issue for issue in issues if issue.startswith("Риск дубля")]
+        if len(repeats) > 1:
+            reason = "Есть повторные запросы в СК и передачи в Альянс. Проверьте обе группы писем."
+        elif duplicate:
             name = (
                 "с запросом в СК"
                 if "запрос в СК" in duplicate
@@ -413,7 +416,7 @@ def annotate(row, today, *, archived, viewer_id):
             extra.append("Месяц в архиве.")
         if row.payment.alliance_paid and guide.target == "history":
             extra.append("Оплата отмечена без даты.")
-        if missing_request:
+        if missing_request and not row.payment.alliance_paid:
             extra.append("Адрес запроса в СК не подтверждён.")
         if len(issues) > 1:
             extra.append(f"Замечаний — {len(row.visible_issues)}.")
@@ -471,6 +474,10 @@ def annotate(row, today, *, archived, viewer_id):
             "Сверьте задачу с графиком. До проверки ничего не отправляйте.",
             "task",
         )
-    if missing_forward and guide.target != "forward_rule":
+    if (
+        missing_forward
+        and guide.target != "forward_rule"
+        and not row.payment.alliance_paid
+    ):
         extra.append("Получатели в Альянсе не подтверждены.")
     row.guidance = replace(guide, why=" ".join([guide.why, *extra])) if extra else guide

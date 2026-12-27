@@ -548,6 +548,7 @@ class BillyQuestionEvent(models.Model):
     next_step = models.TextField("Следующий шаг", blank=True)
     open = models.BooleanField("В работе")
     private = models.BooleanField("Есть сведения из личной сверки")
+    decision_data = models.JSONField("Решение по вопросу", null=True, blank=True)
 
     class Meta:
         verbose_name = "Событие вопроса Билли"

@@ -7,7 +7,7 @@
         <div class="decision-lead">
             <div class="dc-focus">
                 {% include "billing/observer/guidance.html" %}
-                {% if row.issues|length > 1 or row.issues and row.issues.0 != row.guidance.why and "Риск дубля" not in row.issues.0 %}
+                {% if row.issues|length > 1 or row.issues and row.question.mode != "payment" and row.issues.0 != row.guidance.why and "Риск дубля" not in row.issues.0 %}
                 <ul class="decision-alerts{% if row.address_info_only %} decision-reference{% endif %}">
                     {% for issue in row.issues %}{% if issue != row.guidance.why and "Риск дубля" not in issue %}<li>{{ issue }}</li>{% endif %}{% endfor %}
                 </ul>

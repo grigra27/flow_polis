@@ -1,5 +1,6 @@
 """Deadline queue. No dispatch, mailbox calls or database writes."""
 from datetime import date
+from .decisions import delivery_blocked
 from collections import Counter
 
 from ..models import BillingPeriod, BillingTask, BillingTaskEvent
@@ -118,7 +119,7 @@ def _receipt(row, item, user, today, *, save=False, collect=None):
     from .forward_projects import claim
 
     current = claim(p.pk)
-    if current and current.open:
+    if delivery_blocked(current):
         return None
     key = invoice.signature(
         [

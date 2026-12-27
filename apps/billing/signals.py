@@ -76,3 +76,27 @@ def cleanup_billing_tasks_for_inactive_policy(sender, instance, **kwargs):
         return
 
     BillingTask.objects.filter(payment_schedule__policy=instance).delete()
+
+
+@receiver(post_save, sender=PaymentSchedule, dispatch_uid="billing.close_paid_question")
+def close_paid_question(sender, instance, raw, update_fields, using, **kwargs):
+    if raw or (update_fields is not None and "paid_date" not in update_fields):
+        return
+    if instance.__dict__.get("paid_date") is not None:
+        from .observer.paid_questions import schedule_check
+
+        schedule_check(instance.pk, using=using)
+
+
+@receiver(
+    post_save, sender="address_book.Route", dispatch_uid="billing.close_rule_question"
+)
+def close_rule_question(sender, instance, raw, using, **kwargs):
+    if (
+        not raw
+        and instance.status == "active"
+        and instance.purpose in ("request", "forward")
+    ):
+        from .observer.rule_questions import schedule_check
+
+        schedule_check(instance.pk, using=using)

@@ -11,7 +11,7 @@
                 {% elif question.state == "free" %}
                 <i class="bi bi-person-plus" aria-hidden="true"></i> {% if last %}Новый вопрос {{ employee.name|default:"Билли" }}{% else %}Вопрос свободен{% endif %}
                 {% else %}
-                <i class="bi bi-check-circle" aria-hidden="true"></i> Вопрос закрыт
+                <i class="bi bi-check-circle" aria-hidden="true"></i> {% if row.wait_until %}Вопрос отложен{% else %}Вопрос закрыт{% endif %}
                 {% endif %}
             </h2>
             {% if question.state == "mine" or question.state == "other" %}
@@ -21,11 +21,11 @@
             {% endif %}
             {% endif %}
         </div>
-        {% if question.state == "free" and question.token and question_url %}
+        {% if question.state == "free" and question.token and question_url and not question.mode %}
         <form method="post" action="{{ question_url }}{% querystring period=code %}">
             {% csrf_token %}
             <input type="hidden" name="token" value="{{ question.token }}">
-            <button type="submit" name="action" value="take" class="decision-button" title="Занять вопрос. Ответственный за взнос не изменится.">Взять в работу</button>
+            <button type="submit" name="action" value="take" class="decision-button" title="Занять вопрос. Ответственный за взнос не изменится.">{% if row.manual_review %}Продолжить ручную проверку{% else %}Взять в работу{% endif %}</button>
         </form>
         {% if row %}{% include "billing/observer/decision_link.html" %}{% endif %}
         {% elif question.state == "done" and next_question_url %}
@@ -34,26 +34,35 @@
         <a class="decision-button" href="{% url 'digital_employees:index' %}{% querystring period=code %}">К списку вопросов</a>
         {% endif %}
     </div>
-    {% if last and not row or last.open %}
+    {% if question.mode and question.direct %}{% include "billing/observer/actions.html" %}{% endif %}
+    {% if last and not row or last.open or last and question.state == "done" and not row.wait_until %}
     <div class="ob-q-check{% if last.open %} ob-q-remains{% endif %}" role="status">
-        <span>{{ employee.name|default:"Билли" }} перепроверил {{ last.checked_at|date:"d.m.Y H:i" }} МСК</span>
+        <span>{{ last.checked_at|date:"d.m.Y H:i" }} МСК</span>
         <strong>{{ last.outcome }}</strong>
         {% if last.next_step and not row %}<p>{{ last.next_step }}</p>{% endif %}
     </div>
     {% endif %}
-    {% if question.state == "mine" and question.token and question_url %}
+    {% if question.state == "mine" and question.token and question_url and not question.mode %}
     <form class="ob-q-return" method="post" action="{{ question_url }}{% querystring period=code %}">
         {% csrf_token %}
         <input type="hidden" name="token" value="{{ question.token }}">
         <div>
-            <label for="ob-q-result">Результат проверки</label>
-            <textarea id="ob-q-result" name="result" maxlength="1000" rows="2" required aria-describedby="ob-q-help" placeholder="Что вы проверили или исправили?"></textarea>
+            <label for="ob-q-result">Комментарий для истории · необязательно</label>
+            <textarea id="ob-q-result" name="result" maxlength="1000" rows="2" aria-describedby="ob-q-help" placeholder="Что вы проверили или исправили?"></textarea>
             <small id="ob-q-help">Не указывайте адреса и текст писем.</small>
         </div>
         <div class="ob-q-submit">
-            <button type="submit" name="action" value="return" class="decision-button">Вернуть {{ employee.name|default:"Билли" }}</button>
+            <button type="submit" name="action" value="return" class="decision-button">Проверить повторно</button>
             <small>Если причина осталась, вопрос останется у вас.</small>
         </div>
+    </form>
+    {% endif %}
+    {% if question.state == "mine" and not question.mode and question.direct %}
+    <form method="post" action="{{ question_url }}{% querystring period=code %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="decide">
+        <input type="hidden" name="token" value="{{ question.direct }}">
+        <button class="dc-release" name="choice" value="release">Освободить вопрос</button>
     </form>
     {% endif %}
     {% if question.history %}
@@ -63,13 +72,13 @@
             {% for entry in question.history %}
             <li>
                 <div>
-                    <strong>{{ entry.holder|default:"Сотрудник" }}</strong>
-                    <small>В работе с {{ entry.since|date:"d.m.Y H:i" }} МСК</small>
+                    <strong>{% if entry.automatic %}Билли · автоматически{% else %}{{ entry.holder|default:"Сотрудник" }}{% endif %}</strong>
+                    {% if entry.since != entry.checked_at %}<small>В работе с {{ entry.since|date:"d.m.Y H:i" }} МСК</small>{% endif %}
                     <small>Проверка {{ entry.checked_at|date:"d.m.Y H:i" }} МСК</small>
                 </div>
                 <div>
                     <strong>{{ entry.title }}</strong>
-                    <p class="ob-q-result">{{ entry.result }}</p>
+                    {% if entry.result %}<p class="ob-q-result">{{ entry.result }}</p>{% endif %}
                     <p>{{ employee.name|default:"Билли" }} · {{ entry.outcome }}{% if entry.next_step %} {{ entry.next_step }}{% endif %}</p>
                 </div>
             </li>

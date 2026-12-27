@@ -1,5 +1,6 @@
 """Scheduled, read-only Flow previews. No transport, approval, file or draft access."""
 from django.utils import timezone
+from .decisions import delivery_blocked
 
 from ..models import BillyQuestionEvent
 from . import book_rules, one_invoice, pilot_letters, pilot_original, shadow
@@ -139,7 +140,7 @@ def prepare(row, user, policy, source, owner_tag, *, save, duplicate=False):
         return None
     need(not duplicate)
     entry = claim(p.pk)
-    need(not entry or not entry.open)
+    need(not delivery_blocked(entry))
     record, _ = receipt
     need(source == record["source"] and HEX.fullmatch(policy["gmail_sha256"]))
     need(pilot_letters.handover.enabled())
@@ -196,7 +197,7 @@ def annotate(user, row, draft):
         original_notice=forward_original.NOTICES[state],
     )
     entry = claim(row.payment.pk)
-    if entry and entry.open:
+    if delivery_blocked(entry):
         draft["notice"] = "Подготовка приостановлена, пока сотрудник разбирает вопрос."
         return
     if not draft["rule"]["ready"]:

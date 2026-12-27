@@ -1,45 +1,103 @@
-<details class="decision-fold" id="ob-letters"{% if not row.source_available or row.guidance.target == "history" and row.letters %} open{% endif %}>
+<details class="decision-fold" id="ob-letters"{% if row.letters or not row.source_available %} open{% endif %}>
     <summary>Письма в Flow · {{ row.letters|length }}</summary>
     <div class="decision-body ob-letters">
-            {% if not row.source_available %}<p class="decision-warning">Не удалось загрузить историю писем. Проверьте отправки вручную.</p>{% endif %}
-            {% for letter in row.letters %}
-            {% with email=letter.email %}
-            <article class="ob-mail">
-                <h3>{{ email.get_kind_display }}</h3>
-                <p>{% if letter.accepted %}Письмо отправлено.{% else %}Отправка не подтверждена. Статус в записи письма · «{{ email.get_status_display }}».{% endif %}{% if letter.uncertain %} Итог одной из попыток неизвестен. Не отправляйте повторно. Проверьте историю.{% endif %}</p>
-                {% if email.sent_at %}<p>{% if letter.accepted %}Дата отправки{% else %}Дата в записи Flow{% endif %} · {{ email.sent_at|date:"d.m.Y H:i:s" }}</p>{% endif %}
-                {% if email.sent_by %}<p>{% if letter.accepted %}Отправил{% else %}Инициатор{% endif %} · {{ email.sent_by.get_full_name|default:email.sent_by.username }}</p>{% endif %}
-                <p>Тема · {{ email.subject }}</p>
-                <div class="ob-addresses">
-                    {% for recipient in email.recipients.all %}
-                    <p>{{ recipient.get_recipient_type_display }}{% if not letter.accepted %} (в записи письма){% endif %} · {{ recipient.address }}</p>
-                    {% empty %}<p>Адресат в письме не указан.</p>{% endfor %}
-                </div>
-                {% if show_files %}
-                <p>Вложения · {% for file in email.attachments.all %}{{ file.original_filename }}{% if not forloop.last %}, {% endif %}{% empty %}нет{% endfor %}</p>
-                {% endif %}
-                {% if letter.attempts %}
-                <details{% if letter.uncertain or letter.attempts|length > 1 %} open{% endif %}>
-                <summary>Попытки отправки · {{ letter.attempts|length }}</summary>
-                {% for attempt in letter.attempts %}
-                <p>№ {{ attempt.attempt_number }} · {{ attempt.label }} · {{ attempt.started_at|date:"d.m.Y H:i:s"|default:"нет начала" }} → {{ attempt.finished_at|date:"d.m.Y H:i:s"|default:"нет завершения" }}</p>
+        {% if not row.source_available %}<p class="decision-warning">Не удалось загрузить историю писем. Проверьте отправки вручную.</p>{% endif %}
+        {% if row.letters %}
+        {% comment %}Группируем по операции. Внутри группы сохраняем порядок писем из Flow.{% endcomment %}
+        {% regroup row.letters|dictsort:"email.kind" by email.kind as operations %}
+        <div class="ob-mail-groups">
+            {% for operation in operations reversed %}
+            <div class="ob-mail-grid{% if operation.list|length > 1 %} ob-mail-compare{% endif %}">
+                {% for letter in operation.list %}
+                {% with email=letter.email %}
+                <article class="ob-mail">
+                    <header>
+                        <h3>{{ email.get_kind_display }}{% if operation.list|length > 1 %} <span>· {{ forloop.counter }} из {{ operation.list|length }}</span>{% endif %}</h3>
+                        <div class="ob-mail-status">
+                            {% if letter.accepted %}
+                            <span class="ob-mail-sent"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Письмо отправлено.</span>
+                            {% elif letter.uncertain %}
+                            <span class="decision-warning"><i class="bi bi-question-circle-fill" aria-hidden="true"></i> Отправка не подтверждена.</span>
+                            {% elif letter.preparation %}
+                            <span class="decision-warning"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Ошибка подготовки</span>
+                            {% elif letter.refused %}
+                            <span class="decision-warning"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Почтовая служба отклонила письмо</span>
+                            {% else %}
+                            <span><i class="bi {% if email.status == 'queued' %}bi-clock{% elif email.status == 'draft' %}bi-pencil{% else %}bi-x-circle{% endif %}" aria-hidden="true"></i> {{ email.get_status_display }}</span>
+                            {% endif %}
+                            {% if email.sent_at %}
+                            <time datetime="{{ email.sent_at|date:'c' }}">{% if not letter.accepted or letter.discrepancies %}Отметка · {% endif %}{{ email.sent_at|date:"d.m.Y H:i:s" }}</time>
+                            {% elif letter.accepted %}
+                            <span class="decision-warning">Нет даты отправки</span>
+                            {% elif email.failed_at %}
+                            <time datetime="{{ email.failed_at|date:'c' }}">Ошибка · {{ email.failed_at|date:"d.m.Y H:i:s" }}</time>
+                            {% elif email.status == "queued" and email.queued_at %}
+                            <time datetime="{{ email.queued_at|date:'c' }}">{{ email.queued_at|date:"d.m.Y H:i:s" }}</time>
+                            {% elif email.created_at %}
+                            <time datetime="{{ email.created_at|date:'c' }}">Создано · {{ email.created_at|date:"d.m.Y H:i:s" }}</time>
+                            {% endif %}
+                        </div>
+                    </header>
+                    {% if letter.uncertain or letter.discrepancies %}
+                    <p class="ob-mail-warning">
+                        {% if letter.uncertain %}
+                        {% if letter.accepted %}Данные об отправке противоречивы.{% elif email.status == "sent" %}В Flow стоит отметка «Отправлено» без подтверждения.{% endif %}
+                        Не отправляйте повторно.
+                        {% endif %}
+                        {% if letter.discrepancies %}В записи письма № {{ email.pk }} есть расхождения.{% endif %}
+                        <a href="#ob-history">Сверить историю</a>
+                    </p>
+                    {% endif %}
+                    <dl>
+                        <dt>Тема</dt><dd>{{ email.subject|default:"Без темы" }}</dd>
+                        {% if email.sent_by %}
+                        <dt>{% if letter.accepted %}Отправил{% else %}Инициатор{% endif %}</dt><dd>{{ email.sent_by.get_full_name|default:email.sent_by.username }}</dd>
+                        {% elif email.created_by %}
+                        <dt>Создал</dt><dd>{{ email.created_by.get_full_name|default:email.created_by.username }}</dd>
+                        {% endif %}
+                        <dt>Кому</dt>
+                        <dd>{% for address in email.to_addresses %}<span>{{ address }}</span>{% empty %}Адресат в письме не указан.{% endfor %}</dd>
+                        {% if show_cc %}
+                        {% with copies=email.cc_addresses %}
+                        {% if copies %}<dt>Копия</dt><dd>{% for address in copies %}<span>{{ address }}</span>{% endfor %}</dd>{% endif %}
+                        {% endwith %}
+                        {% endif %}
+                        {% if show_files %}
+                        <dt>Вложения</dt>
+                        <dd>{% for file in email.attachments.all %}<span><i class="bi bi-paperclip" aria-hidden="true"></i> {{ file.original_filename }}</span>{% empty %}Нет{% endfor %}</dd>
+                        {% endif %}
+                    </dl>
+                    {% if letter.attempts %}
+                    <details class="ob-mail-attempts">
+                        <summary>Попытки отправки · {{ letter.attempts|length }}</summary>
+                        <ol>
+                            {% for attempt in letter.attempts %}
+                            <li>№ {{ attempt.attempt_number }} · {{ attempt.label }}
+                                <small>{{ attempt.started_at|date:"d.m.Y H:i:s"|default:"нет начала" }} → {{ attempt.finished_at|date:"d.m.Y H:i:s"|default:"нет завершения" }}</small>
+                            </li>
+                            {% endfor %}
+                        </ol>
+                    </details>
+                    {% endif %}
+                </article>
+                {% endwith %}
                 {% endfor %}
-                </details>
-                {% endif %}
-            </article>
-            {% endwith %}
-            {% empty %}{% if row.source_available %}<p>Связанных писем в Flow нет.</p>{% endif %}{% endfor %}
-            <p class="ob-muted">Здесь показаны адреса из самих писем. Изменения в адресной книге на них не влияют.</p>
+            </div>
+            {% endfor %}
+        </div>
+        <small>Адреса из самих писем. Изменения в адресной книге на них не влияют. Отправка не подтверждает доставку.</small>
+        {% elif row.source_available %}<p>Связанных писем в Flow нет.</p>{% endif %}
     </div>
 </details>
 <details class="decision-fold" id="ob-history">
     <summary>История событий</summary>
     <div class="decision-body">
-            <ol class="ob-history">
+        <ol class="ob-history">
             {% for at,source,text,actor in timeline %}
-                <li><time datetime="{{ at|date:'c' }}">{{ at|date:"d.m.Y H:i" }}</time>
-                <div><strong>{{ source }}</strong> · {{ text }}{% if actor %}<small>{{ actor.get_full_name|default:actor.username }}</small>{% endif %}</div></li>
+            <li><time datetime="{{ at|date:'c' }}">{{ at|date:"d.m.Y H:i" }}</time>
+                <div><strong>{{ source }}</strong> · {{ text }}{% if actor %}<small>{{ actor.get_full_name|default:actor.username }}</small>{% endif %}</div>
+            </li>
             {% empty %}<li>По этому взносу пока нет событий.</li>{% endfor %}
-            </ol>
+        </ol>
     </div>
 </details>

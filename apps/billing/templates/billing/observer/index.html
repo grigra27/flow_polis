@@ -1,17 +1,34 @@
 {% extends "billing/observer/base.html" %}
-{% load currency_filters insurer_tags billy_activity %}
+{% load static currency_filters insurer_tags billy_activity %}
 {% block observation %}
+{% with now_code=today|date:"Y-m" %}
+<nav class="bd-months" aria-label="Месяц платежа">
+    {% if previous %}
+    <a class="bd-arrow" aria-label="Предыдущий месяц" title="{{ previous|date:'F Y'|capfirst }}" href="{% querystring period=previous|date:'Y-m' page=None %}"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+    {% else %}<span aria-hidden="true"></span>{% endif %}
+    <div class="bd-track">
+        {% for value in month_strip %}
+        {% with key=value|date:"Y-m" %}
+        <a class="bd-month{% if key == now_code %} bd-now{% endif %}" href="{% querystring period=key page=None %}"
+           {% if value == month %}aria-current="page"{% endif %}{% if key == now_code %} title="Текущий месяц"{% endif %}>
+            <span>{{ value|date:"F"|capfirst }}</span> <span class="bd-year">{{ value|date:"Y" }}</span>{% if key == now_code %}<span class="visually-hidden"> · текущий месяц</span>{% endif %}
+        </a>
+        {% endwith %}
+        {% endfor %}
+    </div>
+    {% if following %}
+    <a class="bd-arrow" aria-label="Следующий месяц" title="{{ following|date:'F Y'|capfirst }}" href="{% querystring period=following|date:'Y-m' page=None %}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+    {% else %}<span aria-hidden="true"></span>{% endif %}
+    {% if code == now_code %}
+    <span class="bd-today"><i class="bi bi-calendar2-check" aria-hidden="true"></i><span>Текущий месяц</span></span>
+    {% else %}
+    <a class="bd-today" aria-label="Текущий месяц" title="{{ today|date:'F Y'|capfirst }}" href="{% querystring period=now_code page=None %}"><i class="bi bi-calendar2-week" aria-hidden="true"></i><span>Текущий месяц</span></a>
+    {% endif %}
+</nav>
+{% endwith %}
 <section class="bd-board" id="ob-worklist" aria-labelledby="bd-queue">
     <div class="bd-head">
         <h2 id="bd-queue">{% if scope == "inbox" %}{% if request.GET.handler == "mine" %}У меня в работе{% elif request.GET.handler == "free" %}Свободные вопросы{% else %}Требуют решения{% endif %}{% elif scope == "all" %}Все взносы{% else %}{{ scope_label }}{% endif %} <span>{{ page.paginator.count }}</span></h2>
-        <div class="bd-calendar">
-            {% if code != today|date:"Y-m" %}<a class="bd-today" href="{% querystring period=today|date:'Y-m' page=None %}">Текущий месяц</a>{% endif %}
-            <nav class="bd-month" aria-label="Месяц платежа">
-                {% if previous %}<a aria-label="Предыдущий месяц" href="{% querystring period=previous|date:'Y-m' page=None %}"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>{% endif %}
-                <strong>{{ month|date:"F Y"|capfirst }}</strong>
-                {% if following %}<a aria-label="Следующий месяц" href="{% querystring period=following|date:'Y-m' page=None %}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>{% endif %}
-            </nav>
-        </div>
     </div>
     <nav class="bd-tabs" aria-label="Рабочий список">
         <a href="{% querystring scope='inbox' handler=None page=None period=code %}" {% if scope == 'inbox' and request.GET.handler != 'mine' and request.GET.handler != 'free' %}aria-current="page"{% endif %}>Вопросы {{ employee.name|default:"Билли" }}{% if scope != "inbox" and queue_count and not request.GET.handler %} · {{ queue_count }}{% endif %}</a>
@@ -142,4 +159,8 @@
     <a class="ob-return d-inline-block p-3" href="#ob-worklist">↑ К списку взносов</a>
 </details>
 {% endif %}
+{% endblock %}
+{% block extra_js %}
+{{ block.super }}
+<script src="{% static 'billing/observer/desk.js' %}?v=20261227-55" defer></script>
 {% endblock %}

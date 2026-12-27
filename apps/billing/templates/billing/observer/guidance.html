@@ -1,27 +1,13 @@
 {% with guide=row.guidance %}
 <section class="decision-guide" aria-labelledby="ob-question">
-    <div class="decision-byline">
-        <span{% if row.attention == "help" or row.attention == "addresses" %} class="decision-warning"{% endif %}>{{ row.attention_label|default:"Следующий шаг" }}</span>
+    <div class="dc-title">
+        <h2 id="ob-question">{% if row.attention_label %}<span class="visually-hidden">{{ row.attention_label }} · </span>{% endif %}{{ guide.question }}</h2>
         {% include "billing/observer/status.html" with item=row card=True only %}
-        {% if row.responsibility %}<span><i class="bi bi-person" aria-hidden="true"></i> {% if row.question and row.responsibility != "Вы отвечаете за взнос" %}По взносу · {% endif %}{{ row.responsibility }}</span>{% endif %}
     </div>
-    <h2 id="ob-question">{{ guide.question }}</h2>
     <p>{{ guide.why }}</p>
     {% if guide.action and guide.action != guide.why %}<p class="decision-action">{{ guide.action }}</p>{% endif %}
     {% if row.response_note %}<small>{{ row.response_note }}</small>{% endif %}
     {% if row.state == "forwarded" and row.visible_forward_copy and not row.issues or row.visible_forward_copy and row.address_info_only %}<small>Подтверждать получение копии не требуется.</small>{% endif %}
-    {% if guide.target == "request_rule" and row.can_request_rule %}
-        {% include "billing/observer/rule_link.html" with purpose="request" primary=True %}
-    {% elif guide.target == "forward_rule" and row.can_forward_rule %}
-        {% include "billing/observer/rule_link.html" with purpose="forward" primary=True %}
-    {% elif guide.target == "task" and task %}
-        <a class="ob-action" href="{{ task.get_absolute_url }}"{% if row.question.state == "mine" %} target="_blank" rel="noopener noreferrer" title="Откроется в новой вкладке"{% endif %}>{{ guide.link_label }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-    {% elif guide.target == "task" %}
-        <a class="ob-action" href="#ob-schedule">Сверить график <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
-    {% elif guide.target == "history" %}
-        <a class="ob-action" href="{% if row.letters %}#ob-letters{% else %}#ob-history{% endif %}">{% if row.letters %}{{ guide.link_label }}{% else %}История событий{% endif %} <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
-    {% elif guide.target == "invoice" and one_reply or guide.target == "addresses" and address_groups or guide.target == "handover" and handover %}
-        <a class="ob-action" href="{% if guide.target == 'invoice' %}#one-reply-title{% elif guide.target == 'addresses' %}#addresses{% else %}#handover-title{% endif %}">{{ guide.link_label }} <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
-    {% endif %}
+    {% if row.question.state != "free" %}{% include "billing/observer/decision_link.html" %}{% endif %}
 </section>
 {% endwith %}

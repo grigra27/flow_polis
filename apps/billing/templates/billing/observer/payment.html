@@ -5,24 +5,28 @@
 <div class="decision-page">
     <article id="question" class="decision-card" aria-labelledby="ob-question">
         <div class="decision-lead">
-            {% include "billing/observer/guidance.html" %}
+            <div class="dc-focus">
+                {% include "billing/observer/guidance.html" %}
+                {% if row.issues|length > 1 or row.issues and row.issues.0 != row.guidance.why and "Риск дубля" not in row.issues.0 %}
+                <ul class="decision-alerts{% if row.address_info_only %} decision-reference{% endif %}">
+                    {% for issue in row.issues %}{% if issue != row.guidance.why and "Риск дубля" not in issue %}<li>{{ issue }}</li>{% endif %}{% endfor %}
+                </ul>
+                {% endif %}
+                {% if row.question %}{% include "billing/observer/question.html" with question=row.question payment_id=payment.pk %}{% endif %}
+            </div>
             <aside id="ob-schedule" class="decision-amount" aria-label="Взнос по графику">
-                <span>Взнос по графику</span>
-                <strong>{{ payment.amount|rub_compact }} ₽</strong>
+                <div class="dc-sum">
+                    <span>Взнос по графику</span>
+                    <strong>{{ payment.amount|rub_compact }} ₽</strong>
+                </div>
                 <dl>
                     <div><dt>Дата платежа</dt><dd>{{ payment.due_date|date:"d.m.Y" }}</dd></div>
-                    <div><dt>Срок запроса счёта</dt><dd>{{ row.deadline|date:"d.m.Y" }}</dd></div>
-                    <div><dt>В Альянс · ориентир</dt><dd>{{ row.transfer|date:"d.m.Y" }}</dd></div>
+                    <div><dt>Срок запроса</dt><dd>{{ row.deadline|date:"d.m.Y" }}</dd></div>
+                    <div><dt>В Альянс, ориентир</dt><dd>{{ row.transfer|date:"d.m.Y" }}</dd></div>
                 </dl>
-                {% if payment.alliance_paid %}<p class="decision-warning">Оплата отмечена, но в графике нет даты оплаты.</p>{% else %}<small>Оплата не подтверждена. В графике нет даты оплаты.</small>{% endif %}
+                {% if payment.alliance_paid %}<p class="decision-warning">Нет даты оплаты</p>{% else %}<small>Оплата не подтверждена</small>{% endif %}
             </aside>
         </div>
-        {% if row.issues|length > 1 or row.issues and row.issues.0 != row.guidance.why and "Риск дубля" not in row.issues.0 %}
-        <ul class="decision-alerts{% if row.address_info_only %} decision-reference{% endif %}">
-            {% for issue in row.issues %}{% if issue != row.guidance.why and "Риск дубля" not in issue %}<li>{{ issue }}</li>{% endif %}{% endfor %}
-        </ul>
-        {% endif %}
-        {% if row.question %}{% include "billing/observer/question.html" with question=row.question payment_id=payment.pk %}{% endif %}
     </article>
     <div class="decision-details">
         <div>
@@ -35,10 +39,10 @@
                         {% csrf_token %}
                         <input type="hidden" name="ticket" value="{{ one_reply.ticket }}">
                         {% if one_reply.invoice %}
-                        <p class="ob-muted mb-2">После вашего согласия {{ employee.name|default:"Билли" }} один раз сверит прежний ответ, получит текст письма и одного PDF и сравнит счёт с графиком. В Flow останется только результат.</p>
+                        <p class="ob-muted mb-2">{{ employee.name|default:"Билли" }} один раз проверит ответ и сверит текст письма и одного PDF с графиком. Flow сохранит только результат.</p>
                         <button type="submit" class="decision-button">Сверить счёт с графиком</button>
                         {% else %}
-                        <p class="ob-muted mb-2">Подтвердите доступ в Assistant. {{ employee.name|default:"Билли" }} один раз проверит связь с отправленным запросом и количество PDF во входящем письме. Текст и файлы останутся в почте.</p>
+                        <p class="ob-muted mb-2">Подтвердите доступ в Assistant. {{ employee.name|default:"Билли" }} один раз проверит связь с запросом и число PDF. Текст и файлы останутся в почте.</p>
                         <button type="submit" class="decision-button">{% if one_reply.resume %}Продолжить проверку{% else %}Проверить ответ страховщика{% endif %}</button>
                         {% endif %}
                     </form>
@@ -57,13 +61,13 @@
                 </div>
             </section>
             {% endif %}
+            {% include "billing/observer/history.html" %}
             {% include "billing/observer/handover.html" %}
             {% include "billing/observer/addresses.html" %}
-            {% include "billing/observer/history.html" %}
         </div>
         <div>
             <details class="decision-fold" id="ob-progress">
-                <summary>Этапы работы {{ employee.name|default:"Билли" }}</summary>
+                <summary><span><i class="bi bi-list-check" aria-hidden="true"></i> Этапы работы {{ employee.name|default:"Билли" }}</span></summary>
                 <div class="decision-body decision-steps">
                 {% if row.journey %}
                 <ol class="ob-journey" aria-label="Этапы работы со счётом">
@@ -77,7 +81,7 @@
                     {% endfor %}
                 </ol>
                 {% endif %}
-                <p class="ob-muted">{% if row.requests and not one_reply %}Результат проверки ответа здесь не показан. {% endif %}Отправка не подтверждает доставку. Письма из Outlook могут не отображаться в Flow.</p>
+                <p class="ob-muted">{% if row.requests and not one_reply %}Результат проверки ответа здесь не показан. {% endif %}Отправка не подтверждает доставку. Письма из Outlook могут отсутствовать.</p>
                 {% if row.state == "pending" %}{% include "billing/observer/destinations.html" with item=row only %}{% endif %}
                 {% if row.can_request_rule and row.guidance.target != "request_rule" or row.can_forward_rule and row.guidance.target != "forward_rule" %}
                 <nav class="ob-links" aria-label="Правила переписки">
@@ -92,8 +96,9 @@
                 </div>
             </details>
             <details class="decision-fold" id="ob-task">
-                <summary>Задача в «Очередных взносах»</summary>
+                <summary><span><i class="bi bi-calendar3" aria-hidden="true"></i> Задача в «Очередных взносах»</span></summary>
                 <div class="decision-body">
+                    {% if row.responsibility %}<p>{{ row.responsibility }}</p>{% endif %}
                     {% if task and row.guidance.target != "task" %}<a class="decision-link" href="{{ task.get_absolute_url }}"{% if row.question.state == "mine" %} target="_blank" rel="noopener noreferrer" title="Откроется в новой вкладке"{% endif %}>Открыть задачу <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
                     {% if task %}
                     <div class="task-status-row">
@@ -107,12 +112,12 @@
                         <br>Отметка в задаче не подтверждает отправку.
                     </div>
                     {% else %}Для этого взноса задача не найдена.{% endif %}
-                <small class="decision-asof">По данным Flow на {{ today|date:"d.m.Y" }} · Год {{ payment.year_number }}<br>Полис действует с участием брокера · ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · Дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %}</small>
+                <small class="decision-asof">По данным Flow на {{ today|date:"d.m.Y" }} · Год {{ payment.year_number }} · Кластер {{ row.cluster }}<br>Полис действует с участием брокера · ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · Дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %}</small>
                 </div>
             </details>
         </div>
     </div>
 </div>
 {% endwith %}
-<script src="{% static 'billing/observer/decision.js' %}?v=20261227-54" defer></script>
+<script src="{% static 'billing/observer/decision.js' %}?v=20261227-55" defer></script>
 {% endblock %}

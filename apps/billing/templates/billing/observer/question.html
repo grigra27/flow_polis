@@ -2,22 +2,20 @@
 {% with last=question.history.0 %}
 <section class="decision-claim ob-q-{{ question.state }}" aria-labelledby="ob-q-title">
     <div class="ob-q-bar">
-        <div>
+        <div{% if question.state == "free" and not last %} class="visually-hidden"{% endif %}>
             <h2 id="ob-q-title">
                 {% if question.state == "mine" %}
-                <i class="bi bi-person-check" aria-hidden="true"></i> Вы разбираете вопрос
+                <i class="bi bi-person-check" aria-hidden="true"></i> У вас в работе
                 {% elif question.state == "other" %}
-                <i class="bi bi-person-lock" aria-hidden="true"></i> {% if question.holder %}Вопрос разбирает {{ question.holder }}{% else %}Вопрос у коллеги{% endif %}
+                <i class="bi bi-person-lock" aria-hidden="true"></i> {% if question.holder %}Разбирает {{ question.holder }}{% else %}Вопрос у коллеги{% endif %}
                 {% elif question.state == "free" %}
                 <i class="bi bi-person-plus" aria-hidden="true"></i> {% if last %}Новый вопрос {{ employee.name|default:"Билли" }}{% else %}Вопрос свободен{% endif %}
                 {% else %}
-                <i class="bi bi-check-circle" aria-hidden="true"></i> {{ employee.name|default:"Билли" }} проверил результат. Вопрос закрыт.
+                <i class="bi bi-check-circle" aria-hidden="true"></i> Вопрос закрыт
                 {% endif %}
             </h2>
-            {% if question.state == "free" %}
-            <p>Взять вопрос может один сотрудник. Ответственный за взнос не изменится.</p>
-            {% elif question.state == "mine" or question.state == "other" %}
-            {% if question.since %}<p>В работе с {{ question.since|date:"d.m.Y H:i" }} МСК{% if question.state == "other" %}. Вернуть вопрос {{ employee.name|default:"Билли" }} может только этот сотрудник.{% endif %}</p>{% endif %}
+            {% if question.state == "mine" or question.state == "other" %}
+            {% if question.since %}<small>С {{ question.since|date:"d.m.Y H:i" }} МСК</small>{% endif %}
             {% if row and question.title and question.title != row.guidance.question %}
             <p>Исходный вопрос «{{ question.title }}»</p>
             {% endif %}
@@ -27,8 +25,9 @@
         <form method="post" action="{{ question_url }}{% querystring period=code %}">
             {% csrf_token %}
             <input type="hidden" name="token" value="{{ question.token }}">
-            <button type="submit" name="action" value="take" class="decision-button">Взять в работу</button>
+            <button type="submit" name="action" value="take" class="decision-button" title="Занять вопрос. Ответственный за взнос не изменится.">Взять в работу</button>
         </form>
+        {% if row %}{% include "billing/observer/decision_link.html" %}{% endif %}
         {% elif question.state == "done" and next_question_url %}
         <a href="{{ next_question_url }}" class="decision-button">Следующий вопрос <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
         {% elif question.state == "done" %}
@@ -53,7 +52,7 @@
         </div>
         <div class="ob-q-submit">
             <button type="submit" name="action" value="return" class="decision-button">Вернуть {{ employee.name|default:"Билли" }}</button>
-            <small>{{ employee.name|default:"Билли" }} сразу проверит данные. Если причина осталась, вопрос будет у вас.</small>
+            <small>Если причина осталась, вопрос останется у вас.</small>
         </div>
     </form>
     {% endif %}

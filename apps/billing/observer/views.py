@@ -199,6 +199,15 @@ def actionable_rows(request, month, today):
     return [r for r in selected if r.question and r.question.state in {"mine", "free"}]
 
 
+def _month_strip(month, today):
+    """Six stable slots, starting one month before today in the current block."""
+    anchor = add_months(today, -1)
+    offset = (month.year - anchor.year) * 12 + month.month - anchor.month
+    first = add_months(anchor, offset // 6 * 6)
+    first = min(max(first, date(2, 1, 1)), date(9998, 7, 1))
+    return [add_months(first, step) for step in range(6)]
+
+
 def _list_context(request, month, rows, period, today):
     selected, details = _selection(request, month, rows, period, today)
     page = Paginator(selected, PAGE_SIZE).get_page(request.GET.get("page"))
@@ -214,6 +223,7 @@ def _list_context(request, month, rows, period, today):
     }
     return {
         "months": months.items(),
+        "month_strip": _month_strip(month, today),
         "page": page,
         **details,
         "empty_month": not rows,

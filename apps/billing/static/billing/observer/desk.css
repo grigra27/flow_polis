@@ -7,7 +7,7 @@
     color: var(--deep);
     gap: 14px;
 }
-.bd-top, .bd-title, .bd-tools, .bd-head, .bd-calendar, .bd-month, .bd-tabs,
+.bd-top, .bd-title, .bd-tools, .bd-head, .bd-tabs,
 .bd-foot, .bd-selections, .bd-summary > summary, .bd-line {
     display: flex;
     align-items: center;
@@ -41,7 +41,7 @@
     font-weight: 600;
     line-height: 1.35;
 }
-.observer.bd-desk :is(a.bd-control, a.bd-action, .bd-tabs a, .bd-month a):hover { text-decoration: none; }
+.observer.bd-desk :is(a.bd-control, a.bd-action, .bd-tabs a, .bd-months a):hover { text-decoration: none; }
 .bd-desk .bd-control:hover, .observer.bd-desk a.bd-control:hover,
 .bd-desk .bd-filters[open] summary.bd-control { background: #f1f8f7; border-color: #aacfc9; color: var(--accent); }
 .bd-head { padding: 20px 24px 10px; }
@@ -58,12 +58,80 @@
     font-size: 15px;
     vertical-align: 2px;
 }
-.bd-calendar { font-size: 13px; }
-.bd-month { border: 1px solid var(--border); border-radius: 10px; gap: 2px; }
-.bd-month strong { min-width: 118px; font-size: 14px; text-align: center; padding: 0 6px; }
-.observer.bd-desk .bd-month a { color: var(--deep); padding: 8px 11px; border-radius: 9px; }
-.observer.bd-desk .bd-month a:hover { background: #f1f5f9; }
-.observer.bd-desk a.bd-today { color: var(--muted); font-weight: 500; }
+/* The navbar can wrap at laptop widths. Use its measured height for both
+   sticky positioning and keyboard / anchor navigation. */
+.bd-desk { --bd-nav: 76px; --bd-strip: 58px; }
+.observer.bd-desk :is(#ob-worklist, #addresses, [id], :focus, a, input, select, button, summary) {
+    scroll-margin-top: calc(var(--bd-nav) + var(--bd-strip) + 12px);
+}
+.bd-months {
+    position: sticky;
+    top: var(--bd-nav);
+    z-index: 1010;
+    align-self: start;
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 40px 154px;
+    align-items: center;
+    padding: 6px;
+    gap: 4px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 3px 10px #253b510d;
+}
+.bd-track {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(94px, 1fr));
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-inline: contain;
+}
+.bd-track::-webkit-scrollbar { display: none; }
+.observer.bd-desk .bd-months :is(a, .bd-today) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 42px;
+    color: var(--deep);
+    line-height: 1.25;
+    font-size: 14px;
+    white-space: nowrap;
+    gap: 5px;
+    border-radius: 9px;
+}
+.observer.bd-desk .bd-months a:focus-visible { outline-offset: -3px; }
+.observer.bd-desk .bd-months a:hover { color: var(--accent); background: var(--soft); }
+.bd-year { font-size: 13px; color: var(--muted); font-weight: 500; }
+.observer.bd-desk .bd-months .bd-now { color: var(--accent); box-shadow: inset 0 0 0 1px #86c9bc; }
+.observer.bd-desk .bd-months a[aria-current] {
+    background: var(--accent);
+    color: white;
+    box-shadow: none;
+    outline-color: white;
+}
+.bd-months [aria-current] .bd-year { color: #d7f6ed; }
+.observer.bd-desk .bd-months .bd-today {
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 500;
+}
+.observer.bd-desk .bd-months a.bd-today { color: var(--accent); background: var(--soft); font-weight: 600; }
+.observer.bd-desk .bd-months a.bd-today:hover { background: #d7efe9; }
+.bd-today i { font-size: 16px; }
+@media (max-width: 1120px) {
+    .bd-months { grid-template-columns: 40px minmax(0, 1fr) 40px 42px; }
+    .observer.bd-desk .bd-months .bd-month { flex-direction: column; gap: 1px; font-size: 13px; }
+    .bd-year { font-size: 12px; }
+    .bd-today span { display: none; }
+}
+@media (max-width: 991.98px) {
+    .bd-desk { --bd-nav: 56px; }
+}
+@media (max-width: 600px) {
+    .bd-months { padding: 4px; gap: 2px; grid-template-columns: 34px minmax(0, 1fr) 34px 38px; }
+}
 .bd-tabs {
     padding: 0 205px 0 24px;
     gap: clamp(14px, 2vw, 26px);
@@ -180,8 +248,6 @@
     .bd-tools { gap: 5px; }
     .observer.bd-desk .bd-tools a.bd-control { padding: 4px; min-height: 32px; background: transparent; border: 0; font-size: 12px; }
     .bd-head { padding: 15px 15px 0; gap: 12px; }
-    .bd-calendar { flex-direction: row-reverse; justify-content: space-between; width: 100%; flex-wrap: wrap; }
-    .bd-month strong { min-width: 102px; font-size: 13px; }
     .bd-tabs { gap: 14px; flex-wrap: wrap; row-gap: 0; padding-block: 7px; }
     .observer.bd-desk .bd-tabs a { padding: 7px 0 5px; font-size: 13px; }
     .bd-row { padding: 16px; }

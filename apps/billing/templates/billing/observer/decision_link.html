@@ -1,0 +1,15 @@
+{% with guide=row.guidance %}
+    {% if guide.target == "request_rule" and row.can_request_rule %}
+        {% include "billing/observer/rule_link.html" with purpose="request" primary=True %}
+    {% elif guide.target == "forward_rule" and row.can_forward_rule %}
+        {% include "billing/observer/rule_link.html" with purpose="forward" primary=True %}
+    {% elif guide.target == "task" and task %}
+        <a class="ob-action" href="{{ task.get_absolute_url }}"{% if row.question.state == "mine" %} target="_blank" rel="noopener noreferrer" title="Откроется в новой вкладке"{% endif %}>{{ guide.link_label }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    {% elif guide.target == "task" %}
+        <a class="ob-action" href="#ob-schedule">Сверить график <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+    {% elif guide.target == "history" %}
+        <a class="ob-action" href="{% if row.letters %}#ob-letters{% else %}#ob-history{% endif %}">{% if row.letters %}{{ guide.link_label }}{% else %}История событий{% endif %} <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+    {% elif guide.target == "invoice" and one_reply or guide.target == "addresses" and address_groups or guide.target == "handover" and handover %}
+        <a class="ob-action" href="{% if guide.target == 'invoice' %}#one-reply-title{% elif guide.target == 'addresses' %}#addresses{% else %}#handover-title{% endif %}">{{ guide.link_label }} <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+    {% endif %}
+{% endwith %}

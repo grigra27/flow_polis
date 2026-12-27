@@ -1,0 +1,75 @@
+/* Ширину определяет колонка с письмами, а не всё окно. */
+.ob-letters { container: billy-mail / inline-size; }
+.ob-mail-groups, .ob-mail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+@container billy-mail (min-width: 620px) {
+    .ob-mail-groups, .ob-mail-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ob-mail-compare, .ob-mail-grid:only-child, .ob-mail-groups:has(.ob-mail-compare) > .ob-mail-grid {
+        grid-column: 1 / -1;
+    }
+}
+.ob-letters .ob-mail {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+    background: #fff;
+    font-size: 13px;
+    line-height: 1.45;
+}
+.ob-mail h3 span, .ob-mail dt, .ob-mail-status {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 400;
+}
+.ob-mail-status {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 8px;
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+}
+.ob-mail-status > span { font-weight: 600; }
+.ob-mail-status i { margin-right: 2px; }
+.ob-mail-sent { color: var(--accent); }
+.ob-mail-warning {
+    padding: 8px 10px;
+    background: #fff6e5;
+    color: #814811;
+    border-radius: 7px;
+}
+.ob-mail dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px 12px;
+    padding-top: 11px;
+    border-top: 1px solid var(--edge);
+    margin: 0;
+}
+.ob-mail dd { margin: 0; min-width: 0; }
+.ob-mail dd:first-of-type { font-weight: 600; }
+.ob-mail dd span { display: block; }
+.ob-mail dd span + span { margin-top: 2px; }
+.ob-mail-attempts {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--edge);
+}
+.ob-mail-attempts summary { cursor: pointer; font-weight: 550; }
+.ob-mail-attempts ol { padding: 0; list-style: none; }
+.ob-mail-attempts li { margin-top: 9px; }
+.ob-mail-attempts small { font-variant-numeric: tabular-nums; }
+@container billy-mail (max-width: 359px) {
+    .ob-letters .ob-mail { padding: 11px; }
+    .ob-mail dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .ob-mail dt:not(:first-child) { margin-top: 6px; }
+}

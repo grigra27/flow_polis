@@ -1104,7 +1104,6 @@ def editor(request, pk=None):
         if src and data is None
         else None,
     )
-    matches = []
     if data is not None:
         if data.get("signature") != signature:
             return stale()
@@ -1120,26 +1119,12 @@ def editor(request, pk=None):
                 contact.private or any(f.instance.private for f in channels.forms)
             ):
                 raise PermissionDenied
-            active = [
-                f.instance
+            if not any(
+                f.cleaned_data and f.instance.status != "archived"
                 for f in channels.forms
-                if f.cleaned_data and f.instance.status != "archived"
-            ]
-            if not active:
+            ):
                 form.add_error(None, "Нужен хотя бы один действующий способ связи.")
-            values = [ch.value for ch in active]
-            if values and not data.get("separate"):
-                matches = list(
-                    Contact.objects.filter(
-                        private=False,
-                        channels__private=False,
-                        channels__value__in=values,
-                    )
-                    .exclude(status="archived")
-                    .exclude(pk=pk)
-                    .distinct()[:8]
-                )
-            if not matches and not form.errors:
+            else:
                 now = timezone.now()
                 if form.has_changed() or not pk:
                     contact.version += int(bool(pk))
@@ -1188,5 +1173,4 @@ def editor(request, pk=None):
         form=form,
         channels=channels,
         signature=signature,
-        matches=matches,
     )

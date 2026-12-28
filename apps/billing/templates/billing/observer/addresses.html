@@ -42,6 +42,7 @@
             {% if g.decision %}
             <div class="ob-advice mb-2">{{ g.decision.source }} · {{ g.decision.address }} · {{ g.decision.author_name }} · {{ g.decision.created_at|date:"d.m.Y H:i" }}</div>
             <form method="post" action="{% url 'digital_employees:addresses' %}">
+                {% if row %}<input type="hidden" name="payment" value="{{ row.payment.pk }}">{% endif %}
                 {% csrf_token %}<input type="hidden" name="token" value="{{ g.token }}">
                 <button class="btn btn-outline-danger btn-sm" name="action" value="revoke">Отозвать решение</button>
             </form>
@@ -51,6 +52,7 @@
                 <p class="ob-muted mt-2">Если выбранный адрес отличается от правила, проверьте его перед подготовкой письма.</p>
             {% endif %}
             <form method="post" action="{% url 'digital_employees:addresses' %}">
+                {% if row %}<input type="hidden" name="payment" value="{{ row.payment.pk }}">{% endif %}
                 {% csrf_token %}<input type="hidden" name="token" value="{{ g.token }}">
                 <fieldset class="my-2">
                     <legend class="fs-6 fw-semibold">{% if g.purpose == "used" %}Адрес в отправленном письме{% else %}Ручной выбор из карточки страховщика{% endif %}</legend>

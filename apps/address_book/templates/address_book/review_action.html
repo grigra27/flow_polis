@@ -9,7 +9,7 @@
     <div class="rv-effect">
         {% if people %}
         <strong>{% if check.imports %}Сверьте данные из телефонной книги.{% else %}Контакт ещё не проверяли.{% endif %}</strong>
-        Подтвердятся карточка и данные с галочкой.
+        Подтвердятся карточка и отмеченные значком ✓ способы связи.
         {% else %}
         <strong>Подтвердятся карточка и рабочие данные</strong>
         <div class="rv-targets">{% for ch in check.eligible %}<span>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}</span>{% endfor %}</div>
@@ -19,7 +19,6 @@
     {% if check.warnings %}
     <div class="book-alert">
         {% for text in check.warnings %}<div>{{ text }}</div>{% endfor %}
-        <label class="mt-2"><input type="checkbox" name="checked" value="yes" required> Сведения и способы связи сверены</label>
     </div>
     {% endif %}
     {% endif %}

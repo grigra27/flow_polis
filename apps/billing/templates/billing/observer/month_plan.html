@@ -1,0 +1,42 @@
+{% load currency_filters insurer_tags %}
+<section id="bd-plan" class="bd-board" aria-labelledby="bd-plan-title">
+    <div class="bd-head">
+        <h2 id="bd-plan-title">План на месяц <span>{{ month_plan|length }}</span></h2>
+        <a href="#ob-worklist" class="bp-jump">К вопросам <i class="bi bi-arrow-up" aria-hidden="true"></i></a>
+    </div>
+    <p class="bp-caption">{{ month|date:"F Y"|capfirst }} · Срок запроса — за 14 дней до даты взноса.</p>
+    {% if next_questions %}
+    <a class="bp-next" href="?period={{ following|date:'Y-m' }}&amp;scope=inbox#ob-worklist">
+        <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+        <span>Запросить в этом месяце · Вопросы по взносам за {{ following|date:"F"|lower }} ({{ next_questions }})</span>
+        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+    </a>
+    {% endif %}
+    {% if month_plan %}
+    <div class="bp-grid bp-labels" aria-hidden="true">
+        <span>Срок запроса</span><span>Статус</span><span>Страховщик</span><span>Филиал</span><span class="bp-sum">Взнос и дата</span>
+    </div>
+    <ol class="bp-list">
+        {% for item in month_plan %}
+        {% with payment=item.row.payment policy=item.row.payment.policy %}
+        <li>
+            <a class="bp-grid bp-entry" href="{% url 'digital_employees:payment' payment.pk %}?period={{ item.code }}">
+                <time datetime="{{ item.date|date:'Y-m-d' }}"><span class="visually-hidden">Срок запроса </span>{{ item.date|date:"d M"|lower }}</time>
+                <span class="bp-status">
+                    <strong><i aria-hidden="true" class="bi {% if item.stage == 'waiting' %}bi-hourglass-split{% elif item.stage == 'received' %}bi-file-earmark-check{% elif item.stage == 'queued' %}bi-envelope{% elif item.stage == 'today' %}bi-calendar-event{% else %}bi-calendar3{% endif %}"></i>{{ item.status }}</strong>
+                    {% if item.note %}<small>{{ item.note|capfirst }}</small>{% endif %}
+                    <small>Полис {{ policy.policy_number|default:"без номера" }}</small>
+                </span>
+                <span class="bp-to">{% insurer_logo policy.insurer size='small' %}{% if can_review_recipients and item.address %}<small>{{ item.address }}</small>{% endif %}</span>
+                <span class="bp-branch">{% branch_logo policy.branch size='small' %}</span>
+                <span class="bp-sum"><strong>{{ payment.amount|rub_compact }} ₽</strong><small>до {{ payment.due_date|date:"d.m.Y" }}</small></span>
+                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </a>
+        </li>
+        {% endwith %}
+        {% endfor %}
+    </ol>
+    {% else %}
+    <div class="bd-empty"><i class="bi bi-calendar2-check" aria-hidden="true"></i><strong>На этот месяц нет запросов в плане или в работе</strong></div>
+    {% endif %}
+</section>

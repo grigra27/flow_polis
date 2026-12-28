@@ -69,12 +69,13 @@ def test_queue_confirmation_and_next(client, card, reviewer):
         for x in ["Специалист", "доб. 123", "desk@example.org", "Подтвердить контакт"]
     )
     assert "secret-test" not in text and "Билли" not in text
+    assert "Ранее эту запись отложили для уточнения." in text
+    assert 'name="checked"' not in text
     assert page.context["total"] == 2 and page.context["following"].pk == other.pk
     data = dict(
         signature=page.context["review_signature"],
         action="confirm",
         next=other.pk,
-        checked="yes",
     )
     result = client.post(decision(card), data, follow=True)
     assert result.context["card"] == other and result.context["total"] == 1
@@ -114,10 +115,11 @@ def test_list_and_manual_review(client, card):
     data = dict(
         signature=page.context["review_signature"], origin="contacts", action="confirm"
     )
-    assert client.post(decision(card), data).status_code == 400
+    assert "Скрытые и некорректные способы связи останутся без изменений." in text
+    assert 'name="checked"' not in text
+    assert client.post(decision(card), data).url == BOOK + f"?contact={card.pk}"
     assert (
-        client.post(decision(card), dict(data, checked="yes")).url
-        == BOOK + f"?contact={card.pk}"
+        card.channels.filter(value__in=["wrong", "123"], status="review").count() == 2
     )
     assert card.channels.filter(status="active").count() == 2
     assert card.channels.filter(private=True, status="review").exists()
@@ -158,10 +160,7 @@ def test_stale_atomic_and_private(client, card):
     card.private = True
     card.save()
     assert client.post(decision(card), data).status_code == 409
-    assert (
-        client.post(decision(card), submit(client, card, checked="yes")).status_code
-        == 400
-    )
+    assert client.post(decision(card), submit(client, card)).status_code == 400
     assert client.get(REVIEW + "&filter=attention").context["card"] == card
 
 
@@ -296,3 +295,20 @@ def test_quick_queue_order_navigation_and_later(client, reviewer):
     assert client.get(REVIEW + "&filter=attention").context["total"] == 4
     assert "filter=quick" in client.get(BOOK + "?tab=help").content.decode()
     assert not Route.objects.exists()
+
+
+def test_warning_does_not_override_missing_valid_channels(client, card):
+    card.flags = ["Проверить почту"]
+    card.save()
+    card.channels.filter(kind="email").update(value="incorrect")
+    card.channels.filter(kind="phone").update(private=True)
+    page = client.get(REVIEW + f"&contact={card.pk}")
+    text = page.content.decode()
+    assert "Укажите рабочий телефон или почту" in text
+    assert "Подтвердить контакт" not in text
+    assert client.post(decision(card), submit(client, card)).status_code == 400
+    card.refresh_from_db()
+    assert (
+        card.status == "review" and card.channels.filter(status="review").count() == 2
+    )
+    assert not card.sources.exists()

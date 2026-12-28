@@ -50,10 +50,13 @@ def groups(month, user, payment_id=None):
     return _groups(month, user, payment_id)
 
 
-def _groups(month, user, payment_id):
+def _groups(month, user, payment_id, *, pending_only=False):
     preview = user is None
     period, rows = observe_month(
-        month, snapshot_ids=all_ids(month), show_cc=not preview, pending_only=preview
+        month,
+        snapshot_ids=all_ids(month),
+        show_cc=not preview,
+        pending_only=preview or pending_only,
     )
     if not period or period.status != BillingPeriod.STATUS_ACTIVE:
         return []
@@ -257,7 +260,7 @@ def all_ids(month):
     ).values("pk")
 
 
-def attach(request, context, rows):
+def attach(request, context, rows, *, pending_only=False):
     if not context["period"] or context["archived"]:
         return
     card = context.get("row")
@@ -268,7 +271,12 @@ def attach(request, context, rows):
         if r.proposal and not r.forwards and (r.state == "pending" or r.requests)
     ]
     if allowed(request):
-        current = groups(context["month"], request.user, pk)
+        # The adjacent month's plan needs no past recipients or message contents.
+        current = (
+            _groups(context["month"], request.user, pk, pending_only=True)
+            if pending_only
+            else groups(context["month"], request.user, pk)
+        )
         context["address_groups"] = current
         if card:
             from .daily import annotate
@@ -370,8 +378,15 @@ def decide(request):
             )
     except (BillingPeriod.DoesNotExist, IntegrityError):
         return stale()
+    selected = request.POST.get("payment")
+    payment_id = next((pk for pk in members if str(pk) == selected), members[0])
     return redirect(
-        reverse("digital_employees:index") + "?period=" + code + "#addresses"
+        reverse(
+            "digital_employees:payment",
+            args=[payment_id],
+            query={"period": code},
+            fragment="addresses",
+        )
     )
 
 

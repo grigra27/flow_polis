@@ -42,9 +42,11 @@ def test_worklist_first_and_logos_on_each_screen(reviewer, monkeypatch):
         assert "training/branch.svg" in screen and branch.branch_name in screen
     assert "Уточните, кому отправить запрос." in recipients
     assert "Пока только в плане" in recipients
-    assert desk.index('id="ob-worklist"') < desk.index('id="addresses"')
-    assert desk.count('id="addresses"') == 1 and 'href="#addresses"' in desk
-    assert 'href="#ob-worklist"' in desk
+    assert desk.index('class="bd-months"') < desk.index('id="ob-worklist"')
+    assert desk.index('id="ob-worklist"') < desk.index('id="bd-plan"')
+    assert 'href="#bd-plan"' in desk and 'href="#ob-worklist"' in desk
+    assert 'id="addresses"' not in desk and 'href="#addresses"' not in desk
+    assert 'id="addresses"' in card and 'name="payment"' in card
     assert 'id="ob-question"' in card and "Результат проверки ответа" not in card
     assert "Кому в страховой компании направить запрос счёта?" in card
     for screen in (desk, recipients):

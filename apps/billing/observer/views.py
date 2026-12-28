@@ -20,7 +20,7 @@ from .delivery import PREPARATION, SMTP_ACCEPTED
 
 from ..models import BillingPeriod
 from ..services import add_months, parse_period_code, visible_period_months
-from . import attention, guidance, questions, journey
+from . import attention, guidance, questions, journey, month_plan
 from .invoice_list import annotate_page, display_result
 from .service import FORWARD, STATES, observe_month
 from .waiting import annotate_waiting
@@ -363,6 +363,13 @@ def observer(request, payment_id=None, *, readiness_page=False):
         )
         attach(request, context, rows)
         context.update(_list_context(request, month, rows, period, today))
+        if (
+            context["scope"] == "inbox"
+            and not context["filtered"]
+            and not request.GET.get("handler")
+            and not context["archived"]
+        ):
+            month_plan.attach(request, context, rows, _selection)
         # Preserve page-local historical badges for other states, without
         # re-reading requests or opening unrelated letters outside this page.
         remaining = [

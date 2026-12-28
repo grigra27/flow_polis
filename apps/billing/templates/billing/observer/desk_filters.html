@@ -33,7 +33,6 @@
         <button type="submit">Применить</button><a href="?period={{ code }}&amp;scope={{ scope }}">Сбросить</a>
     </form>
         <nav class="bd-selections" aria-label="Что требует внимания">
-            {% if address_groups %}<a href="#addresses">Проверить адреса за месяц</a>{% endif %}
             {% for key,label,count in attention_counters %}
             <a href="{% querystring scope=key period=code page=None %}" {% if scope == key %}aria-current="true"{% endif %}>{{ label }} · {{ count }}</a>
             {% endfor %}

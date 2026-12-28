@@ -328,7 +328,7 @@ def decide(request, pk):
             request, "Карточка отложена. Она доступна в фильтре «Уточнить позже»."
         )
     else:
-        if c.blocked or (c.warnings and request.POST.get("checked") != "yes"):
+        if c.blocked:
             return HttpResponse("Сначала проверьте отмеченные сведения.", status=400)
         before = views.snapshot(c)
         now = timezone.now()

@@ -78,3 +78,38 @@ def test_name_and_current_channel_required(sample, client, name, value, status):
         or response.context["channels"].total_error_count()
     )
     assert Contact.objects.count() == before
+
+
+@pytest.mark.parametrize(
+    "kind,value", [("email", "team@example.org"), ("phone", "+7 (495) 000-00-00")]
+)
+def test_shared_channel_keeps_contacts_independent(sample, client, kind, value):
+    from .views import snapshot
+
+    user, insurer, *_ = sample
+    grant(user)
+    original = Contact.objects.create(
+        name="Сотрудник отдела", insurer=insurer, status="active"
+    )
+    Channel.objects.create(contact=original, kind=kind, value=value, status="active")
+    before = snapshot(original)
+    count = Contact.objects.count()
+    data = fields(client)
+    data.update(insurer=insurer.pk)
+    data["channels-0-kind"] = kind
+    data["channels-0-value"] = value
+    assert client.post(NEW, data).status_code == 302
+    assert Contact.objects.count() == count + 1
+    created = Contact.objects.get(name=data["name"])
+    channel = created.channels.get()
+    assert channel.value == value and channel.status == "review"
+    url = reverse("address_book:editor", args=[created.pk])
+    update = fields(client, url)
+    update.update(name="Новый сотрудник", insurer=insurer.pk)
+    assert client.post(url, update).status_code == 302
+    assert client.post(url, update).status_code == 409
+    created.refresh_from_db()
+    original.refresh_from_db()
+    assert created.name == update["name"] and created.channels.get().pk == channel.pk
+    assert created.channels.get().value == value
+    assert snapshot(original) == before and Contact.objects.count() == count + 1

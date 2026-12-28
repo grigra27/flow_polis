@@ -29,6 +29,7 @@
 <section class="bd-board" id="ob-worklist" aria-labelledby="bd-queue">
     <div class="bd-head">
         <h2 id="bd-queue">{% if scope == "inbox" %}{% if request.GET.handler == "mine" %}У меня в работе{% elif request.GET.handler == "free" %}Свободные вопросы{% else %}Требуют решения{% endif %}{% elif scope == "all" %}Все взносы{% else %}{{ scope_label }}{% endif %} <span>{{ page.paginator.count }}</span></h2>
+        {% if month_plan != None %}<a class="bd-control" href="#bd-plan">К плану на месяц <i aria-hidden="true" class="bi bi-arrow-down"></i></a>{% endif %}
     </div>
     <nav class="bd-tabs" aria-label="Рабочий список">
         <a href="{% querystring scope='inbox' handler=None page=None period=code %}" {% if scope == 'inbox' and request.GET.handler != 'mine' and request.GET.handler != 'free' %}aria-current="page"{% endif %}>Вопросы {{ employee.name|default:"Билли" }}{% if scope != "inbox" and queue_count and not request.GET.handler %} · {{ queue_count }}{% endif %}</a>
@@ -148,17 +149,11 @@
     </nav>
     {% endif %}
 </section>
+{% if month_plan != None %}{% include "billing/observer/month_plan.html" %}{% endif %}
 <div class="bd-foot">
     <span><i class="bi bi-shield-check" aria-hidden="true"></i> Без отправки писем контрагентам</span>
 </div>
 {% billy_activity %}
-{% if address_groups %}
-<details class="bd-summary">
-    <summary><i class="bi bi-person-check" aria-hidden="true"></i> Проверить адреса <span>Групп за месяц · {{ address_groups|length }}</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
-    {% include "billing/observer/addresses.html" %}
-    <a class="ob-return d-inline-block p-3" href="#ob-worklist">↑ К списку взносов</a>
-</details>
-{% endif %}
 {% endblock %}
 {% block extra_js %}
 {{ block.super }}

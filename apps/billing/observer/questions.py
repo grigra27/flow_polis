@@ -92,6 +92,8 @@ def filter_rows(request, month, selected, all_rows, today=None, archived=False):
 
             guidance.annotate(row, today, archived=archived, viewer_id=actor.pk)
             decisions.project(row, last, today, actor.pk, archived)
+        # A hidden claim must still keep this payment out of routine work.
+        row._open_question = bool(last and last.open)
         q = row.question = state(actor, last, row)
         if handler not in {"mine", "free"} or q and q.state == handler:
             rows.append(row)

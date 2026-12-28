@@ -8,7 +8,7 @@
 <div class="ab-rules">
     <a href="{{ book }}?{{ catalog_query }}">← К списку правил</a>
     <div class="rules-title">
-        <h2>{% if creating %}Создать правило{% elif editing %}Изменить правило{% else %}Получатели писем{% endif %}</h2>
+        <h2>{% if deleting %}Удалить правило?{% elif creating %}Создать правило{% elif editing %}Изменить правило{% else %}Получатели писем{% endif %}</h2>
         <a href="{{ book }}?tab=help#letters"><i class="bi bi-question-circle"></i> Как работают правила</a>
     </div>
 
@@ -29,7 +29,7 @@
                 {% if manager_scope or payment_id and manager and purpose == "forward" %}Менеджер · {{ manager }}{% elif purpose == "forward" and not payment_id %}Все менеджеры{% endif %}
             </div>
         </div>
-        <span class="book-state {% if not disabled and answer.ready %}active{% endif %}">{% if expired %}Срок истёк{% elif disabled %}Отключено{% elif answer.ready %}Действует{% else %}Нужно проверить{% endif %}{% if saved_until %} · по {{ saved_until|date:"d.m.Y" }}{% endif %}</span>
+        <span class="book-state {% if not disabled and answer.ready %}active{% endif %}">{% if disabled %}Отключено{% elif expired %}Срок истёк{% elif answer.ready %}Действует{% else %}Нужно проверить{% endif %}{% if saved_until %} · по {{ saved_until|date:"d.m.Y" }}{% endif %}</span>
     </section>
     {% else %}
     <section class="mgr-section rules-steps">
@@ -67,7 +67,7 @@
             {% endif %}
             <label>Филиал сделки
                 <select class="form-select" name="branch" {% if purpose == 'forward' %}required{% endif %}>
-                    <option value="">{% if purpose == 'forward' %}Выберите филиал{% else %}Все филиалы без своего правила{% endif %}</option>
+                    <option value="">{% if purpose == 'forward' %}Выберите филиал{% elif purpose == 'request' %}Все филиалы{% else %}Все филиалы без своего правила{% endif %}</option>
                     {% for b in offices.values %}<option value="{{ b.pk }}" {% if b == branch %}selected{% endif %}>{{ b }}</option>{% endfor %}
                 </select>
             </label>
@@ -85,11 +85,24 @@
         {% endif %}
         {% if purpose == 'forward' %}
         <small class="rules-hint">Передача в Альянс охватывает всех страховщиков. Для исключения из общего правила филиала выберите менеджера из полиса.{% if manager and branch and manager.branch_id != branch.pk %} <strong>Он работает в другом филиале. Учитывается филиал сделки.</strong>{% endif %}</small>
+        {% elif purpose == 'request' and not payment_id %}
+        <small class="rules-hint">Выберите «Все филиалы», чтобы задать общих получателей для страховщика. Сначала проверяется правило взноса, затем филиала. Если у филиала нет своего правила или его отключили, действует общее. Явный запрет сохраняется.</small>
         {% endif %}
     </section>
     {% endif %}
     <p id="route-changed" class="book-alert" hidden role="status">Условия изменились. Нажмите «Показать правило».</p>
-    {% if duplicate %}
+    {% if deleting %}
+    <section class="mgr-section">
+        <h3>Удалить это отключённое правило из списка?</h3>
+        <p class="book-alert">После удаления адреса могут подставляться из более общего правила. Проверьте получателей перед отправкой.</p>
+        <p>История изменений сохранится. Включить это правило снова будет нельзя. Для тех же условий можно будет создать новое.</p>
+        <form method="post" class="rules-actions">
+            {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
+            <a href="{{ book }}?{{ catalog_query }}">Отмена</a>
+            <button class="btn-mgr-back text-danger" name="action" value="delete">Подтвердить удаление</button>
+        </form>
+    </section>
+    {% elif duplicate %}
     <section id="route-result" class="mgr-section rules-duplicate" role="status">
         <h3>Правило с такими условиями уже существует</h3>
         <p>{{ task_title }}{% if purpose == "forward" and not payment_id %} · Все страховщики{% elif insurer %} · {{ insurer }}{% endif %}{% if branch %} · {{ branch }}{% endif %}{% if manager_scope %} · {{ manager }}{% elif purpose == "forward" and not payment_id %} · Все менеджеры{% endif %}{% if payment_id %} · Взнос № {{ payment_id }}{% endif %}</p>
@@ -105,7 +118,7 @@
         <section class="mgr-section rules-current">
             {% if confirm and scope and route_rows and not expired %}
             <div id="route-preview" hidden>
-                <h3>Итог</h3>
+                <h3>{% if disabled %}После включения{% else %}Итог{% endif %}</h3>
                 <dl aria-live="polite" aria-atomic="true">
                     <dt>Кому</dt><dd data-summary="to"></dd>
                     <dt>Копия</dt><dd data-summary="cc"></dd>
@@ -115,6 +128,7 @@
             {% if answer.ready %}<details id="route-original" open><summary>Действующее правило</summary>{% endif %}
             {% else %}<h3>Получатели</h3>{% endif %}
             {% if answer.ready %}
+            {% if disabled %}<p>Правило филиала отключено. Сейчас действуют общие получатели страховщика.</p>{% endif %}
             <div class="rules-applies">
                 <i class="bi bi-check-circle"></i>
                 {% if current_scope == 'payment' %}Отдельное правило для этого взноса{% elif current_scope == 'manager' %}Филиал «{{ branch }}» · менеджер {{ manager }}{% elif current_scope == 'branch' %}Правило филиала «{{ branch }}»{% else %}Общее правило страховщика «{{ insurer }}»{% endif %}{% if current_until %} по {{ current_until|date:"d.m.Y" }} включительно{% endif %}
@@ -125,7 +139,7 @@
             </dl>
             {% if confirm and scope and route_rows and not expired %}</details>{% endif %}
             {% elif disabled %}
-            <p>Правило отключено. Общее правило его не заменяет.</p>
+            <p>Правило отключено. Сейчас получатели не подставляются.</p>
             {% elif not insurer and purpose != 'forward' or not branch and purpose == 'forward' %}
             <p>{% if purpose == 'forward' %}Выберите филиал сделки{% else %}Выберите страховщика{% endif %} и нажмите «Показать правило».</p>
             {% elif answer.reason == "Нет подтверждённого правила для этого назначения." %}
@@ -157,7 +171,7 @@
 
         {% if confirm and scope %}
         <section class="mgr-section" id="route-editor" tabindex="-1">
-            {% if editing %}<h3>Получатели</h3>{% else %}
+            {% if editing %}<h3>{% if disabled %}Получатели отключённого правила{% else %}Получатели{% endif %}</h3>{% else %}
             <h3><span>3</span> {% if inherited %}Создать отдельное правило{% elif history %}Изменить правило{% else %}Создать правило{% endif %}</h3>
             <p class="rules-scope">
                 {% if payment_id %}<strong>Только для этого взноса.</strong> Остальные сделки не изменятся.
@@ -206,18 +220,27 @@
             </form>
             {% else %}<p>Нет доступных адресов. Проверьте почту в <a href="{{ book }}">контактах</a>.</p>{% endif %}
             {% if expired or not route_rows %}<p><a href="{{ book }}?{{ catalog_query }}">Отмена</a></p>{% endif %}
-            {% if not creating and not disabled and not expired and replace_needed %}
+            {% if disabled %}
+            <div class="rules-disable">
+                <a class="btn-mgr-back text-danger" href="{{ book }}?{{ edit_query }}&amp;delete=1">Удалить правило</a>
+                <small>После удаления может применяться более общее правило.</small>
+            </div>
+            {% elif not creating and can_disable %}
             <form method="post" class="rules-disable">
                 {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
                 <button class="btn-mgr-back text-danger" name="action" value="blocked">Отключить правило</button>
+                {% if purpose == 'request' and branch and not payment_id and not expired %}
+                <small>После отключения филиального правила подставятся получатели из действующего правила «Все филиалы», если оно есть.</small>
+                {% else %}
                 <small>Для этих условий адреса перестанут подставляться. Общее правило их не заменит.</small>
+                {% endif %}
             </form>
             {% endif %}
             {% if history %}
             <details class="rules-more">
                 <summary>История изменений</summary>
                 {% for h in history %}
-                <p>{{ h.created_at|date:"d.m.Y H:i" }} · {% if h.status == 'active' %}Сохранено{% else %}Отключено{% endif %} · версия {{ h.version }}{% if h.until %} · по {{ h.until|date:"d.m.Y" }}{% endif %}</p>
+                <p>{{ h.created_at|date:"d.m.Y H:i" }} · {% if h.status == 'active' %}Сохранено{% elif h.status == 'deleted' %}Удалено{% else %}Отключено{% endif %} · версия {{ h.version }}{% if h.until %} · по {{ h.until|date:"d.m.Y" }}{% endif %}</p>
                 {% if h.status == "active" %}
                 <dl>
                     <dt>Кому</dt><dd>{% for address in h.to %}<div>{{ address|default:"Адрес изменён или недоступен" }}</div>{% empty %}Адрес изменён или недоступен{% endfor %}</dd>

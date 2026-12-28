@@ -94,8 +94,16 @@ def close_paid_question(sender, instance, raw, update_fields, using, **kwargs):
 def close_rule_question(sender, instance, raw, using, **kwargs):
     if (
         not raw
-        and instance.status == "active"
         and instance.purpose in ("request", "forward")
+        and (
+            instance.status in ("active", "deleted")
+            or (
+                instance.status == "blocked"
+                and instance.purpose == "request"
+                and instance.branch_id
+                and not instance.payment_id
+            )
+        )
     ):
         from .observer.rule_questions import schedule_check
 

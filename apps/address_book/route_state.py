@@ -5,7 +5,12 @@ from .services import _history_request
 
 
 def saved_revision(history):
-    return next((rule for rule in history if rule.status == "active"), None)
+    """Newest first. Never restore a previous rule after deletion."""
+    for rule in history:
+        if rule.status == "deleted":
+            break
+        if rule.status == "active":
+            return rule
 
 
 def legacy_manager(rule):

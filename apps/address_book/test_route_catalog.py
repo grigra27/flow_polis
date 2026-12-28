@@ -80,11 +80,11 @@ def test_branch_lists_all_companies_and_intersection(sample, client):
     assert "Создать правило" not in html and "Изменить" not in html
     cat = response.context["catalog"]
     assert len(cat["rows"]) == 4
-    assert (
-        choice(cat, "insurers", other)["count"]
-        == choice(cat, "branches", unused)["count"]
-        == 0
-    )
+    assert choice(cat, "insurers", other)["count"] == 0
+    # The second insurer has one shared request address outside branch a.
+    assert choice(cat, "branches", unused)["count"] == 1
+    (shared,) = get(client, choice(cat, "branches", unused)["query"])["rows"]
+    assert shared["insurer"] == second and shared["branch"] is None
     selected = choice(cat, "branches", a)
     assert selected["count"] == 2
     filtered = get(client, selected["query"])
@@ -355,3 +355,45 @@ def test_rule_columns_and_manager_edit_link(sample, client, settings):
     assert f'href="{link}">Открыть' in actions
     assert f'href="{link}&amp;edit=1#route-editor">Изменить' in actions
     assert "бессрочно" not in client.get(BOOK).content.decode().split("</table>")[0]
+
+
+def test_common_rule_follows_actual_branch_filter_and_contact(sample, client):
+    user, i, a, b, _, contact = sample
+    grant(user)
+    contact.status = "active"
+    contact.save()
+    ch = contact.channels.get(value="team@example.org")
+    add(i, a)
+    add(i, a, version=2, status="blocked", keys=())
+    add(i, keys=(f"channel:{ch.pk}",))
+    company = BOOK + f"&filter_insurer={i.pk}&filter_purpose=request"
+    both = client.get(company)
+    catalog = both.context["catalog"]
+    assert len(catalog["rows"]) == len(catalog["disabled"]) == 1
+    assert all(choice(catalog, "branches", city)["count"] == 1 for city in (a, b))
+    assert "Запрос счёта · Все филиалы" in both.content.decode()
+    common = client.get(URL + "?" + catalog["common_request"])
+    assert common.context["insurer"] == i and common.context["branch"] is None
+    for city in (a, b):
+        response = client.get(company + f"&filter_branch={city.pk}")
+        (shared,) = response.context["catalog"]["rows"]
+        assert shared["to"] == [ch.value] and shared["branch"] is None
+        assert "Общее правило СК" in response.content.decode()
+        assert "Изменить общее" in response.content.decode()
+    add(i, b)
+    on_contact = client.get(BOOK + f"&for_contact={contact.pk}").content.decode()
+    assert f"Все филиалы, кроме {b}" in on_contact
+    assert f"Все филиалы, кроме {b}" in client.get(company).content.decode()
+    selected = client.get(company + f"&filter_branch={b.pk}")
+    (specific,) = selected.context["catalog"]["rows"]
+    assert specific["branch"] == b and specific["to"] == [i.email_primary]
+    assert ch.value not in selected.content.decode()
+    # Losing the saved recipient does not make it safe to use a broader rule.
+    i.email_primary = ""
+    i.save()
+    assert not client.get(company + f"&filter_branch={b.pk}").context["catalog"]["rows"]
+    add(i, b, version=2, status="blocked", keys=())
+    add(i, b, version=3, status="deleted", keys=())
+    current = client.get(company).context["catalog"]
+    assert len(current["rows"]) == 1 and not current["rows"][0]["exceptions"]
+    assert len(current["disabled"]) == 1 and current["disabled"][0]["branch"] == a

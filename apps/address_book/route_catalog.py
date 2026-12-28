@@ -1,5 +1,5 @@
 """Read-only directory of current rules, separate from the exact lookup form."""
-from collections import Counter
+from collections import Counter, defaultdict
 from urllib.parse import urlencode
 
 from django.db.models import Exists, OuterRef, Q
@@ -9,8 +9,14 @@ from django.utils import timezone
 from apps.policies.models import PaymentSchedule
 from .directory import directory
 from .models import Route
-from .services import PURPOSES, forward_manager_scope, matches_payment, suggest
-from .route_state import legacy_manager
+from .services import (
+    PURPOSES,
+    forward_manager_scope,
+    matches_payment,
+    suggest,
+    route_winners,
+)
+from .route_state import legacy_manager, saved_revision
 
 
 def _query(**params):
@@ -39,8 +45,33 @@ def _rows(ctx, back, disabled=False):
         yield row
 
 
+def _request_exceptions(rules):
+    """Use the same priority as a real request, without resolving every branch."""
+    common = {
+        r.insurer_id: r
+        for r in rules
+        if r.purpose == "request" and not r.payment_id and not r.branch_id
+    }
+    histories = defaultdict(lambda: defaultdict(list))
+    for r in Route.objects.filter(
+        purpose="request",
+        insurer_id__in=common.keys(),
+        payment_id=None,
+        branch_id__isnull=False,
+    ).order_by("-version"):
+        histories[r.insurer_id, r.branch_id][r.scope].append(r)
+    excluded = defaultdict(set)
+    for (insurer, branch), scopes in histories.items():
+        rule = common[insurer]
+        scopes[rule.scope] = [rule]
+        if route_winners(scopes, exact=None) != [rule]:
+            excluded[insurer].add(branch)
+    return excluded
+
+
 def _entries(ctx, back, disabled=False):
     rules = list(_current(disabled))
+    exclusions = _request_exceptions(rules) if not disabled else {}
     payments = dict(
         PaymentSchedule.objects.filter(
             pk__in=[r.payment_id for r in rules if r.payment_id]
@@ -98,10 +129,8 @@ def _entries(ctx, back, disabled=False):
             if payment and not matches_payment(payment, insurer, branch, manager):
                 continue
             if purpose == "forward" and not payment and not specific:
-                saved = (
-                    Route.objects.filter(scope=rule.scope, status="active")
-                    .order_by("-version")
-                    .first()
+                saved = saved_revision(
+                    Route.objects.filter(scope=rule.scope).order_by("-version")
                 )
                 saved_manager = legacy_manager(saved)
                 if saved_manager in managers:
@@ -142,6 +171,13 @@ def _entries(ctx, back, disabled=False):
                 **back,
             ),
         )
+        if not disabled and purpose == "request" and not branch and not payment:
+            offices = ctx["offices"]
+            excluded = exclusions[insurer]
+            row.update(
+                covered=tuple(b for pk, b in offices.items() if pk not in excluded),
+                exceptions=sorted(str(offices[pk]) for pk in excluded if pk in offices),
+            )
         yield row, targets
 
 
@@ -161,7 +197,10 @@ def catalog(ctx, insurer, branch, purpose=None):
             row
             for row in source
             if all(
-                value is None or key == except_key or row[key] == value
+                value is None
+                or key == except_key
+                or row[key] == value
+                or (key == "branch" and value in row.get("covered", ()))
                 for key, value in selected.items()
             )
         ]
@@ -169,6 +208,9 @@ def catalog(ctx, insurer, branch, purpose=None):
     def facets(key, choices):
         eligible = matching(key)
         counts = Counter(r[key] for r in eligible)
+        if key == "branch":
+            for row in eligible:
+                counts.update(row.get("covered", ()))
 
         def order(item):
             return (item != selected[key], -counts[item], str(item).casefold(), item.pk)
@@ -195,6 +237,10 @@ def catalog(ctx, insurer, branch, purpose=None):
     )
     return dict(
         rows=visible,
+        selected_branch=selected["branch"],
+        common_request=_query(purpose="request", insurer=insurer, **back)
+        if insurer and purpose in (None, "request")
+        else None,
         disabled=matching(source=_rows(ctx, back, disabled=True))
         if ctx["confirm"]
         else [],

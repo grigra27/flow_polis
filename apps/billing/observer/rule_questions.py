@@ -75,7 +75,7 @@ def _record(old, purpose):
 
 def close_for_route(route_id):
     rule = Route.objects.filter(
-        pk=route_id, status="active", purpose__in=_ACTIONS
+        pk=route_id, status__in=("active", "blocked", "deleted"), purpose__in=_ACTIONS
     ).first()
     if not rule:
         return 0
@@ -120,10 +120,14 @@ def close_for_route(route_id):
             if not payment or payment.due_date.replace(day=1) != month:
                 continue
             # Иное правило может быть точнее — для одного взноса или менеджера.
-            match = book_rules.resolve(payment, rule.purpose)
+            if rule.status == "active":
+                match = book_rules.resolve(payment, rule.purpose)
+                if match["rule_id"] != route_id:
+                    continue
+            else:
+                match = book_rules.resolve(payment, rule.purpose, changed=rule)
             if (
                 match["ready"]
-                and match["rule_id"] == route_id
                 and payments.filter(
                     pk=old.payment_id, due_date=payment.due_date
                 ).exists()

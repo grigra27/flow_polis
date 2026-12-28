@@ -10,7 +10,7 @@ def hold(rule, reason):
     return dict(rule, ready=False, to=[], cc=[], reason=reason)
 
 
-def resolve(payment, purpose):
+def resolve(payment, purpose, *, changed=None):
     policy = payment.policy
     # lookup() also calls addresses.groups() for the manual task form. Use the
     # shared resolver directly to avoid recursion and creating a dispatch ticket.
@@ -20,6 +20,7 @@ def resolve(payment, purpose):
         branch_id=policy.branch_id,
         manager_id=policy.leasing_manager_id,
         payment_id=payment.pk,
+        changed=changed,
     )
     return _preview(rule, purpose)
 

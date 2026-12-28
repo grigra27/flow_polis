@@ -307,10 +307,13 @@ def route_context(ctx, params, user_id):
         ctx["contact_rules"] = contact_rules(ctx, params["for_contact"])
         return
 
-    for field in ("new", "edit", "legacy_branch"):
+    for field in ("new", "edit", "legacy_branch", "delete"):
         if field in params and params.getlist(field) != ["1"]:
             raise Http404
     creating, editing = "new" in params, "edit" in params
+    deleting = "delete" in params
+    if deleting and not editing:
+        raise Http404
     if creating and (editing or "legacy_branch" in params):
         raise Http404
     if (editing or creating) and not ctx["confirm"]:
@@ -422,11 +425,7 @@ def route_context(ctx, params, user_id):
     key = f"{purpose}:{insurer}:{branch}:{payment}"
     legacy = "legacy_branch" in params
     if legacy:
-        previous = (
-            Route.objects.filter(scope=key, status="active")
-            .order_by("-version")
-            .first()
-        )
+        previous = saved_revision(Route.objects.filter(scope=key).order_by("-version"))
         if (
             purpose != "forward"
             or payment
@@ -441,13 +440,19 @@ def route_context(ctx, params, user_id):
         key = forward_manager_scope(branch, manager)
     history = list(Route.objects.filter(scope=key).order_by("-version"))
     latest = history[0] if history else None
+    # Deleted scopes are free for reuse, but revision numbers never restart.
+    version = latest.version if latest else 0
+    deleted = bool(latest and latest.status == "deleted" and latest.targets == [])
+    if deleted:
+        latest = None
     if editing and not latest:
         raise Http404
     saved = saved_revision(history)
     disabled = bool(latest and latest.status in ("blocked", "revoked"))
+    if deleting and not disabled:
+        raise Http404
     until = (latest.until if latest else None) or (saved.until if saved else None)
     expired = bool(until and until < timezone.localdate())
-    version = latest.version if latest else 0
     edit_manager = manager
     if purpose == "forward" and not payment and not manager_scope:
         edit_manager = legacy_manager(saved)
@@ -459,6 +464,8 @@ def route_context(ctx, params, user_id):
         version=version,
         rule_insurer=insurer,
         disabled=disabled,
+        deleting=deleting,
+        can_disable=bool(latest and latest.status == "active"),
         expired=expired,
         saved_until=until,
         duplicate=bool(creating and latest),
@@ -480,8 +487,26 @@ def route_context(ctx, params, user_id):
     )
     if ctx["duplicate"]:
         return
+    if deleting:
+        # Confirmation is bound to this editor and this exact stopped revision.
+        ctx.update(
+            delete_id=latest.pk,
+            signature=token(
+                [
+                    "route-delete",
+                    user_id,
+                    key,
+                    args,
+                    legacy,
+                    latest.pk,
+                    version,
+                    latest.status,
+                ]
+            ),
+        )
+        return
     pool = options(purpose, insurer, branch, manager)
-    existing = bool(history or answer["rule_id"])
+    existing = bool(latest or answer["rule_id"])
     can_enable = bool(disabled and not expired and checked_saved(saved, pool))
     if can_enable and saved.targets[0]["key"].startswith("history:"):
         # Historical channels remain unavailable to ordinary pickers while stopped.
@@ -492,19 +517,22 @@ def route_context(ctx, params, user_id):
             title="По истории запросов счетов",
             stamp=target["stamp"],
         )
-    selected_rule = saved if can_enable else current
+    # The effective company rule may differ from the branch rule being edited.
+    selected_rule = None if disabled or deleted else current
+    if can_enable:
+        selected_rule = saved
     rows, preferred = _recipient_choices(
         pool, selected, selected_rule, existing, manager_scope
     )
     mode = "new" if creating else "edit" if editing else "lookup"
     ctx.update(
-        history=visible_history(history, pool),
+        history=visible_history(history, pool) if latest else [],
         enable_targets=saved.targets if can_enable else None,
         pool=pool,
         route_rows=rows,
         preferred_count=preferred,
         replace_needed=existing,
-        inherited=bool(current and current.scope != key),
+        inherited=bool(not latest and current and current.scope != key),
         can_enable=can_enable,
         signature=token(
             [
@@ -584,9 +612,17 @@ def decide_route(request, ctx):
     if "until" in post:
         return HttpResponse("Срок действия нельзя изменить в этой форме.", status=400)
     targets = []
-    if ctx["expired"] and action not in ("blocked", "revoked"):
+    if ctx["deleting"]:
+        if action != "delete" or set(post) - {
+            "csrfmiddlewaretoken",
+            "action",
+            "signature",
+        }:
+            return HttpResponse(status=400)
+        action = "deleted"
+    elif ctx["expired"] and action not in ("blocked", "revoked"):
         return HttpResponse("Срок правила истёк. Включение недоступно.", status=409)
-    if action == "enable":
+    elif action == "enable":
         if not ctx["can_enable"]:
             return stale()
         targets = ctx["enable_targets"]
@@ -630,6 +666,24 @@ def decide_route(request, ctx):
         return HttpResponse(status=400)
     try:
         with transaction.atomic():
+            if action == "deleted":
+                latest = (
+                    Route.objects.select_for_update()
+                    .filter(scope=ctx["scope"])
+                    .order_by("-version")
+                    .first()
+                )
+                if (
+                    not latest
+                    or latest.pk != ctx["delete_id"]
+                    or latest.version != ctx["version"]
+                    or latest.status not in ("blocked", "revoked")
+                    or latest.purpose != ctx["purpose"]
+                    or latest.insurer_id != ctx["rule_insurer"]
+                    or latest.branch_id != ctx["branch_id"]
+                    or latest.payment_id != ctx["payment_id"]
+                ):
+                    return stale()
             written = Route.objects.create(
                 scope=ctx["scope"],
                 version=ctx["version"] + 1,
@@ -637,7 +691,7 @@ def decide_route(request, ctx):
                 insurer_id=ctx["rule_insurer"],
                 branch_id=ctx["branch_id"],
                 payment_id=ctx["payment_id"],
-                until=ctx["saved_until"],
+                until=None if action == "deleted" else ctx["saved_until"],
                 author_id=request.user.pk,
                 targets=targets,
                 status=action,
@@ -658,9 +712,11 @@ def decide_route(request, ctx):
         if ctx["creating"] and Route.objects.filter(scope=ctx["scope"]).exists():
             return _duplicate_response(request, ctx)
         return stale()
-    messages.success(
-        request, "Правило сохранено." if action == "active" else "Правило отключено."
-    )
+    message = {
+        "active": "Правило сохранено.",
+        "deleted": "Правило удалено. История изменений сохранена.",
+    }.get(action, "Правило отключено.")
+    messages.success(request, message)
     if ctx["editing"] or ctx["creating"]:
         return redirect(reverse("address_book:index") + "?" + ctx["catalog_query"])
     return redirect(request.get_full_path())

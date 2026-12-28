@@ -1,4 +1,5 @@
 """Side-effect free resolution. A route never authorizes dispatch."""
+from collections import defaultdict
 from types import SimpleNamespace
 
 from django.core.exceptions import ValidationError
@@ -216,8 +217,74 @@ def forward_manager_scope(branch_id, manager_id):
     return f"forward:None:{branch_id}:None:m:{manager_id}"
 
 
+def request_inherits(rule, previous):
+    """Only disabling an actual branch exception can restore insurer coverage."""
+    return (
+        rule.purpose == "request"
+        and rule.status == "blocked"
+        and rule.branch_id is not None
+        and rule.insurer_id is not None
+        and rule.payment_id is None
+        and rule.scope == f"request:{rule.insurer_id}:{rule.branch_id}:None"
+        and previous is not None
+        and previous.scope == rule.scope
+        and previous.status == "active"
+        and previous.insurer_id == rule.insurer_id
+        and previous.branch_id == rule.branch_id
+        and previous.payment_id is None
+        and previous.version + 1 == rule.version
+        and not (rule.until and rule.until < timezone.localdate())
+        and not (previous.until and previous.until < timezone.localdate())
+    )
+
+
+def route_winners(history, exact):
+    """Rank matching scopes. Each history[scope] is ordered by version descending.
+
+    exact is the eligible manager scope for forwarding, otherwise None.
+    """
+    # Discard the whole scope, never just its deletion marker.
+    latest = {
+        scope: chain[0]
+        for scope, chain in history.items()
+        if chain and not (chain[0].status == "deleted" and chain[0].targets == [])
+    }
+    if not latest:
+        return []
+
+    def priority(r):
+        return (
+            bool(r.payment_id),
+            r.scope == exact,
+            bool(r.branch_id),
+            bool(r.insurer_id),
+        )
+
+    top = max(map(priority, latest.values()))
+    winners = [r for r in latest.values() if priority(r) == top]
+    if len(winners) == 1:
+        rule = winners[0]
+        chain = history[rule.scope]
+        if len(chain) > 1 and request_inherits(rule, chain[1]):
+            common = latest.get(f"request:{rule.insurer_id}:None:None")
+            if (
+                common
+                and common.insurer_id == rule.insurer_id
+                and not common.branch_id
+                and not common.payment_id
+            ):
+                return [r for r in latest.values() if priority(r) == priority(common)]
+    return winners
+
+
 def suggest(
-    *, purpose, insurer_id=None, branch_id=None, manager_id=None, payment_id=None
+    *,
+    purpose,
+    insurer_id=None,
+    branch_id=None,
+    manager_id=None,
+    payment_id=None,
+    changed=None,
 ):
     result = dict(to=[], cc=[], ready=False, rule_id=None, version=None)
 
@@ -250,22 +317,21 @@ def suggest(
                 scope=exact, payment_id=None, branch_id=branch_id, insurer_id=None
             )
         rules = rules.filter(eligible)
-    latest = {}
+    history = defaultdict(list)
     for rule in rules.order_by("-version"):
-        latest.setdefault(rule.scope, rule)
-    if not latest:
+        history[rule.scope].append(rule)
+    if changed is not None:
+        # A delayed callback must not close questions for newer revisions or
+        # payments already covered by another (e.g. more specific) rule.
+        chain = history.get(changed.scope)
+        if not chain or chain[0].pk != changed.pk:
+            return stop("Правило не применяется к этому взносу.")
+        before = route_winners({**history, changed.scope: chain[1:]}, exact)
+        if len(before) != 1 or before[0].scope != changed.scope:
+            return stop("Изменение не затрагивает этот взнос.")
+    winners = route_winners(history, exact)
+    if not winners:
         return stop("Нет подтверждённого правила для этого назначения.")
-
-    def priority(r):
-        return (
-            bool(r.payment_id),
-            r.scope == exact,
-            bool(r.branch_id),
-            bool(r.insurer_id),
-        )
-
-    top = max(map(priority, latest.values()))
-    winners = [r for r in latest.values() if priority(r) == top]
     if len(winners) != 1:
         return stop("Несколько правил одинаковой точности. Уточните получателей.")
     rule = winners[0]
@@ -274,6 +340,14 @@ def suggest(
         return stop("Правило отозвано или приостановлено.")
     if rule.until and rule.until < timezone.localdate():
         return stop("Срок правила истёк.")
+    if not isinstance(rule.targets, list) or any(
+        not isinstance(t, dict)
+        or not isinstance(t.get("key"), str)
+        or t.get("role") not in ("to", "cc")
+        or not isinstance(t.get("stamp"), list)
+        for t in rule.targets
+    ):
+        return stop("Проверьте состав получателей правила.")
     pool = options(purpose, insurer_id, branch_id, manager_id)
     if (
         purpose == "forward"

@@ -91,7 +91,7 @@ def test_disabled_restore_and_correction(sample, client):
     grant(user)
     i.email_secondary = "cc@example.org"
     i.save()
-    add(i)
+    common = add(i)
     rule = add(i, a, keys=("email_secondary", "email_primary"))
     url = (
         BOOK
@@ -100,9 +100,11 @@ def test_disabled_restore_and_correction(sample, client):
     args = dict(purpose="request", insurer_id=i.pk, branch_id=a.pk)
     response = submit(client, url, action="blocked")
     assert response.url == BOOK + f"&filter_purpose=request&filter_branch={a.pk}"
-    assert not suggest(**args)["ready"]
+    assert suggest(**args)["rule_id"] == common.pk
     catalog = client.get(response.url).context["catalog"]
-    assert not catalog["rows"] and len(catalog["disabled"]) == 1
+    (shared,) = catalog["rows"]
+    assert shared["branch"] is None and shared["to"] == [i.email_primary]
+    assert len(catalog["disabled"]) == 1
     partial = render_to_string(
         "address_book/route_disabled.html",
         dict(book=URL, catalog=catalog, confirm=True),
@@ -120,7 +122,7 @@ def test_disabled_restore_and_correction(sample, client):
     page = client.get(edit)
     assert page.context["can_enable"] and "Включить правило" in page.content.decode()
     assert submit(client, edit, action="enable", to="email_primary").status_code == 409
-    assert not suggest(**args)["ready"]
+    assert suggest(**args)["rule_id"] == common.pk
     assert (
         submit(
             client, edit, action="enable", to="email_secondary", cc="email_primary"

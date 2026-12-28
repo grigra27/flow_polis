@@ -167,13 +167,19 @@ def review(month, today, user):
     notes = history_notes(
         {k: g for k, g in groups.items() if g["ready"] < len(g["cases"])}
     )
+    newer = Route.objects.filter(
+        scope=OuterRef("scope"), version__gt=OuterRef("version")
+    )
     existing = set(
         Route.objects.filter(
+            ~Exists(newer),
             purpose="request",
             payment_id=None,
             insurer_id__in={k[0] for k in groups},
             branch_id__in={k[1] for k in groups},
-        ).values_list("insurer_id", "branch_id")
+        )
+        .exclude(status="deleted")
+        .values_list("insurer_id", "branch_id")
     )
     for key, group in groups.items():
         group["history"] = notes.get(key)

@@ -83,7 +83,7 @@ class SourceRecord(models.Model):
 
 
 class Route(models.Model):
-    """Append a revision even for revocation. Never fall through a stopped rule."""
+    """Append-only revisions by scope. Deletion retires the entire chain."""
 
     purpose = models.CharField(max_length=16)
     insurer = models.ForeignKey("insurers.Insurer", null=True, on_delete=models.PROTECT)

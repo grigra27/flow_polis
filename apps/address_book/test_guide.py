@@ -36,6 +36,22 @@ def guide(client):
     return url, contact, email, branch
 
 
+@pytest.mark.parametrize("enabled, staff", [(True, True), (True, False), (False, True)])
+def test_shared_navigation(client, settings, enabled, staff):
+    settings.DIGITAL_EMPLOYEES_ENABLED = enabled
+    client.force_login(User.objects.create_user("reader", is_staff=staff))
+    menus = []
+    for tab in ("contacts", "route", "help"):
+        response = client.get(reverse("address_book:index"), {"tab": tab})
+        assert response.status_code == 200
+        menu = (
+            response.content.decode().split('id="navbarNav"', 1)[1].split("</ul>", 1)[0]
+        )
+        assert ("Цифровые сотрудники" in menu) == (enabled and staff)
+        menus.append(menu)
+    assert menus[0] == menus[1] == menus[2]
+
+
 def test_help_permissions(guide, client):
     url, c, email, branch = guide
     help_url = reverse("address_book:index") + "?tab=help"
@@ -47,7 +63,7 @@ def test_help_permissions(guide, client):
     assert "Как удалить контакт или вернуть его?" in admin.content.decode()
     for page in (admin, client.get(url)):
         assert "Правила переписки" in page.content.decode()
-        assert "Цифровые сотрудники" not in page.content.decode()
+        assert "Цифровые сотрудники" not in page.content.decode().split("</nav>", 1)[1]
     assert (
         "Подтвердить контакт" in admin.content.decode()
         and "filter=later" in admin.content.decode()

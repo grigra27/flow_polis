@@ -54,8 +54,6 @@ def permissions(user):
 
 
 def page(request, **context):
-    if context.get("tab") in ("route", "help"):
-        context["can_view_digital_employees"] = False
     return render(
         request, "address_book/index.html", {**permissions(request.user), **context}
     )

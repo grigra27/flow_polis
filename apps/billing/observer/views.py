@@ -20,7 +20,7 @@ from .delivery import PREPARATION, SMTP_ACCEPTED
 
 from ..models import BillingPeriod
 from ..services import add_months, parse_period_code, visible_period_months
-from . import attention, guidance, questions, journey, month_plan
+from . import attention, guidance, questions, journey, month_plan, month_summary
 from .invoice_list import annotate_page, display_result
 from .service import FORWARD, STATES, observe_month
 from .waiting import annotate_waiting
@@ -86,8 +86,11 @@ def _work_sort(row):
     return (row.attention_priority, state != "mine", due or date.max, row.payment.pk)
 
 
-def _selection(request, month, rows, period, today):
-    params = request.GET
+def _selection(request, month, rows, period, today, *, desk=False):
+    archived = bool(period and period.status == BillingPeriod.STATUS_ARCHIVED)
+    requested = request.GET.get("scope")
+    month_scope = not archived and requested in month_summary.LABELS
+    params = {} if month_scope else request.GET
     branches = {}
     insurers = {}
     selected = []
@@ -128,21 +131,29 @@ def _selection(request, month, rows, period, today):
         if params.get(key):
             options.setdefault(params[key], "Нет в этом месяце")
 
-    # Resolve only requested cases matching the ordinary filters. The existing
-    # reader checks the viewer, session and signed audience before disclosure.
-    requests = [r for r in selected if r.state == "requested" and len(r.letters) == 1]
+    # The month totals and the list share one classification, including decisions
+    # and only those invoice results the signed reader allows this viewer to see.
+    candidates = rows if desk and not archived else selected
+    requests = [r for r in candidates if r.state == "requested" and len(r.letters) == 1]
     if requests:
         annotate_page(request, month, period, requests)
-    for row in selected:
+    for row in candidates:
         attention.classify(row, today, invoice_tone=getattr(row, "invoice_tone", None))
-    selected, departed = questions.filter_rows(
-        request,
-        month,
-        selected,
-        rows,
-        today,
-        bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
+    handled, departed = questions.filter_rows(
+        request, month, candidates, rows, today, archived
     )
+    if params.get("handler") in {"mine", "free"}:
+        visible_ids = {r.payment.pk for r in handled}
+        selected = [r for r in selected if r.payment.pk in visible_ids]
+    summary = (
+        month_summary.groups(rows) if not archived and (desk or month_scope) else {}
+    )
+    if month_scope:
+        departed = []
+        for row in rows:
+            row.held_by_other = row._open_question and (
+                not row.question or row.question.state == "other"
+            )
     selected.sort(key=lambda row: row.attention_priority)
     todo = sorted(
         (r for r in selected if r.question and r.question.state in {"mine", "free"}),
@@ -157,14 +168,21 @@ def _selection(request, month, rows, period, today):
         "review": ("Нужно проверить", [r for r in selected if r.visible_issues]),
     }
     attention_groups = attention.groups(selected)
-    scopes = {**groups, **attention_groups}
+    scopes = {**groups, **attention_groups, **summary}
     scopes["inbox"] = ("Требуют решения", todo)
     filters = ("branch", "insurer", "owner", "state", "cluster")
     filtered = bool(search or any(params.get(name) for name in filters))
-    scope = params.get("scope", "all" if filtered else "inbox")
+    scope = requested if requested is not None else ("all" if filtered else "inbox")
     if scope not in scopes:
         scope = "all"
     return scopes[scope][1], {
+        "month_summary": [
+            (key, label, len(items)) for key, (label, items) in summary.items()
+        ],
+        "month_scope": month_scope,
+        "personal_queue": bool(
+            summary and len(summary["month_decision"][1]) != len(todo)
+        ),
         "departed_questions": departed,
         "scope": scope,
         "scope_label": scopes[scope][0],
@@ -216,8 +234,9 @@ def _month_strip(month, today):
 
 
 def _list_context(request, month, rows, period, today):
-    selected, details = _selection(request, month, rows, period, today)
-    page = Paginator(selected, PAGE_SIZE).get_page(request.GET.get("page"))
+    selected, details = _selection(request, month, rows, period, today, desk=True)
+    size = max(1, len(selected)) if details["month_scope"] else PAGE_SIZE
+    page = Paginator(selected, size).get_page(request.GET.get("page"))
     archives = list(
         BillingPeriod.objects.filter(status=BillingPeriod.STATUS_ARCHIVED).order_by(
             "-year", "-month"

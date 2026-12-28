@@ -6,9 +6,9 @@
 {% if first %}
 <section class="ob-panel ob-priority" aria-labelledby="first-case">
     <div>
-        <div class="mgr-page-kicker">С чего начать · {% if first.paid_mark %}сверить оплату{% else %}{% if first.requested %}передача в Альянс{% else %}запрос в СК{% endif %} до {{ first.date|date:"d.m.Y" }}{% endif %}</div>
+        <div class="mgr-page-kicker">С чего начать · {% if first.paid_mark %}сверить оплату{% else %}{% if first.requested %}проверить ответ страховщика{% else %}запрос в СК до {{ first.date|date:"d.m.Y" }}{% endif %}{% endif %}</div>
         <h2 id="first-case">{{ first.insurer.insurer_name }} · {{ first.branch.branch_name }}</h2>
-        <p>{% if first.reason %}{{ first.reason }}{% elif first.missing %}Проверьте контакт страховщика и правило запроса. Взносов без подтверждённого адреса в этой группе — {{ pairs.0.missing }}.{% elif first.requested %}Запрос уже отправлен. {% if first.future %}Уточните адресатов в Альянсе.{% else %}Сверьте результат в карточке.{% endif %}{% elif first.date > today %}Адрес запроса подтверждён. Дождитесь срока запроса.{% else %}Сверьте задачу и переписку перед запросом.{% endif %}</p>
+        <p>{% if first.reason %}{{ first.reason }}{% elif first.missing %}Проверьте контакт страховщика и правило запроса. Взносов без подтверждённого адреса в этой группе — {{ pairs.0.missing }}.{% elif first.requested %}Запрос уже отправлен. Откройте карточку и проверьте ответ страховщика.{% elif first.date > today %}Адрес запроса подтверждён. Дождитесь срока запроса.{% else %}Сверьте задачу и переписку перед запросом.{% endif %}</p>
         {% if first.status == "mine" %}<small>Вы разбираете этот вопрос.</small>{% elif first.status == "other" %}<small>Вопрос в работе{% if first.owner %} · {{ first.owner }}{% endif %}</small>{% endif %}
     </div>
     <a class="ob-priority-link" href="{% url 'digital_employees:payment' first.pk %}?period={{ first.code }}#question">{% if first.status == "mine" %}Продолжить проверку{% else %}Открыть взнос{% endif %} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
@@ -35,9 +35,9 @@
         <div class="ob-obstacles">
             <div><strong>{{ totals.missing }}</strong><span>Уточнить адрес запроса<small>Групп по страховщику и филиалу · {{ missing_pairs }}</small></span></div>
             <div><strong>{{ totals.blocked }}</strong><span>Проверить по другой причине<small>Сверить задачу, оплату или историю</small></span></div>
-            <div><strong>{{ totals.future }}</strong><span>Уточнить адресатов в Альянсе<small>Для передачи счёта. Запросу не мешает.</small></span></div>
+            <div><strong>{{ totals.future }}</strong><span>Пока нет адресатов в Альянсе<small>Они понадобятся после получения счёта.</small></span></div>
         </div>
-        <p class="ob-muted">Срок и готовность показаны отдельно. Пока срок не наступил, уже можно сверить адреса. Одному взносу могут потребоваться оба правила.</p>
+        <p class="ob-muted">Для запроса достаточно подтвердить адрес страховщика. Если адресат в Альянсе ещё не выбран, Билли уточнит его перед передачей счёта.</p>
     </div>
 </section>
 {% else %}
@@ -67,7 +67,7 @@
                 <div class="ob-case">
                     <div>
                         <strong{% if c.date < today %} class="ob-late"{% endif %}>{{ c.date|date:"d.m.Y" }}</strong>
-                        <small>{% if c.paid_mark %}Сверка{% elif c.requested %}Передача{% else %}Запрос{% endif %}</small>
+                        <small>{% if c.paid_mark %}Сверка{% elif c.requested %}Проверка ответа{% else %}Запрос{% endif %}</small>
                     </div>
                     <div>
                         <a href="{% url 'digital_employees:payment' c.pk %}?period={{ c.code }}#question">{{ c.number|default:"Открыть взнос" }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
@@ -80,7 +80,7 @@
                         {% elif c.requested %}Запрос отправлен
                         {% else %}Адрес запроса выбран{% endif %}
                         {% if c.manual %}<small class="ob-alert">Адрес из правила отсутствует в карточке страховщика. Проверьте ответ вручную, без повторного запроса.</small>{% endif %}
-                        {% if c.future %}<small><a href="{{ book }}?tab=route&amp;purpose=forward&amp;payment={{ c.pk }}&amp;insurer={{ c.insurer.pk }}&amp;branch={{ c.branch.pk }}&amp;manager={{ c.manager|default:'' }}">Уточнить получателей в Альянсе</a></small>{% endif %}
+                        {% if c.future %}<small><a href="{{ book }}?tab=route&amp;purpose=forward&amp;payment={{ c.pk }}&amp;insurer={{ c.insurer.pk }}&amp;branch={{ c.branch.pk }}&amp;manager={{ c.manager|default:'' }}">На будущее · Правило передачи в Альянс</a></small>{% endif %}
                     </div>
                 </div>
                 {% endfor %}

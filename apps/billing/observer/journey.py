@@ -52,7 +52,7 @@ def annotate(row, draft=None):
         steps.append(Step("Сверка", "Нет доступного результата.", "unknown"))
     if row.state == "requested" and not row.forwards:
         rule = getattr(row, "destinations", {}).get("forward")
-        if rule is not None:
+        if getattr(row, "forward_due", False) and rule is not None:
             steps.append(
                 Step(
                     "Адресаты в Альянсе",
@@ -62,7 +62,7 @@ def annotate(row, draft=None):
                     "confirmed" if rule else "attention",
                 )
             )
-            if not rule and status == "preliminary" and tone == "requested":
+            if not rule:
                 row.journey_summary = "Получатели в Альянсе не подтверждены"
         if draft and draft["prepared"]:
             steps.append(

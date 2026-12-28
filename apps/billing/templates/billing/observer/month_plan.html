@@ -1,14 +1,14 @@
 {% load currency_filters insurer_tags %}
 <section id="bd-plan" class="bd-board" aria-labelledby="bd-plan-title">
     <div class="bd-head">
-        <h2 id="bd-plan-title">План на месяц <span>{{ month_plan|length }}</span></h2>
+        <h2 id="bd-plan-title">План запросов <span>{{ month_plan|length }}</span></h2>
         <a href="#ob-worklist" class="bp-jump">К вопросам <i class="bi bi-arrow-up" aria-hidden="true"></i></a>
     </div>
-    <p class="bp-caption">{{ month|date:"F Y"|capfirst }} · Срок запроса — за 14 дней до даты взноса.</p>
+    <p class="bp-caption">{{ month|date:"F Y"|capfirst }} · Срок запроса — за 14 дней до взноса. В план могут попасть и взносы следующего месяца.</p>
     {% if next_questions %}
     <a class="bp-next" href="?period={{ following|date:'Y-m' }}&amp;scope=inbox#ob-worklist">
         <i class="bi bi-chat-left-text" aria-hidden="true"></i>
-        <span>Запросить в этом месяце · Вопросы по взносам за {{ following|date:"F"|lower }} ({{ next_questions }})</span>
+        <span>Запросить в этом месяце · Требуют решения по взносам за {{ following|date:"F"|lower }} ({{ next_questions }})</span>
         <i class="bi bi-arrow-right" aria-hidden="true"></i>
     </a>
     {% endif %}

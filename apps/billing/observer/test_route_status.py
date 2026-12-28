@@ -51,6 +51,7 @@ def test_february_reconciliation_before_pagination(admin, monkeypatch):
         result = admin.get(index(), query | {"scope": "addresses"})
         assert totals(result) == dict(help=1, addresses=35, info=0, waiting=0)
         assert [i["request"] for i in result.context["missing_routes"]] == [26, 9]
+        assert not any(i["forward"] for i in result.context["missing_routes"])
         assert result.context["page"].paginator.count == 35
         assert "ближайший срок 27.01.2027" in result.content.decode()
         for p, expected in ((ready[0], True), (missed[0], False)):
@@ -63,7 +64,9 @@ def test_february_reconciliation_before_pagination(admin, monkeypatch):
                 html = response.content.decode()
                 assert "Адресат не подтверждён" not in html
                 assert ("адрес выбран" in html) == expected
-                assert ("адресаты выбраны" in html) == expected
+                assert (
+                    "адресаты выбраны" not in html and "уточните адресатов" not in html
+                )
                 assert "@example.org" not in html
                 assert "address_groups" not in response.context
 
@@ -91,11 +94,14 @@ def test_approval_exclusion_and_independent_forwarding(reviewer, monkeypatch):
         if user:
             reviewer.force_login(user)
         with read_only(monkeypatch):
-            result = reviewer.get(index(), MONTH, secure=True)
+            inbox = reviewer.get(index(), MONTH, secure=True)
+            assert [r.payment.pk for r in inbox.context["page"]] == [q.pk]
+            result = reviewer.get(index(), MONTH | {"scope": "all"}, secure=True)
             rows = {r.payment.pk: r for r in result.context["page"]}
             assert rows[p.pk].destinations == dict(request=True, forward=False)
             assert rows[q.pk].destinations == dict(request=False, forward=True)
-            assert all(r.attention == "addresses" for r in rows.values())
+            assert not rows[p.pk].attention and rows[q.pk].attention == "addresses"
+            assert all(not r.forward_due for r in rows.values())
             for payment in (p, q):
                 card = reviewer.get(detail(payment), MONTH, secure=True)
                 assert card.context["row"].destinations == rows[payment.pk].destinations

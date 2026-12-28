@@ -24,7 +24,6 @@ from .test_observer import (
     make_payment,
     read_only,
 )
-from .test_route_status import forward_rule
 
 pytestmark = pytest.mark.django_db
 
@@ -51,7 +50,7 @@ def question(client, p):
     return q
 
 
-def test_claim_repeat_correct_two_addresses_and_ownership(admin, monkeypatch):
+def test_claim_repeat_correct_address_then_status_and_ownership(admin, monkeypatch):
     p = make_payment()
     pair(p)
     user = User.objects.create_user("other", is_staff=True)
@@ -87,19 +86,22 @@ def test_claim_repeat_correct_two_addresses_and_ownership(admin, monkeypatch):
         and item["since"] == mine.since
     )
     route(p, "email_primary")
+    # An independent discrepancy replaces the resolved address question.
+    task = BillingTask.objects.filter(pk=p.billing_task.pk)
+    task.update(status=BillingTask.STATUS_REQUESTED)
     assert question(admin, p).title == mine.title
     assert (
         post(admin, p, same.token, "return", "Исправил правило СК").status_code == 302
     )
     next_q = question(admin, p)
-    assert next_q.state == "free" and "Альянс" in next_q.title
+    assert next_q.state == "free" and "статус" in next_q.title
     assert (
         not next_q.history[0]["open"]
         and "другой вопрос" in next_q.history[0]["outcome"]
     )
     assert post(other, p, question(other, p).token).status_code == 302
     before = question(other, p)
-    forward_rule(p)
+    task.update(status=BillingTask.STATUS_TO_REQUEST)
     with read_only(monkeypatch):
         assert question(other, p).state == "mine"
         listed = other.get(index(), MONTH | {"handler": "mine"}, secure=True)
@@ -110,10 +112,7 @@ def test_claim_repeat_correct_two_addresses_and_ownership(admin, monkeypatch):
             .paginator.count
             == 0
         )
-    assert (
-        post(other, p, before.token, "return", "Подтвердил получателей").status_code
-        == 302
-    )
+    assert post(other, p, before.token, "return", "Уточнил статус").status_code == 302
     done = question(admin, p)
     assert done.state == "done" and not done.token and len(done.history) == 3
     assert "Срок запроса" in done.history[0]["next_step"]
@@ -147,9 +146,11 @@ def test_access_csrf_stale_reason_and_filters(admin, settings):
     settings.DIGITAL_EMPLOYEES_ENABLED = False
     assert post(admin, p, token).status_code == 404
     settings.DIGITAL_EMPLOYEES_ENABLED = True
-    route(p, "email_primary")
+    rule = route(p, "email_primary", payment=p.pk)
     assert post(admin, p, token).status_code == 409
-    assert not Event.objects.exists()
+    assert not Event.objects.exists() and not question(admin, p)
+    rule.status = "revoked"
+    rule.save(update_fields=["status"])
     assert post(admin, p, question(admin, p).token).status_code == 302
     for handler, want in [("mine", [p.pk]), ("free", [second.pk])]:
         result = admin.get(index(), MONTH | {"handler": handler}, secure=True)

@@ -193,19 +193,23 @@ def test_manual_reply_notice_is_not_a_request_blocker(admin, monkeypatch):
         assert "outside@example.org" not in page.content.decode()
 
 
-def test_earlier_unresolved_transfer_precedes_future_request(admin, monkeypatch):
+def test_missing_future_route_does_not_promote_waiting_request(admin, monkeypatch):
     later = make_payment("Срок впереди", due=date(2027, 1, 31))
     earlier = make_payment(
         "Срочная передача", city="Речной", due=date(2027, 1, 4), status="requested"
     )
     make_email(earlier, "sent", attempts=("sent",))
     response = screen(admin, monkeypatch)
-    assert response.context["first"]["pk"] == earlier.pk
-    assert (
-        response.context["first"]["future"] and not response.context["first"]["missing"]
+    assert response.context["first"]["pk"] == later.pk
+    assert response.context["totals"]["future"] == 2
+    assert all(
+        c["pk"] != earlier.pk
+        for group in response.context["pairs"]
+        for c in group["cases"]
     )
     forward_rule(earlier)
-    assert screen(admin, monkeypatch).context["first"]["pk"] == later.pk
+    updated = screen(admin, monkeypatch).context
+    assert updated["first"]["pk"] == later.pk and updated["totals"]["future"] == 1
 
 
 def test_group_links_open_without_exposing_recipients(admin, monkeypatch):

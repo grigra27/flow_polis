@@ -19,7 +19,6 @@ from .test_observer import (
 )
 from .test_questions import question, post
 from .test_book_rules import route, pair
-from .test_route_status import forward_rule
 from ..models import BillyQuestionEvent as Event
 
 pytestmark = pytest.mark.django_db
@@ -113,10 +112,7 @@ def test_rules_and_other_cases(admin):
     assert not Event.objects.exists()
     route(p, "email_primary")
     assert post(admin, p, q.direct, "decide", choice="check").status_code == 302
-    assert question(admin, p).mode == "forward_rule"
-    q = question(admin, p)
-    forward_rule(p)
-    assert post(admin, p, q.direct, "decide", choice="check").status_code == 302
+    assert Event.objects.get().reason == "request_rule"
     assert question(admin, p).state == "done" and p.pk not in inbox(admin)
 
 

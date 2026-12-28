@@ -3,6 +3,8 @@
     {% if item.state == "pending" %}
     <small>Запрос в СК · {% if item.destinations.request %}<span class="text-success">адрес выбран</span>{% else %}<span class="ob-alert">уточните адрес</span>{% endif %}</small>
     {% endif %}
+    {% if item.forward_due %}
     <small>В Альянс · {% if item.destinations.forward %}<span class="text-success">адресаты выбраны</span>{% else %}<span class="ob-alert">уточните адресатов</span>{% endif %}</small>
+    {% endif %}
 </div>
 {% endif %}

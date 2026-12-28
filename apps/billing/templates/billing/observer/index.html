@@ -26,10 +26,12 @@
     {% endif %}
 </nav>
 {% endwith %}
+{% if month_summary %}{% include "billing/observer/month_summary.html" %}{% endif %}
 <section class="bd-board" id="ob-worklist" aria-labelledby="bd-queue">
     <div class="bd-head">
-        <h2 id="bd-queue">{% if scope == "inbox" %}{% if request.GET.handler == "mine" %}У меня в работе{% elif request.GET.handler == "free" %}Свободные вопросы{% else %}Требуют решения{% endif %}{% elif scope == "all" %}Все взносы{% else %}{{ scope_label }}{% endif %} <span>{{ page.paginator.count }}</span></h2>
-        {% if month_plan != None %}<a class="bd-control" href="#bd-plan">К плану на месяц <i aria-hidden="true" class="bi bi-arrow-down"></i></a>{% endif %}
+        <h2 id="bd-queue">{% if scope == "inbox" %}{% if request.GET.handler == "mine" %}У меня в работе{% elif request.GET.handler == "free" %}Свободные вопросы{% elif personal_queue %}Ваши и свободные вопросы{% else %}Требуют решения{% endif %}{% elif scope == "all" %}Все взносы{% else %}{{ scope_label }}{% endif %} <span>{{ page.paginator.count }}</span></h2>
+        {% if month_scope %}<a class="bd-control" href="?period={{ code }}"><i aria-hidden="true" class="bi bi-arrow-left"></i> К рабочему столу</a>{% endif %}
+        {% if month_plan != None %}<a class="bd-control" href="#bd-plan">К плану запросов <i aria-hidden="true" class="bi bi-arrow-down"></i></a>{% endif %}
     </div>
     <nav class="bd-tabs" aria-label="Рабочий список">
         <a href="{% querystring scope='inbox' handler=None page=None period=code %}" {% if scope == 'inbox' and request.GET.handler != 'mine' and request.GET.handler != 'free' %}aria-current="page"{% endif %}>Вопросы {{ employee.name|default:"Билли" }}{% if scope != "inbox" and queue_count and not request.GET.handler %} · {{ queue_count }}{% endif %}</a>
@@ -38,7 +40,7 @@
         <a href="{% querystring scope='waiting' handler=None page=None period=code %}" {% if scope == 'waiting' %}aria-current="page"{% endif %}>Ждём ответа</a>
         <a href="{% querystring scope='all' handler=None page=None period=code %}" {% if scope == 'all' %}aria-current="page"{% endif %}>Все взносы</a>
     </nav>
-    {% include "billing/observer/desk_filters.html" %}
+    {% if not month_scope %}{% include "billing/observer/desk_filters.html" %}{% endif %}
     {% if departed_questions %}
     <section class="ob-q-departed" aria-labelledby="ob-outside">
         <h3 id="ob-outside">У вас в работе · вне списка взносов</h3>
@@ -87,8 +89,9 @@
                     <div class="bd-line">
                         <span class="bd-symbol" aria-hidden="true"><i class="bi {% if 'Риск дубля' in item.issues.0 %}bi-files{% elif item.guidance.target == 'request_rule' or item.guidance.target == 'forward_rule' or item.attention == 'addresses' %}bi-envelope{% elif item.waiting %}bi-clock{% elif item.attention == 'help' %}bi-exclamation-circle{% else %}bi-file-earmark-text{% endif %}"></i></span>
                         <div>
-                            <a class="bd-question" href="{{ card_url }}{{ card_filters }}">{% if q.state == "mine" and q.title and item.attention != "help" and item.attention != "addresses" %}{{ q.title }}{% else %}{{ item.guidance.question }}{% endif %}</a>
+                            <a class="bd-question" href="{{ card_url }}{{ card_filters }}">{% if item.held_by_other %}У коллеги в работе{% elif scope == "month_billy" and item.state == "pending" and item.deadline >= today %}Запрос в СК · {{ item.deadline|date:"d.m.Y" }}{% elif q.state == "mine" and q.title and item.attention != "help" and item.attention != "addresses" %}{{ q.title }}{% else %}{{ item.guidance.question }}{% endif %}</a>
                             <small>Полис {{ policy.policy_number|default:"без номера" }} · Взнос № {{ item.payment.installment_number }}</small>
+                            {% if not item.held_by_other %}
                             {% if 'Риск дубля' in item.issues.0 %}<small class="bd-danger">Риск дубля · Не отправляйте повторно</small>
                             {% elif item.state == 'pending' and item.deadline < today and item.proposal %}<small class="bd-warn">Срок запроса прошёл · {{ item.deadline|date:"d.m.Y" }}</small>
                             {% elif item.wait_until %}<small>Отложено</small>{% elif item.waiting.urgent or item.waiting.overdue or item.waiting.remind %}<small class="bd-warn">{{ item.waiting.elapsed|capfirst }}{% if item.waiting.overdue %} · срок прошёл{% endif %}</small>
@@ -111,6 +114,7 @@
                                 </div>
                             </details>
                             {% endif %}
+                            {% endif %}
                         </div>
                     </div>
                 </td>
@@ -129,6 +133,8 @@
         <div class="bd-empty">
         {% if empty_month %}
             <i class="bi bi-calendar3" aria-hidden="true"></i><strong>В этом месяце нет подходящих взносов по графику.</strong>
+        {% elif month_scope %}
+            <strong>В этой группе нет взносов</strong>
         {% elif filtered %}
             <i class="bi bi-search" aria-hidden="true"></i><strong>Нет совпадений</strong>
             <a href="?period={{ code }}&amp;scope={{ scope }}">Сбросить фильтры</a>

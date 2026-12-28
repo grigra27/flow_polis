@@ -146,7 +146,7 @@ def _invoice(row, status, forward_missing):
     )
 
 
-def _pending(row, today, request_missing, forward_missing):
+def _pending(row, today, request_missing):
     when = short_date(row.deadline)
     overdue = row.deadline < today
     timing = (
@@ -169,13 +169,6 @@ def _pending(row, today, request_missing, forward_missing):
             f"{timing} {reason}",
             "Выберите адрес для этого страховщика и филиала.",
             "request_rule",
-        )
-    if forward_missing:
-        return tip(
-            "Кому в Альянсе передать счёт?",
-            f"{timing} Адрес СК есть. Получатели в Альянсе не подтверждены.",
-            "Уточните, есть ли отдельное правило для менеджера сделки.",
-            "forward_rule",
         )
     if row.deadline <= today:
         return tip(
@@ -389,10 +382,8 @@ def annotate(row, today, *, archived, viewer_id):
     row.can_request_rule = active and row.state == "pending"
     destinations = getattr(row, "destinations", None) or {}
     missing_request = row.can_request_rule and destinations.get("request") is False
-    missing_forward = active and destinations.get("forward") is False
-    row.can_forward_rule = active and (
-        row.state == "requested" or (row.state == "pending" and missing_forward)
-    )
+    row.can_forward_rule = active and row.forward_due
+    missing_forward = row.can_forward_rule and destinations.get("forward") is False
     issues = [i for i in row.visible_issues if i != MULTIPLE]
     problems = dict(_problems(row, issues))
     guide = next(iter(problems.values()), None)
@@ -400,9 +391,7 @@ def annotate(row, today, *, archived, viewer_id):
     row.question_reasons = list(problems)
     if missing_request:
         row.question_reasons.append("request_rule")
-    if missing_forward and (
-        row.state == "pending" or getattr(row, "invoice_tone", None) == "requested"
-    ):
+    if missing_forward:
         row.question_reasons.append("forward_rule")
     if row.state == "pending" and row.deadline < today:
         row.question_reasons.append("overdue")
@@ -475,7 +464,7 @@ def annotate(row, today, *, archived, viewer_id):
             "history",
         )
     elif row.state == "pending":
-        guide = _pending(row, today, missing_request, missing_forward)
+        guide = _pending(row, today, missing_request)
     elif row.state == "requested":
         guide = _requested(row, missing_forward)
     else:

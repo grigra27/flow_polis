@@ -12,6 +12,14 @@ LABELS = {
 def classify(row, today, *, invoice_tone=None):
     only_address = row.issues == [MULTIPLE]
     destinations = getattr(row, "destinations", None)
+    # A request or a waiting period alone is not evidence of a received bill.
+    row.forward_due = bool(
+        row.state == "requested"
+        and invoice_tone == "requested"
+        and row.proposal
+        and not row.forwards
+        and not row.payment.alliance_paid
+    )
     row.visible_issues = [
         issue
         for issue in row.issues
@@ -55,14 +63,9 @@ def classify(row, today, *, invoice_tone=None):
         group, priority = "help", 2
     elif row.address_info_only:
         group, priority = "info", 4
-    elif row.state == "pending" and destinations and not all(destinations.values()):
+    elif row.state == "pending" and destinations and not destinations["request"]:
         group = "addresses"
-    elif (
-        row.state == "requested"
-        and invoice_tone == "requested"
-        and destinations
-        and not destinations["forward"]
-    ):
+    elif row.forward_due and destinations and not destinations["forward"]:
         group = "addresses"
     elif waiting:
         group = "waiting"
@@ -97,7 +100,7 @@ def missing_routes(rows):
             ),
         )
         pair["request"] += int(missing_request)
-        pair["forward"] += int(not r.destinations["forward"])
+        pair["forward"] += int(r.forward_due and not r.destinations["forward"])
         pair["deadline"] = min(pair["deadline"], due)
     return sorted(
         pairs.values(), key=lambda p: (p["deadline"], p["branch"], p["insurer"])

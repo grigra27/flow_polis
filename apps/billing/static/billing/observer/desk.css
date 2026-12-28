@@ -308,3 +308,26 @@
     .bp-branch { grid-column: 1 / -1; }
     .bp-entry > i { grid-column: 2; grid-row: 1; text-align: right; }
 }
+
+/* Payment month, independent of the request deadlines below the worklist. */
+.bm-summary { display: grid; gap: 10px; }
+.bm-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; }
+.bm-heading span { color: var(--muted); font-size: 13px; }
+.bm-summary nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.observer.bd-desk .bm-summary a {
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 16px; min-height: 62px; border-radius: 12px;
+    background: var(--soft); border: 1px solid #c7dcf8; color: var(--deep);
+    font-size: 14px; line-height: 1.25;
+}
+.bm-summary strong { margin-left: auto; color: var(--accent); font-size: 26px; font-variant-numeric: tabular-nums; }
+.bm-summary i { color: var(--accent); font-size: 12px; }
+.observer.bd-desk .bm-summary a:hover { text-decoration: none; border-color: var(--accent); }
+.observer.bd-desk .bm-summary a[aria-current] { color: white; background: var(--accent); border-color: var(--accent); }
+.bm-summary [aria-current] :is(strong, i) { color: inherit; }
+@media (max-width: 900px) {
+    .bm-summary nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .observer.bd-desk .bm-summary a { font-size: 13px; gap: 5px; padding: 8px 10px; }
+    .bm-summary strong { font-size: 21px; }
+    .bm-summary i { display: none; }
+}

@@ -1,0 +1,15 @@
+<section class="bm-summary" id="bd-month-summary" aria-labelledby="bm-title">
+    <div class="bm-heading">
+        <h2 id="bm-title">Неоплаченные взносы · {{ month|date:"F Y"|lower }}</h2>
+        <span>По дате взноса, независимо от срока запроса{% if filtered or request.GET.handler %} · Без учёта фильтров{% endif %}</span>
+    </div>
+    <nav aria-label="Взносы месяца по статусу">
+        {% for key,label,count in month_summary %}
+        <a data-scope="{{ key }}" href="?period={{ code }}&amp;scope={{ key }}"{% if scope == key %} aria-current="page"{% endif %}>
+            <span>{{ label }}</span>
+            <strong>{{ count }}</strong>
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+        </a>
+        {% endfor %}
+    </nav>
+</section>

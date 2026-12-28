@@ -76,7 +76,11 @@ def test_overdue_with_both_routes_unresolved_and_mixed_risk(
         row = same(admin, p, DEC)
         assert row.attention == "help" and row.guidance.target == "request_rule"
         assert "Срок запроса прошёл" in row.guidance.why
-        assert "несколько адресов" in row.guidance.why and "Альянсе" in row.guidance.why
+        assert (
+            "несколько адресов" in row.guidance.why
+            and "Альянсе" not in row.guidance.why
+        )
+        assert row.question_reasons == ["request_rule", "overdue"]
         danger = same(admin, risk)
         assert (
             danger.guidance.target == "history"

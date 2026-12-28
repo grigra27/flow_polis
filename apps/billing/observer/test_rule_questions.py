@@ -15,6 +15,9 @@ from . import rule_questions
 from .test_addresses import group, reviewer
 from .test_book_rules import pair, route
 from .test_observer import (
+    MONTH,
+    detail,
+    index,
     TODAY,
     OutboundEmail,
     PaymentSchedule,
@@ -59,6 +62,12 @@ def test_real_rule_form_rechecks_only_selected_operation(
     assert rule_questions.is_automatic(current)
     assert "@" not in current.outcome + current.next_step
     assert rule_questions.close_for_route(Route.objects.get().pk) == 0
+    row = reviewer.get(detail(p), MONTH, secure=True).context["row"]
+    assert not row.attention and not row.question_reasons
+    assert row.destinations == {"request": True, "forward": False}
+    assert p.pk not in {
+        r.payment.pk for r in reviewer.get(index(), MONTH, secure=True).context["page"]
+    }
     assert not OutboundEmail.objects.exists()
 
 

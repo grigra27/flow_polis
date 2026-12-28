@@ -37,7 +37,7 @@ def _items(context, rows, month, today):
             or not row.payment.policy.dfa_active
             or row.payment.alliance_paid
             or row.forwards
-            or row._open_question
+            or row._delivery_blocked
             or (row.question and row.question.state != "done")
             or (row.deadline < month and not row.requests)
         ):

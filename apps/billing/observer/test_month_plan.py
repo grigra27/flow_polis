@@ -193,3 +193,26 @@ def test_post_returns_to_a_card_in_the_signed_group(reviewer):
         )
         response = reviewer.post(endpoint, data, secure=True)
         assert response.url == detail(expected) + "?period=2027-01#addresses"
+
+
+def test_do_not_plan_a_request_blocked_by_a_previous_decision(admin, monkeypatch):
+    payment = make_payment("BLOCKED", due=date(2027, 1, 31))
+    ready(payment)
+    event = opened(payment)
+    event.open = False
+    event.decision_data = {"block_delivery": True}
+    event.save(update_fields=["open", "decision_data"])
+    with read_only(monkeypatch):
+        response = admin.get(index(), MONTH)
+        assert response.context["month_plan"] == []
+        assert (
+            not admin.get(index(), MONTH | {"scope": "month_billy"})
+            .context["page"]
+            .paginator.count
+        )
+        assert (
+            admin.get(index(), MONTH | {"scope": "month_all"})
+            .context["page"]
+            .paginator.count
+            == 1
+        )

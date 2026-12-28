@@ -101,7 +101,8 @@ def _month(request, today, month):
         counts["future"] += int(future)
         q = row.question
         active = q and q.state in ("mine", "other")
-        if requested and not (reason or future or active):
+        # Count future routing needs without promoting a waiting request.
+        if requested and not (reason or active or row.attention == "help"):
             continue
         policy = p.policy
         cases.append(

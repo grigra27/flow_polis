@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.policies.models import PaymentSchedule
 from . import directions
 from .directory import directory
-from .models import Route
+from .models import Channel, Route
 from .services import (
     PURPOSES,
     forward_manager_scope,
@@ -41,9 +41,61 @@ def _current(disabled=False):
     )
 
 
+def _channel_ids(target):
+    key = target["key"]
+    if key.startswith("channel:"):
+        return (int(key.split(":")[1]),)
+    if key.startswith("history:"):
+        # A validated history rule can reference several cards for one mailbox.
+        return tuple(item[0] for item in target["stamp"][4])
+    return ()
+
+
+def _label_recipients(ctx, entries):
+    """Decorate only the catalog, using identities already validated by suggest."""
+    ids = {pk for _, targets in entries for t in targets for pk in _channel_ids(t)}
+    channels = Channel.objects.filter(
+        pk__in=ids,
+        kind="email",
+        status="active",
+        private=False,
+        contact__status="active",
+        contact__private=False,
+    ).values_list("pk", "value", "contact__name", "contact__department")
+    names = {
+        (pk, value.strip().casefold()): name or department
+        for pk, value, name, department in channels
+    }
+    managers = {m.pk: m for m in ctx["managers"]}
+
+    def label(target, email, branch):
+        key = target["key"]
+        if key in ("manager", "backup") or key.startswith("fixed:"):
+            manager = managers.get(target["stamp"][1])
+            if manager and manager.email.strip().casefold() == email.casefold():
+                return manager.full_name or manager.name
+            return ""
+        if key.startswith("branch:") and branch:
+            return branch.branch_name
+        labels = (names.get((pk, email.casefold())) for pk in _channel_ids(target))
+        return " · ".join(dict.fromkeys(name for name in labels if name))
+
+    for row, targets in entries:
+        # Within each role, suggest keeps target order, including mixed To/Cc.
+        columns = {"to": [], "cc": []}
+        live = {role: iter(row[role]) for role in columns}
+        for target in targets:
+            role = target["role"]
+            email = next(live[role])
+            columns[role].append((label(target, email, row["branch"]), email))
+        row["recipient_columns"] = (("Кому", columns["to"]), ("Копия", columns["cc"]))
+
+
 def _rows(ctx, back, disabled=False):
-    for row, _ in _entries(ctx, back, disabled):
-        yield row
+    entries = list(_entries(ctx, back, disabled))
+    if entries and not disabled:
+        _label_recipients(ctx, entries)
+    return [row for row, _ in entries]
 
 
 def _coverage_key(rule):
@@ -251,7 +303,7 @@ def catalog(ctx, insurer, branch, purpose=None, direction=None):
         back_purpose=purpose,
         back_direction=direction,
     )
-    rows = list(_rows(ctx, back))
+    rows = _rows(ctx, back)
     selected = {
         "purpose": purpose,
         "direction": direction,

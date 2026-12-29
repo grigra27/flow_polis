@@ -1,5 +1,5 @@
 {% load static insurer_tags %}
-<link rel="stylesheet" href="{% static 'address_book/route_catalog.css' %}?v=66a">
+<link rel="stylesheet" href="{% static 'address_book/route_catalog.css' %}?v=68a">
 <section class="route-catalog" aria-labelledby="route-heading">
     <div class="book-line">
         <div>
@@ -73,8 +73,17 @@
                     {% include "address_book/route_branch.html" with selected=catalog.selected_branch %}
                     {% if row.manager %}<small>{% if row.manager_scope %}Только менеджер{% else %}Менеджер{% endif %} · {{ row.manager.full_name|default:row.manager }}</small>{% endif %}
                 </td>
-                <td><span class="rc-label">Кому</span>{% for email in row.to %}<div>{{ email }}</div>{% endfor %}</td>
-                <td><span class="rc-label">Копия</span>{% for email in row.cc %}<div>{{ email }}</div>{% empty %}<small>Без копии</small>{% endfor %}</td>
+                {% for heading, recipients in row.recipient_columns %}
+                <td>
+                    <span class="rc-label">{{ heading }}</span>
+                    {% for name, email in recipients %}
+                    <div class="rc-recipient">
+                        {% if name %}<small>{{ name }}</small>{% endif %}
+                        <span>{{ email }}</span>
+                    </div>
+                    {% empty %}<small>Без копии</small>{% endfor %}
+                </td>
+                {% endfor %}
                 <td><a href="{{ book }}?{{ row.query }}">Открыть</a>{% if confirm %}<a href="{{ book }}?{{ row.query }}&amp;edit=1#route-editor">Изменить{% if catalog.selected_branch and row.covered %} общее{% endif %}</a>{% endif %}</td>
             </tr>
             {% endfor %}

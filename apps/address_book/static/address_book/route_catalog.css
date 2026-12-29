@@ -52,6 +52,9 @@
 .route-catalog .rc-table :is(.branch-with-logo,.insurer-with-logo) { max-width:100%; white-space:normal }
 .route-catalog .rc-table img { flex:none }
 .route-catalog .rc-table td div + div { margin-top:.25rem }
+.route-catalog .rc-recipient { min-width:0; line-height:1.35 }
+.route-catalog .rc-recipient small { color:var(--v2-muted); font-size:.78rem; margin:0 0 .12rem }
+.route-catalog .rc-table .rc-recipient + .rc-recipient { margin-top:.55rem }
 .route-catalog .rc-table td:last-child a { display:block; padding:.16rem 0; font-weight:600; font-size:.86rem }
 .route-catalog .rc-table a:hover { text-decoration:underline }
 .route-catalog .rc-label { display:none }

@@ -110,6 +110,13 @@ def gaps(months, pair=None):
     return pairs
 
 
+def counts(pairs):
+    return dict(
+        groups=len(pairs),
+        total=sum(len(group["deadlines"]) for group in pairs.values()),
+    )
+
+
 def listing(period):
     pairs = gaps(period["months"])
     scopes = {
@@ -146,7 +153,7 @@ def listing(period):
                 g["direction_label"],
             ),
         ),
-        total=sum(len(g["deadlines"]) for g in pairs.values()),
+        **counts(pairs),
     )
     return period
 

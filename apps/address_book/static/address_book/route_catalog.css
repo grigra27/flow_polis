@@ -1,5 +1,11 @@
 .book .route-catalog { display:grid; gap:1rem; color:var(--v2-title); line-height:1.45; grid-template-columns:minmax(0,1fr) }
 .route-catalog .mgr-section { border-radius:14px; box-shadow:var(--app-shadow-sm) }
+.route-catalog .rc-actions { gap:.6rem 1rem; font-size:.9rem }
+.route-catalog .rc-actions .rc-requests { display:inline-flex; align-items:center; gap:.45rem; flex-wrap:wrap; white-space:normal }
+.route-catalog .rc-requests span {
+    padding:.2rem .5rem; border-radius:6px; color:#10559d; background:#e6f1ff;
+    font-size:.82rem; font-weight:650; font-variant-numeric:tabular-nums;
+}
 .route-catalog .book-line small { font-size:.83rem }
 .route-catalog h2 .book-state { vertical-align:middle; margin-left:.35rem; background:#e2f5eb; color:#14674f; font-size:.84rem }
 .route-catalog .rc-filters { padding:0 1rem }

@@ -1,51 +1,70 @@
 {% extends 'base.html' %}
-{% load static %}
-{% load insurer_tags %}
-{% load l10n %}
+{% load static l10n %}
 
 {% block title %}Экосистема{% endblock %}
 
-{% block extra_css %}<link rel="stylesheet" href="{% static 'ecosystem/css/ecosystem.css' %}">{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'ecosystem/css/ecosystem.css' %}">
+<link rel="stylesheet" href="{% static 'ecosystem/css/hub.css' %}?v=66a">
+{% endblock %}
 
 {% block content %}
+{% url 'address_book:index' as book %}
 <div class="ecosystem-hub-page ecosystem-page">
     <div class="ecosystem-hub-shell mx-auto">
-        <div class="mgr-section bg-white border p-3 mb-3 d-flex align-items-center gap-3 flex-wrap">
-            <a class="ecosystem-hub-title text-decoration-none" href="{% url 'address_book:index' %}"><i class="bi bi-person-lines-fill me-2"></i>Адресная книга</a>
-            <a class="text-nowrap" href="{% url 'address_book:index' %}?tab=help">Как пользоваться</a>
-            <form method="post" action="{% url 'address_book:index' %}" class="flex-grow-1 d-flex gap-2">{% csrf_token %}
-                <input class="form-control" name="q" aria-label="Поиск контакта" placeholder="Имя, компания, вопрос, телефон или почта">
-                <button class="btn-mgr-edit" type="submit">Найти</button>
-            </form>
-        </div>
-        <div class="ecosystem-hub-grid">
-            <a href="{% url 'insurers:branches_list' %}" class="ecosystem-hub-tile">
-                <div class="ecosystem-hub-icon"><i class="bi bi-geo-alt"></i></div>
-                <h3 class="ecosystem-hub-title">Филиалы</h3>
-                <p class="ecosystem-hub-description">Статистика филиалов, карточки и полисы по каждому филиалу.</p>
-                <div class="ecosystem-hub-meta">{{ branch_count|localize }} {{ branch_count|ru_pluralize:"филиал,филиала,филиалов" }}</div>
-            </a>
-
-            <a href="{% url 'insurers:managers_list' %}" class="ecosystem-hub-tile">
-                <div class="ecosystem-hub-icon"><i class="bi bi-person-badge"></i></div>
-                <h3 class="ecosystem-hub-title">Менеджеры</h3>
-                <p class="ecosystem-hub-description">Карточки менеджеров и все сделки, в которых они участвуют.</p>
-                <div class="ecosystem-hub-meta">{{ manager_count|localize }} {{ manager_count|ru_pluralize:"менеджер,менеджера,менеджеров" }}</div>
-            </a>
-
-            <a href="{% url 'clients:list' %}" class="ecosystem-hub-tile">
-                <div class="ecosystem-hub-icon"><i class="bi bi-people"></i></div>
-                <h3 class="ecosystem-hub-title">Лизингополучатели</h3>
-                <p class="ecosystem-hub-description">Клиенты, их карточки, статистика и связанные полисы.</p>
-                <div class="ecosystem-hub-meta">{{ client_count|localize }} {{ client_count|ru_pluralize:"лизингополучатель,лизингополучателя,лизингополучателей" }}</div>
-            </a>
-
-            <a href="{% url 'insurers:list' %}" class="ecosystem-hub-tile">
-                <div class="ecosystem-hub-icon"><i class="bi bi-building"></i></div>
-                <h3 class="ecosystem-hub-title">Страховщики</h3>
-                <p class="ecosystem-hub-description">Список страховщиков, карточки компаний и их срезы по полисам.</p>
-                <div class="ecosystem-hub-meta">{{ insurer_count|localize }} {{ insurer_count|ru_pluralize:"страховщик,страховщика,страховщиков" }}</div>
-            </a>
+        <h1>Экосистема</h1>
+        <div class="hub-layout">
+            <nav class="ecosystem-hub-grid" aria-label="Справочники Экосистемы">
+                <a href="{% url 'insurers:branches_list' %}" class="ecosystem-hub-tile">
+                    <span class="ecosystem-hub-icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
+                    <span class="ecosystem-hub-meta">{{ branch_count|localize }}</span>
+                    <strong>Филиалы</strong>
+                    <span class="hub-description">Команды и полисы по городам</span>
+                    <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                </a>
+                <a href="{% url 'insurers:managers_list' %}" class="ecosystem-hub-tile">
+                    <span class="ecosystem-hub-icon"><i class="bi bi-person-badge" aria-hidden="true"></i></span>
+                    <span class="ecosystem-hub-meta">{{ manager_count|localize }}</span>
+                    <strong>Менеджеры</strong>
+                    <span class="hub-description">Контакты и сделки менеджеров</span>
+                    <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                </a>
+                <a href="{% url 'clients:list' %}" class="ecosystem-hub-tile">
+                    <span class="ecosystem-hub-icon"><i class="bi bi-people" aria-hidden="true"></i></span>
+                    <span class="ecosystem-hub-meta">{{ client_count|localize }}</span>
+                    <strong>Лизингополучатели</strong>
+                    <span class="hub-description">Компании и договоры лизинга</span>
+                    <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                </a>
+                <a href="{% url 'insurers:list' %}" class="ecosystem-hub-tile">
+                    <span class="ecosystem-hub-icon"><i class="bi bi-building" aria-hidden="true"></i></span>
+                    <span class="ecosystem-hub-meta">{{ insurer_count|localize }}</span>
+                    <strong>Страховщики</strong>
+                    <span class="hub-description">Компании, условия и полисы</span>
+                    <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                </a>
+            </nav>
+            <section class="hub-book" aria-labelledby="hub-book-title">
+                <h2 id="hub-book-title">
+                    <a href="{{ book }}"><span class="ecosystem-hub-icon"><i class="bi bi-person-lines-fill" aria-hidden="true"></i></span>Адресная книга</a>
+                </h2>
+                <form class="hub-search" method="post" action="{{ book }}" role="search" aria-label="Поиск по контактам">
+                    {% csrf_token %}
+                    <button type="submit" aria-label="Найти контакт" title="Найти контакт"><i class="bi bi-search" aria-hidden="true"></i></button>
+                    <input type="search" name="q" maxlength="200" aria-label="Поиск контакта" placeholder="Имя, телефон или почта">
+                </form>
+                <a href="{{ book }}" class="hub-book-link">
+                    <i class="bi bi-people" aria-hidden="true"></i>
+                    <span><strong>Все контакты</strong><small>Люди, отделы и общие ящики</small></span>
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+                <a href="{{ book }}?tab=route" class="hub-book-link">
+                    <i class="bi bi-envelope" aria-hidden="true"></i>
+                    <span><strong>Правила переписки</strong><small>Получатели писем по сделкам</small></span>
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+                <a href="{{ book }}?tab=help" class="hub-help"><i class="bi bi-question-circle" aria-hidden="true"></i>Как пользоваться</a>
+            </section>
         </div>
     </div>
 </div>

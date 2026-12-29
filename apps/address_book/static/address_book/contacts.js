@@ -35,3 +35,64 @@
         }
     });
 })();
+
+(() => {
+    const form = document.querySelector(".contacts-search");
+    const query = form?.querySelector('input[name="q"]');
+    const count = form?.querySelector(".contacts-matches");
+    if (count) query.addEventListener("input", () => {
+        count.hidden = query.value !== query.defaultValue;
+    });
+    form?.addEventListener("change", event => {
+        if (event.target.matches("select")) form.requestSubmit();
+    });
+    const list = document.querySelector(".contacts-scroll");
+    if (!list) return;
+    const feedback = document.querySelector(".contacts-feedback");
+    let timeout;
+    let expanded;
+    function closeChoices() {
+        if (!expanded) return;
+        document.getElementById(expanded.getAttribute("aria-controls")).hidden = true;
+        expanded.setAttribute("aria-expanded", "false");
+        expanded = null;
+    }
+    document.addEventListener("click", event => {
+        if (expanded && !expanded.closest(".contact-entry").contains(event.target)) closeChoices();
+    });
+    list.addEventListener("keydown", event => {
+        if (event.key === "Escape" && expanded) {
+            expanded.focus();
+            closeChoices();
+        }
+    });
+    list.addEventListener("click", async event => {
+        const toggle = event.target.closest("[data-address-toggle]");
+        if (toggle) {
+            const opening = expanded !== toggle;
+            closeChoices();
+            if (!opening) return;
+            expanded = toggle;
+            toggle.setAttribute("aria-expanded", "true");
+            const choices = document.getElementById(toggle.getAttribute("aria-controls"));
+            choices.hidden = false;
+            choices.querySelector("button").focus({preventScroll:true});
+            choices.scrollIntoView({block:"nearest"});
+            return;
+        }
+        const copy = event.target.closest("[data-row-copy]");
+        if (!copy) return;
+        try {
+            await navigator.clipboard.writeText(copy.dataset.rowCopy);
+            feedback.textContent = "Скопировано";
+            if (expanded?.closest(".contact-entry") === copy.closest(".contact-entry")) {
+                expanded.focus();
+                closeChoices();
+            }
+        } catch {
+            feedback.textContent = "Откройте карточку и скопируйте адрес вручную";
+        }
+        clearTimeout(timeout);
+        timeout = setTimeout(() => { feedback.textContent = ""; }, 3000);
+    });
+})();

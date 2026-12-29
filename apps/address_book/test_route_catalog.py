@@ -220,7 +220,7 @@ def test_large_catalog_selected_then_by_count_and_name(sample, client):
         and not selected["count"]
     )
     help_text = client.get(URL + "?tab=help").content.decode()
-    assert "Точный подбор" in help_text and "выберите страховщика слева" in help_text
+    assert "Кому писать?" in help_text and "выберите страховщика слева" in help_text
 
 
 def test_task_facets_counts_and_navigation(sample, client, settings):

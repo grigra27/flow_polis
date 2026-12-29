@@ -130,15 +130,17 @@ def test_contacts_second_page_and_roles(client, manage):
     ]:
         assert (text in html) == manage
     header = html.split('id="profile"')[1].split("</header>")[0]
-    assert header.count("Правила переписки") == 1
-    assert header.index("Правила переписки") < header.index("<h2")
+    card = html.split('id="profile"')[1].split("</article>")[0]
+    assert card.count("Правила переписки") == 1
+    assert card.index("contacts-channels") < card.index("Правила переписки")
     assert "К списку" not in header and "На проверке" not in header
+    assert ('class="profile-menu"' in header) == manage
     if manage:
+        menu = header.split('<details class="profile-menu">')[1].split("</details>")[0]
+        assert "Исправить" in header and "Другие действия" in menu
         assert (
-            header.index("Правила переписки")
-            < header.index("Исправить")
-            < header.index("Удалить")
-            < header.index("<h2")
+            "Удалить" in menu
+            and reverse("address_book:remove", args=[record.pk]) in menu
         )
     source_page = client.get(book, {"contact": f"i{company.pk}"})
     assert source_page.status_code == 404

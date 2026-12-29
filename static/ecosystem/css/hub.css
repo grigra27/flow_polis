@@ -1,0 +1,182 @@
+.ecosystem-page .ecosystem-hub-shell {
+    margin-top: 2.125rem;
+    color: var(--app-color-primary-strong);
+}
+.ecosystem-hub-shell h1 {
+    margin: 0 0 1.6875rem;
+    font-size: 1.875rem;
+    line-height: 1.2;
+    font-weight: 750;
+    letter-spacing: -.04em;
+}
+.hub-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(310px, 1fr);
+    gap: 1.25rem;
+}
+.ecosystem-page .ecosystem-hub-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 1.0625rem;
+}
+.ecosystem-page .ecosystem-hub-tile {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto 1fr auto;
+    min-height: 11.25rem;
+    padding: 1.375rem 1.4375rem;
+    color: inherit;
+    background: white;
+    box-shadow: 0 2px 5px rgb(30 58 95 / 2%);
+    overflow-wrap: anywhere;
+}
+.ecosystem-page .ecosystem-hub-icon {
+    width: 2.6875rem;
+    height: 2.6875rem;
+    margin: 0;
+    font-size: 1.35rem;
+    line-height: 1;
+    flex: none;
+}
+.ecosystem-page .ecosystem-hub-meta {
+    justify-self: end;
+    align-self: center;
+    margin: 0;
+    border: none;
+    background: #f0f5fb;
+    color: #305e91;
+    font-size: .8125rem;
+    line-height: 1.2;
+}
+.ecosystem-hub-tile strong,
+.hub-book h2 {
+    font-size: 1.1875rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -.03em;
+}
+.ecosystem-hub-tile strong {
+    align-self: end;
+    padding-top: 1rem;
+}
+.ecosystem-hub-tile .bi-arrow-up-right {
+    grid-area: 2 / 2 / 4 / 3;
+    align-self: end;
+    justify-self: end;
+    margin-bottom: 1.1rem;
+    color: #7a99bd;
+}
+.hub-description,
+.hub-book-link small {
+    display: block;
+    color: #4b6786;
+    line-height: 1.4;
+}
+.hub-description {
+    margin-top: .25rem;
+    font-size: .875rem;
+}
+.hub-book {
+    padding: 1.5rem 1.375rem;
+    border: 1px solid #c9dff9;
+    border-radius: 16px;
+    background: linear-gradient(155deg, #e6f1ff, #f9fbff);
+    box-shadow: 0 2px 5px rgb(30 58 95 / 2%);
+}
+.hub-book h2 {
+    margin: 0 0 1.375rem;
+}
+.hub-book a {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    color: inherit;
+    text-decoration: none;
+}
+.hub-book .ecosystem-hub-icon {
+    background: white;
+}
+.hub-book-link,
+.hub-search {
+    border: 1px solid #d4e3f3;
+    border-radius: 10px;
+    background: white;
+}
+.hub-search {
+    display: flex;
+    margin-bottom: .875rem;
+    min-height: 2.75rem;
+}
+.hub-search button {
+    width: 2.6875rem;
+    flex: none;
+    border: 0;
+    border-radius: inherit;
+    color: var(--v2-accent);
+    background: transparent;
+    font-size: 1.1rem;
+}
+.hub-search input {
+    flex: 1;
+    min-width: 0;
+    padding: 0 .625rem 0 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: .875rem;
+}
+.hub-search input::placeholder {
+    color: #4b6786;
+    opacity: 1;
+}
+.hub-book-link {
+    min-height: 4.75rem;
+    padding: .75rem;
+}
+.hub-book-link + .hub-book-link {
+    margin-top: .625rem;
+}
+.hub-book-link i {
+    color: var(--v2-accent);
+}
+.hub-book-link .bi-chevron-right {
+    margin-left: auto;
+}
+.hub-book-link strong {
+    font-size: .9375rem;
+    font-weight: 650;
+}
+.hub-book-link small {
+    margin-top: .125rem;
+    font-size: .8125rem;
+}
+.hub-book .hub-help {
+    display: inline-flex;
+    gap: .375rem;
+    margin-top: 1.5rem;
+    color: var(--v2-accent);
+    font-size: .8125rem;
+    font-weight: 600;
+}
+.hub-book-link:hover,
+.hub-search:focus-within {
+    border-color: #9eb8d5;
+    box-shadow: var(--app-shadow-sm);
+}
+.hub-book a:hover,
+.ecosystem-hub-tile:hover :is(strong, .bi-arrow-up-right) {
+    color: var(--v2-accent);
+}
+.hub-book .hub-help:hover { text-decoration: underline; }
+.hub-search button:hover { background: var(--app-color-primary-soft); }
+
+@media (max-width: 991.98px) {
+    .ecosystem-page .ecosystem-hub-shell { margin-top: 0; }
+    .hub-layout { grid-template-columns: minmax(0, 1fr); }
+    .ecosystem-page .ecosystem-hub-tile { min-height: 9rem; padding: 1rem; }
+}
+@media (max-width: 575.98px) {
+    .ecosystem-page .ecosystem-hub-grid { grid-template-columns: 1fr; gap: .75rem; }
+    .ecosystem-hub-shell h1 { margin-bottom: 1rem; font-size: 1.625rem; }
+    .hub-book { padding: 1rem; }
+}

@@ -1,17 +1,23 @@
 {% load static insurer_tags %}
-<link rel="stylesheet" href="{% static 'address_book/route_catalog.css' %}?v=22b1">
+<link rel="stylesheet" href="{% static 'address_book/route_catalog.css' %}?v=66a">
 <section class="route-catalog" aria-labelledby="route-heading">
     <div class="book-line">
         <div>
             <h2 id="route-heading">Действующие правила <span class="book-state">{{ catalog.rows|length }}{% if catalog.filtered %} из {{ catalog.total }}{% endif %}</span></h2>
             <small>Числа рядом с фильтрами показывают, сколько правил подходит.</small>
         </div>
-        <div class="book-actions">
-            {% if can_see_requests %}<a class="btn-mgr-back" href="{{ book }}?tab=route&amp;requests=next">Запросы счёта без адресата</a>{% endif %}
+        <div class="book-actions rc-actions">
             <a href="{{ book }}?tab=help#letters">Как работают правила</a>
             {% if catalog.common_request %}<a class="btn-mgr-back" href="{{ book }}?{{ catalog.common_request }}">Запрос счёта · Все филиалы</a>{% endif %}
-            <a class="btn-mgr-back" href="{{ book }}?{{ catalog.lookup }}">Точный подбор</a>
-            {% if confirm %}<a class="btn-mgr-edit" href="{{ book }}?{{ catalog.lookup }}&amp;new=1"><i class="bi bi-plus-lg" aria-hidden="true"></i> Создать правило</a>{% endif %}
+            <a class="btn-mgr-back" href="{{ book }}?{{ catalog.lookup }}"><i class="bi bi-search" aria-hidden="true"></i> Кому писать?</a>
+            {% if can_see_requests %}
+            <a class="btn-mgr-back rc-requests" href="{{ book }}?tab=route&amp;requests=next" title="Месяцы платежа · {% include 'address_book/request_dates.html' with window=request_window %}">
+                <i class="bi bi-envelope-exclamation" aria-hidden="true"></i>
+                Запросы счёта без адресата
+                <span>{{ request_counts.groups }} {{ request_counts.groups|ru_pluralize:"группа,группы,групп" }} · {{ request_counts.total }} {{ request_counts.total|ru_pluralize:"взнос,взноса,взносов" }}</span>
+                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </a>
+            {% endif %}
         </div>
     </div>
     <div class="mgr-section rc-filters">

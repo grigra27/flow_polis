@@ -1,5 +1,5 @@
 {% load static insurer_tags %}
-<link rel="stylesheet" href="{% static 'address_book/rules.css' %}?v=64a">
+<link rel="stylesheet" href="{% static 'address_book/rules.css' %}?v=66a">
 {% if request_list %}
 {% include "address_book/request_pairs.html" with window=request_list %}
 {% elif contact_rules %}
@@ -10,7 +10,7 @@
 <div class="ab-rules">
     <a href="{{ book }}?{{ catalog_query }}">← {% if request.GET.requests %}К запросам без адресата{% else %}К списку правил{% endif %}</a>
     <div class="rules-title">
-        <h2>{% if deleting %}Удалить правило?{% elif creating %}Создать правило{% elif editing %}Изменить правило{% else %}Получатели писем{% endif %}</h2>
+        <h2>{% if deleting %}Удалить правило?{% elif creating %}Создать правило{% elif editing %}Изменить правило{% else %}Кому писать?{% endif %}</h2>
         <a href="{{ book }}?tab=help#letters"><i class="bi bi-question-circle"></i> Как работают правила</a>
     </div>
 
@@ -100,9 +100,9 @@
         </form>
         {% endif %}
         {% if purpose == 'forward' %}
-        <small class="rules-hint">Передача в Альянс охватывает всех страховщиков. Для исключения из общего правила филиала выберите менеджера из полиса.{% if manager and branch and manager.branch_id != branch.pk %} <strong>Он работает в другом филиале. Учитывается филиал сделки.</strong>{% endif %}</small>
+        <small class="rules-hint">{% if manager and not branch %}Выберите филиал сделки из полиса. Он может отличаться от филиала менеджера.{% else %}Выберите менеджера из полиса, чтобы проверить, есть ли для него отдельное правило.{% endif %}{% if manager and branch and manager.branch_id != branch.pk %} <strong>Он работает в другом филиале. Учитывается филиал сделки.</strong>{% endif %}</small>
         {% elif purpose == 'request' and not payment_id %}
-        <small class="rules-hint">Выберите «Все филиалы», чтобы задать общих получателей {% if requires_direction %}только для выбранного направления{% else %}для страховщика{% endif %}. Сначала проверяется правило взноса, затем филиала. Если у филиала нет своего правила или его отключили, действует общее. Явный запрет сохраняется.</small>
+        <small class="rules-hint">{% if creating %}Выберите «Все филиалы», чтобы задать общих получателей {% if requires_direction %}только для выбранного направления{% else %}для страховщика{% endif %}.{% else %}Укажите филиал сделки. Вариант «Все филиалы» покажет общих получателей {% if requires_direction %}для выбранного направления{% else %}страховщика{% endif %}.{% endif %}</small>
         {% endif %}
     </section>
     {% endif %}
@@ -133,27 +133,40 @@
     <div id="route-result" class="rules-grid{% if confirm and scope %} rules-editable{% endif %}">
         <section class="mgr-section rules-current">
             {% if confirm and scope and route_rows and not expired %}
-            <div id="route-preview" hidden>
-                <h3>{% if disabled %}После включения{% else %}Итог{% endif %}</h3>
+            <div id="route-preview"{% if show_recipients %} data-lookup="1"{% endif %} hidden>
+                <h3>{% if disabled %}После включения{% elif show_recipients %}После сохранения{% else %}Итог{% endif %}</h3>
                 <dl aria-live="polite" aria-atomic="true">
                     <dt>Кому</dt><dd data-summary="to"></dd>
                     <dt>Копия</dt><dd data-summary="cc"></dd>
                 </dl>
                 <small id="route-progress" role="status"></small>
             </div>
-            {% if answer.ready %}<details id="route-original" open><summary>Действующее правило</summary>{% endif %}
-            {% else %}<h3>Получатели</h3>{% endif %}
+            {% if answer.ready and not show_recipients %}<details id="route-original" open><summary>Действующее правило</summary>{% endif %}
+            {% elif not answer.ready %}<h3>Получатели</h3>{% endif %}
             {% if answer.ready %}
-            {% if disabled %}<p>Правило филиала отключено. Сейчас действуют общие получатели страховщика.</p>{% endif %}
-            <div class="rules-applies">
-                <i class="bi bi-check-circle"></i>
-                {% if current_scope == 'payment' %}Отдельное правило для этого взноса{% elif current_scope == 'manager' %}Филиал «{{ branch }}» · менеджер {{ manager }}{% elif current_scope == 'branch' %}Правило филиала «{{ branch }}»{% else %}Общее правило страховщика «{{ insurer }}»{% endif %}{% if direction_label %} · {{ direction_label }}{% endif %}{% if current_until %} по {{ current_until|date:"d.m.Y" }} включительно{% endif %}
-            </div>
+            {% if show_recipients %}<h3>Текущие получатели</h3>{% endif %}
             <dl>
                 <dt>Кому</dt><dd>{% for address in answer.to %}<strong>{{ address }}</strong><br>{% endfor %}</dd>
                 <dt>Копия</dt><dd>{% for address in answer.cc %}{{ address }}<br>{% empty %}Без копии{% endfor %}</dd>
             </dl>
-            {% if confirm and scope and route_rows and not expired %}</details>{% endif %}
+            <div class="rules-applies">
+                <strong><i class="bi bi-check-circle" aria-hidden="true"></i> Почему эти адреса?</strong>
+                {% if current_scope == 'payment' %}
+                Для взноса № {{ payment_id }} получатели указаны отдельно. Это правило имеет приоритет.
+                {% elif current_scope == 'manager' %}
+                Для менеджера {{ manager }} в филиале «{{ branch }}» действует отдельное правило.
+                {% elif current_scope == 'branch' %}
+                Эти адреса указаны в правиле филиала «{{ branch }}».{% if manager and purpose == 'forward' %} Для выбранного менеджера отдельное правило не применяется.{% endif %}
+                {% elif branch %}
+                {% if disabled %}Правило филиала отключено.{% endif %} Для филиала «{{ branch }}» действует общее правило страховщика «{{ insurer }}».
+                {% else %}
+                Это общие получатели страховщика «{{ insurer }}». У отдельных филиалов могут быть свои адреса.
+                {% endif %}
+                {% if direction_label %}Направление «{{ direction_label }}».{% endif %}
+                {% if current_by_history %}Адрес подтверждён по истории запросов счёта.{% endif %}
+                {% if current_until %}Правило действует по {{ current_until|date:"d.m.Y" }} включительно.{% endif %}
+            </div>
+            {% if confirm and scope and route_rows and not expired and not show_recipients %}</details>{% endif %}
             {% elif disabled %}
             <p>Правило отключено. Сейчас получатели не подставляются.</p>
             {% elif not insurer and purpose != 'forward' or not branch and purpose == 'forward' %}
@@ -226,7 +239,7 @@
             <p class="book-alert">Срок действия истёк. Включить правило с прошедшей датой нельзя.</p>
             {% elif route_rows %}
             {% if disabled and not can_enable %}<p class="book-alert">Сохранённые адреса нельзя использовать без проверки. Выберите получателей заново.</p>{% endif %}
-            <script defer src="{% static 'address_book/route_roles.js' %}?v=65a"></script>
+            <script defer src="{% static 'address_book/route_roles.js' %}?v=66a"></script>
             <form method="post" id="route-save"{% if single_request %} data-single="1"{% endif %} data-purpose="{{ purpose }}" autocomplete="off">
                 {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
                 {% if inherited and not creating %}<input type="hidden" name="replace" value="yes">{% endif %}

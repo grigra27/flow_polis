@@ -1,5 +1,8 @@
 """Combine live Flow records and book entries without copying staff directories."""
 import re
+
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db.models import Prefetch
 
 from apps.insurers.models import Branch, LeasingManager
@@ -37,6 +40,28 @@ def profile_fields(contact, channels):
     )
 
 
+def row_addresses(row):
+    """Only public, live mailboxes may be copied without opening a card."""
+    if row["record"] and row["record"].private:
+        return []
+    distinct = {}
+    for channel in row["channels"]:
+        if (
+            channel.kind != "email"
+            or channel.status not in ("active", "flow")
+            or channel.private
+            or channel.extension
+        ):
+            continue
+        address = channel.value.strip()
+        try:
+            validate_email(address)
+        except ValidationError:
+            continue
+        distinct.setdefault(address.casefold(), address)
+    return list(distinct.values())
+
+
 def matches(item, text):
     terms = normalize(text)
     if not terms:
@@ -47,6 +72,7 @@ def matches(item, text):
         item["organization"],
         item["comment"],
         item["kind_label"],
+        "Общий ящик" if item["mailbox"] else "",
         item["job"],
         "Все филиалы" if item["all_branches"] else "",
         *(str(b) for b in item["branches"]),
@@ -128,6 +154,7 @@ def directory(
             name=name or "Без имени",
             kind=category,
             kind_label=KINDS.get(category, category),
+            mailbox=category == "mailbox" or (not record and not person),
             channels=channels,
             insurer=company,
             branch=home,

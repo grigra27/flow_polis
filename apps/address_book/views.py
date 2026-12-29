@@ -115,6 +115,7 @@ def contact_filters():
 def listing(request, ctx):
     from time import time
     from .contact_profile import is_alliance
+    from .directory import row_addresses
 
     term = ""
     if "search" in request.GET:
@@ -140,6 +141,8 @@ def listing(request, ctx):
         branch=ctx["branch_id"],
         manager=ctx["manager_id"],
     )
+    # Pin shared mailboxes for browsing only. This order never selects a recipient.
+    rows.sort(key=lambda row: not row["mailbox"])
     groups = defaultdict(list)
     visible = []
     for row in rows:
@@ -164,6 +167,7 @@ def listing(request, ctx):
     ]
     ctx["other_count"] = len(groups.get(None, ()))
     ctx["alliance_count"] = len(groups["alliance"])
+    ctx["all_count"] = len(visible)
     scope = ctx["insurer_id"]
     if not scope and params.get("alliance") == "1":
         scope = "alliance"
@@ -192,26 +196,22 @@ def listing(request, ctx):
         selected = Paginator(visible, 18).get_page(params["page"])[0]
     if not selected and visible:
         selected = visible[0]
-        if not (
-            constrained
-            or term
-            or ctx["branch_id"]
-            or ctx["manager_id"]
-            or params.get("kind")
-        ):
-            selected = next(
-                (
-                    r
-                    for company in companies
-                    for r in groups.get(company.pk, ())
-                    if r["channels"]
-                ),
-                selected,
-            )
+    # The selection and the organization filter are independent. Selecting a
+    # row from an unrestricted search must never collapse it to that company.
     active = selected["group"] if selected else scope
+    organization = ""
+    organization_name = "Все организации"
+    if constrained:
+        organization = scope or "unassigned"
+        if scope == "alliance":
+            organization_name = "Альянс Лизинг"
+        elif scope is None:
+            organization_name = "Без страховщика"
+        else:
+            organization_name = ctx["insurer"].insurer_name
     from .directions import split_ids
 
-    company_id = active
+    company_id = scope if constrained else active
     if company_id and company_id in split_ids():
         filters = contact_filters()
         members = groups[company_id]
@@ -228,23 +228,36 @@ def listing(request, ctx):
         current = params.get("direction", "") if constrained else ""
         if current not in filters:
             current = ""
-        ctx["direction_filters"] = [
-            (key, title, sum(key in codes(row) for row in members))
-            for key, title in filters.items()
-        ]
-        ctx["direction_total"] = len(members)
-        ctx["contact_direction"] = current
+        if constrained:
+            ctx["direction_filters"] = [
+                (key, title, sum(key in codes(row) for row in members))
+                for key, title in filters.items()
+            ]
+            ctx["direction_total"] = len(members)
+            ctx["contact_direction"] = current
         if current:
-            groups[company_id] = [r for r in members if current in codes(r)]
+            visible = [r for r in members if current in codes(r)]
             if selected and current not in codes(selected):
-                selected = next(iter(groups[company_id]), None)
+                selected = next(iter(visible), None)
+    for row in visible:
+        row["copy_addresses"] = row_addresses(row)
+        branches = ", ".join(str(b) for b in row["branches"])
+        if row["all_branches"]:
+            branches = "Все филиалы"
+        if not branches:
+            branches = str(row["branch"] or "Филиал не указан")
+        row["subtitle"] = (
+            branches if constrained else f'{row["organization"]} · {branches}'
+        )
     ctx.update(
-        results=groups.get(active, []) if selected else [],
+        results=visible,
+        organization_filter=organization,
+        organization_name=organization_name,
         selected=selected,
         kinds=KINDS,
         active_company=active,
-        alliance_active=active == "alliance",
-        other_active=active is None and (selected is not None or constrained),
+        alliance_active=organization == "alliance",
+        other_active=organization == "unassigned",
     )
     if selected:
         record = selected["record"]
@@ -497,6 +510,8 @@ def route_context(ctx, params, user_id):
         current = Route.objects.get(pk=answer["rule_id"])
         ctx.update(
             current_until=current.until,
+            current_by_history=current.targets[0]["key"].startswith("history:"),
+            show_recipients=not (creating or editing or "requests" in params),
             current_scope="payment"
             if current.payment_id
             else "manager"
@@ -977,6 +992,10 @@ def index(request):
             )
         if request.method == "POST":
             return decide_route(request, ctx)
+        if "catalog" in ctx and ctx["can_see_requests"]:
+            ctx["request_counts"] = request_pairs.counts(
+                request_pairs.gaps(ctx["request_window"]["months"])
+            )
         if ctx.get("branch_labels") is not None:
             ctx["request_preview"] = request_pairs.preview(
                 ctx, ctx["request_window"], ctx["branch_labels"]
@@ -985,6 +1004,10 @@ def index(request):
         return HttpResponse(status=405)
     elif ctx["tab"] == "contacts":
         listing(request, ctx)
+        if ctx["selected"]:
+            from .route_catalog import card_roles
+
+            ctx["profile_rules"] = card_roles(ctx, ctx["selected"])
         chosen = params.get("contact")
         if chosen and "search" not in params and not ctx["reviewer"]:
             if not ctx["selected"] or ctx["selected"]["key"] != chosen:
@@ -1102,12 +1125,28 @@ def editor(request, pk=None):
                             "search",
                             "branch",
                             "insurer",
+                            "alliance",
+                            "unassigned",
+                            "direction",
                             "manager",
                             "kind",
                         )
                         if k in request.GET
                     },
                 )
+    if pk and not dormant and not before["contact"]["private"]:
+        from .route_catalog import editor_uses
+
+        uses = editor_uses(
+            dict(
+                companies=Insurer.objects.in_bulk(),
+                offices=Branch.objects.in_bulk(),
+                managers=LeasingManager.objects.all(),
+            ),
+            before,
+        )
+        for field in channels.initial_forms:
+            field.rule_uses = uses.get(field.instance.pk, ())
     return page(
         request,
         tab="editor",

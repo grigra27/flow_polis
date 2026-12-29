@@ -1,47 +1,79 @@
 {% load insurer_tags static %}
-<script defer src="{% static 'address_book/companies.js' %}?v=19a1"></script>
+<script defer src="{% static 'address_book/companies.js' %}?v=66a"></script>
 <div class="contacts-layout">
-    <section class="mgr-section contacts-list firms" id="firms" aria-labelledby="firms-title">
-        <div class="mgr-section-head contacts-tools"><h2 id="firms-title">Страховщики <span class="mgr-section-head-badge">{{ company_counts|length }}</span></h2></div>
-        <nav class="firm-scroll" aria-label="Страховщики">
-            {% for company,count in company_counts %}
-            <a class="firm" href="{% querystring insurer=company.pk contact=None direction=None alliance=None unassigned=None page=None %}#contacts-list" {% if active_company == company.pk %}aria-current="true"{% endif %}>
-                {% insurer_logo company size="medium" %}<span class="firm-count" aria-label="Контактов {{ count }}">{{ count }}</span>
-            </a>
-            {% endfor %}
-        </nav>
-        <nav class="firm-special" aria-label="Другие контакты">
-            <a class="firm firm-other" href="{% querystring insurer=None contact=None direction=None alliance=None unassigned='1' page=None %}#contacts-list" {% if other_active %}aria-current="true"{% endif %}>
-                <i class="bi bi-people contacts-avatar" aria-hidden="true"></i><span>Без страховщика</span><span class="firm-count">{{ other_count }}</span>
-            </a>
-            <a class="firm firm-alliance" href="{% querystring insurer=None contact=None direction=None unassigned=None alliance='1' page=None %}#contacts-list" {% if alliance_active %}aria-current="true"{% endif %}>
-                <img src="{% static 'images/alliance-logo.png' %}" alt="" width="32" height="32"><span>Альянс Лизинг</span><span class="firm-count">{{ alliance_count }}</span>
-            </a>
-        </nav>
+    <section class="mgr-section contacts-list firms" id="firms" aria-label="Организации">
+        <button type="button" class="firm-picker" aria-controls="firm-options" aria-expanded="false" hidden>
+            <i class="bi bi-buildings" aria-hidden="true"></i>
+            <span>{{ organization_name }}</span>
+            <span class="firm-count">{{ results|length }}</span>
+            <i class="bi bi-chevron-down" aria-hidden="true"></i>
+        </button>
+        <div id="firm-options">
+            <div class="mgr-section-head book-line contacts-tools">
+                <h2>Организации</h2>
+                <button type="button" class="firm-find" aria-label="Найти организацию" title="Найти организацию" aria-expanded="false" aria-controls="firm-filter" hidden><i class="bi bi-search" aria-hidden="true"></i></button>
+                <input id="firm-filter" type="search" autocomplete="off" aria-label="Фильтр организаций" placeholder="Название организации" hidden>
+            </div>
+            <nav class="firm-scroll" aria-label="Выбор организации">
+                <a class="firm firm-all" href="{{ book }}{% querystring insurer=None contact=None direction=None alliance=None unassigned=None page=None %}#contacts-list" {% if not organization_filter %}aria-current="true"{% endif %}>
+                    <i class="bi bi-grid" aria-hidden="true"></i><span>Все организации</span><span class="firm-count">{{ all_count }}</span>
+                </a>
+                {% for company,count in company_counts %}
+                <a class="firm" data-organization="{{ company.insurer_name }}" href="{{ book }}{% querystring insurer=company.pk contact=None direction=None alliance=None unassigned=None page=None %}#contacts-list" {% if organization_filter == company.pk %}aria-current="true"{% endif %}>
+                    {% insurer_logo company size="small" %}<span class="firm-count" aria-label="Контактов {{ count }}">{{ count }}</span>
+                </a>
+                {% endfor %}
+                <a class="firm firm-other" data-organization="Без страховщика" href="{{ book }}{% querystring insurer=None contact=None direction=None alliance=None unassigned='1' page=None %}#contacts-list" {% if other_active %}aria-current="true"{% endif %}>
+                    <i class="bi bi-people" aria-hidden="true"></i><span>Без страховщика</span><span class="firm-count">{{ other_count }}</span>
+                </a>
+                <a class="firm firm-alliance" data-organization="Альянс Лизинг" href="{{ book }}{% querystring insurer=None contact=None direction=None unassigned=None alliance='1' page=None %}#contacts-list" {% if alliance_active %}aria-current="true"{% endif %}>
+                    <img src="{% static 'images/alliance-logo.png' %}" alt="" width="24" height="24"><span>Альянс Лизинг</span><span class="firm-count">{{ alliance_count }}</span>
+                </a>
+                <div class="firm-empty book-body" role="status" hidden>Организаций не найдено</div>
+            </nav>
+        </div>
     </section>
     <section id="contacts-list" class="mgr-section contacts-list" aria-labelledby="contacts-title">
         <div class="mgr-section-head book-line contacts-tools">
-            <h2 id="contacts-title">Контакты <span class="mgr-section-head-badge">{{ results|length }}</span></h2>
+            <h2 id="contacts-title">
+                {% if organization_filter %}{{ organization_name }}{% elif search_text %}Все совпадения{% else %}Контакты{% endif %}
+                {% if organization_filter %}<a class="firm-clear" href="{{ book }}{% querystring insurer=None contact=None direction=None alliance=None unassigned=None page=None %}" title="Показать все организации" aria-label="Убрать фильтр организации"><i class="bi bi-x-lg" aria-hidden="true"></i></a>{% endif %}
+            </h2>
+            <span class="mgr-section-head-badge">{{ results|length }}</span>
             {% if insurer and not selected %}<a href="{% url 'insurers:detail' insurer.pk %}?book={{ request.get_full_path|urlencode:'' }}">Карточка страховщика</a>{% endif %}
+            <span class="contacts-feedback" role="status" aria-live="polite"></span>
         </div>
         {% if direction_filters %}
         <nav class="contacts-directions" aria-label="Направления страхования">
-            <a href="{% querystring insurer=active_company contact=None page=None direction=None %}" {% if not contact_direction %}aria-current="page"{% endif %}>Все <b>{{ direction_total }}</b></a>
+            <a href="{% querystring contact=None page=None direction=None %}" {% if not contact_direction %}aria-current="page"{% endif %}>Все <b>{{ direction_total }}</b></a>
             {% for code, title, total in direction_filters %}
-            <a href="{% querystring insurer=active_company contact=None page=None direction=code %}" {% if contact_direction == code %}aria-current="page"{% endif %}>{{ title }} <b>{{ total }}</b></a>
+            <a href="{% querystring contact=None page=None direction=code %}" {% if contact_direction == code %}aria-current="page"{% endif %}>{{ title }} <b>{{ total }}</b></a>
             {% endfor %}
         </nav>
         {% endif %}
-        <nav class="contacts-scroll" aria-label="Список контактов" data-page="{{ active_company|default:'other' }}">
+        <nav class="contacts-scroll" aria-label="Список контактов" data-page="{{ organization_filter|default:'all' }}">
             {% for c in results %}
-            <a class="contacts-row" href="{% if alliance_active %}{% querystring contact=c.key page=None insurer=None unassigned=None alliance='1' %}{% else %}{% querystring contact=c.key page=None %}{% endif %}#profile" {% if selected.key == c.key %}aria-current="true"{% endif %}>
-                <strong>{% if c.record.private %}<i class="bi bi-lock-fill" aria-label="Видят только редакторы"></i> {% endif %}{{ c.name }}</strong>
-                {% if c.record.directions and c.direction_label %}<small class="contact-direction">{{ c.direction_label }}</small>{% endif %}
-                {% if c.job and c.job != c.name %}<small>{{ c.job }}</small>{% endif %}
-                {% for ch in c.channels %}
-                <span class="channel-line"><i aria-hidden="true" class="bi {% if ch.kind == 'phone' %}bi-telephone{% else %}bi-envelope{% endif %}"></i><span>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}{% if ch.status == "review" %} · Не используется{% endif %}{% if ch.private %} · Видят только редакторы{% endif %}</span></span>
-                {% empty %}<small>{{ c.kind_label }} · Нет адресов и телефонов</small>{% endfor %}
-            </a>
+            <div class="contact-entry">
+                <a class="contacts-row" href="{% querystring contact=c.key page=None %}#profile" {% if selected.key == c.key %}aria-current="true"{% endif %}>
+                    {% if not organization_filter %}
+                    <span class="contact-symbol" aria-hidden="true">
+                        {% if c.insurer.logo %}<img src="{{ c.insurer.logo.url }}" alt="" width="24" height="24" class="insurer-logo" loading="lazy">
+                        {% elif c.alliance %}<img src="{% static 'images/alliance-logo.png' %}" alt="" width="24" height="24" loading="lazy">
+                        {% elif c.insurer %}{{ c.organization|first|upper }}{% else %}<i class="bi bi-people"></i>{% endif %}
+                    </span>
+                    {% endif %}
+                    <strong title="{{ c.name }}">{% if c.record.private %}<i class="bi bi-lock-fill" aria-label="Видят только редакторы"></i> {% endif %}{% if c.mailbox and not c.record %}Общий ящик филиала{% else %}{{ c.name }}{% endif %}</strong>
+                    <small title="{{ c.subtitle }}">{{ c.subtitle }}</small>
+                </a>
+                {% if c.copy_addresses|length == 1 %}
+                <button type="button" class="contact-copy" data-row-copy="{{ c.copy_addresses.0 }}" aria-label="Скопировать почту контакта {{ c.name }}" title="Скопировать {{ c.copy_addresses.0 }}"><i class="bi bi-copy" aria-hidden="true"></i></button>
+                {% elif c.copy_addresses %}
+                <button type="button" class="contact-copy" data-address-toggle aria-controls="emails-{{ c.key }}" aria-expanded="false" aria-label="Выбрать адрес для копирования у контакта {{ c.name }}" title="Выбрать адрес для копирования"><i class="bi bi-copy" aria-hidden="true"></i><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                <div id="emails-{{ c.key }}" class="contact-addresses" hidden>
+                    {% for address in c.copy_addresses %}<button type="button" data-row-copy="{{ address }}" aria-label="Скопировать {{ address }}">{{ address }} <i class="bi bi-copy" aria-hidden="true"></i></button>{% endfor %}
+                </div>
+                {% endif %}
+            </div>
             {% empty %}
             <div class="book-body py-4 text-center">Контактов не найдено. <a href="{{ book }}">Сбросить поиск и фильтры</a></div>
             {% endfor %}
@@ -50,15 +82,28 @@
     {% if selected %}{% with c=selected r=selected.record %}
     <article id="profile" class="mgr-section contacts-card" aria-labelledby="contact-name" tabindex="-1">
         <header>
-            <div class="contacts-toolbar">
-                <span class="contacts-kind">{{ c.kind_label }}</span>
-                <div class="book-actions contacts-actions">
-                    <a class="btn-mgr-edit" href="{{ book }}?tab=route&amp;for_contact={{ c.key }}"><i class="bi bi-envelope" aria-hidden="true"></i> Правила переписки</a>
-                    {% if r and edit %}
-                    <a class="btn-mgr-back" href="{% url 'address_book:editor' r.pk %}{% querystring contact=r.pk %}"><i class="bi bi-pencil"></i> Исправить</a>
-                    {% include "address_book/remove_action.html" with record=r %}
+            <div class="profile-line">
+                <div class="profile-identity">
+                    {% if c.insurer %}
+                    <a class="contacts-company" href="{% url 'insurers:detail' c.insurer.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% insurer_logo c.insurer size='large' %}</a>
+                    {% elif c.alliance %}
+                    <img class="contacts-avatar" src="{% static 'images/alliance-logo.png' %}" width="48" height="48" alt="">
+                    <span>{{ c.organization }}</span>
+                    {% else %}
+                    <i class="bi bi-person contacts-avatar" aria-hidden="true"></i><span>{{ c.organization }}</span>
                     {% endif %}
+                    <span class="profile-kind">{{ c.kind_label }}</span>
+                    <h2 id="contact-name">{{ c.name }}</h2>
                 </div>
+                {% if r and edit %}
+                <div class="book-actions profile-actions">
+                    <a class="btn-mgr-back" href="{% url 'address_book:editor' r.pk %}{% querystring contact=r.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Исправить</a>
+                    <details class="profile-menu">
+                        <summary class="btn-mgr-back" aria-label="Другие действия с контактом" title="Другие действия"><i class="bi bi-three-dots" aria-hidden="true"></i></summary>
+                        {% include "address_book/remove_action.html" with record=r %}
+                    </details>
+                </div>
+                {% endif %}
             </div>
             {% if r.private or c.manager %}
             <div class="contacts-meta">
@@ -66,15 +111,6 @@
                 {% if c.manager %}<a href="{% url 'insurers:manager_detail' c.manager.pk %}?book={{ request.get_full_path|urlencode:'' }}">Карточка менеджера</a>{% endif %}
             </div>
             {% endif %}
-            <div class="contacts-identity">
-                <h2 id="contact-name">{{ c.name }}</h2>
-                {% if c.job and c.job != c.name %}<div class="contacts-job">{{ c.job }}</div>{% endif %}
-                {% if c.insurer %}<a class="contacts-company" href="{% url 'insurers:detail' c.insurer.pk %}?book={{ request.get_full_path|urlencode:'' }}">{% insurer_logo c.insurer size='large' %}</a>
-                {% elif c.alliance %}
-                <img class="contacts-avatar" src="{% static 'images/alliance-logo.png' %}" width="48" height="48" alt="">
-                <div class="contacts-org">{{ c.organization }}</div>
-                {% else %}<i class="bi bi-person contacts-avatar" aria-hidden="true"></i><div class="contacts-org">{{ c.organization }}</div>{% endif %}
-            </div>
             {% if reviewer and r.private %}<p class="book-alert contacts-privacy">Сотрудникам не видны карточка и все её способы связи. {{ visibility_note }}</p>{% endif %}
         </header>
         <div class="contacts-channels">
@@ -92,8 +128,9 @@
             {% empty %}<p class="text-muted my-3">Способы связи не указаны.</p>{% endfor %}
             <span aria-live="polite" id="copied"></span>
         </div>
-        {% if c.direction_label or c.comment or c.branches or c.all_branches or c.manager %}
+        {% if c.job and c.job != c.name or c.direction_label or c.comment or c.branches or c.all_branches or c.manager %}
         <dl>
+            {% if c.job and c.job != c.name %}<dt>Должность</dt><dd>{{ c.job }}</dd>{% endif %}
             {% if c.direction_label %}<dt>Направления</dt><dd>{{ c.direction_label }}</dd>{% endif %}
             {% if c.all_branches %}<dt>Обслуживает</dt><dd>Все филиалы</dd>
             {% elif c.branches %}<dt>Обслуживает</dt><dd>
@@ -106,6 +143,7 @@
             {% if deal_branches and not r %}<dt>Филиалы сделок</dt><dd>{{ deal_branches|join:", " }}</dd>{% endif %}
         </dl>
         {% endif %}
+        {% include "address_book/profile_rules.html" with roles=profile_rules %}
     </article>
     {% endwith %}{% endif %}
 </div>

@@ -7,7 +7,10 @@
         {% for c in contacts %}
         <div class="mb-2"><a href="{{ link }}&amp;contact={{ c.key }}">{{ c.name }}</a><div class="small text-muted">{{ c.job }}</div></div>
         {% endfor %}
-        <a href="{{ link }}">Все контакты <i class="bi bi-arrow-right"></i></a>
+        <div class="d-flex align-items-center flex-wrap gap-2 small">
+            <a href="{{ link }}">Все контакты <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            <a href="{{ rules_link }}">Правила переписки <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        </div>
         {% if back %}<div class="mt-2"><a href="{{ back }}">← Вернуться к подборке</a></div>{% endif %}
     </div>
 </div>

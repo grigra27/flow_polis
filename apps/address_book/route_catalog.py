@@ -72,8 +72,26 @@ def _request_exceptions(rules):
     return excluded
 
 
-def _entries(ctx, back, disabled=False):
+def _entries(ctx, back, disabled=False, *, addresses=None):
     rules = list(_current(disabled))
+    if addresses is not None:
+        # A valid target always retains its original email. Use the stamp only
+        # to prune candidates; only live, revalidated recipients are displayed.
+        rules = [
+            r
+            for r in rules
+            if isinstance(r.targets, list)
+            and any(
+                isinstance(t, dict)
+                and isinstance(t.get("stamp"), list)
+                and t["stamp"]
+                and isinstance(t["stamp"][0], str)
+                and t["stamp"][0].strip().casefold() in addresses
+                for t in r.targets
+            )
+        ]
+        if not rules:
+            return
     exclusions = _request_exceptions(rules) if not disabled else {}
     payments = dict(
         PaymentSchedule.objects.filter(
@@ -305,9 +323,9 @@ def catalog(ctx, insurer, branch, purpose=None, direction=None):
         branches=list(facets("branch", ctx["offices"].values())),
         lookup=_query(
             purpose=purpose or "request",
-            insurer=insurer if split else None,
+            insurer=insurer if purpose != "forward" else None,
             direction=direction,
-            branch=branch if split else None,
+            branch=branch,
             **back,
         ),
     )
@@ -339,7 +357,7 @@ def _create_query(card, emails):
 
 def _assigned(card, channel_keys, branch, target):
     key, stamp = target["key"], target["stamp"]
-    if card["record"]:
+    if card is None:
         return key in channel_keys
     manager = card["manager"]
     if manager:
@@ -364,6 +382,12 @@ def contact_rules(ctx, key):
         ch.kind in ("phone", "email") and ch.value.strip() for ch in card["channels"]
     ):
         raise Http404
+    return card_roles(ctx, card)
+
+
+def card_roles(ctx, card):
+    """Use the visible card from the list or the exact lookup, never a name match."""
+    record = card["record"]
     # Access to a card does not make its private or archived channels eligible.
     private = bool(record and record.private)
     emails = [
@@ -377,9 +401,44 @@ def contact_rules(ctx, key):
     ]
     addresses = {ch.value.strip().casefold() for ch in emails}
     channel_keys = {f"channel:{ch.pk}" for ch in emails if ch.pk}
+    direct, matches, _ = _assignments(
+        ctx, addresses, channel_keys, flow_card=None if record else card
+    )
+    return dict(
+        key=card["key"],
+        email_count=len(addresses),
+        direct=direct,
+        matches=[row for row in direct if row["coincident"]] + matches,
+        name=card["name"],
+        private=private,
+        has_email=bool(emails),
+        organization=card["organization"],
+        create_query=_create_query(card, emails) if ctx["confirm"] and emails else None,
+        groups=[("Действующие правила", direct), ("Совпадение по адресу", matches)],
+    )
+
+
+def editor_uses(ctx, snapshot):
+    # Even after a validation error, use the saved channel IDs and addresses.
+    emails = [
+        c
+        for c in snapshot["channels"]
+        if c["kind"] == "email" and c["status"] == "active" and not c["private"]
+    ]
+    _, _, uses = _assignments(
+        ctx,
+        {c["value"].strip().casefold() for c in emails},
+        {f'channel:{c["pk"]}' for c in emails},
+    )
+    return uses
+
+
+def _assignments(ctx, addresses, channel_keys, *, flow_card=None):
+    # Directory-only managers and branch mailboxes have no book channel IDs.
     direct, matches = [], []
+    channel_rules = defaultdict(list)
     if addresses:
-        for row, targets in _entries(ctx, {}):
+        for row, targets in _entries(ctx, {}, addresses=addresses):
             # suggest returns live values in target order within each role.
             live = {role: iter(row[role]) for role in ("to", "cc")}
             assigned, coincident = [], []
@@ -388,24 +447,18 @@ def contact_rules(ctx, key):
                 address = next(live[role])
                 if address.casefold() not in addresses:
                     continue
-                recipients = (
-                    assigned
-                    if _assigned(card, channel_keys, row["branch"], target)
-                    else coincident
-                )
-                recipients.append(("Кому" if role == "to" else "Копия", address))
+                label = "Кому" if role == "to" else "Копия"
+                if _assigned(flow_card, channel_keys, row["branch"], target):
+                    assigned.append((label, address))
+                    if flow_card is None:
+                        pk = int(target["key"].removeprefix("channel:"))
+                        channel_rules[pk].append((label, row))
+                else:
+                    coincident.append((label, address))
             if assigned or coincident:
                 # One row per rule, even for two roles or mixed evidence.
                 row.pop("to")
                 row.pop("cc")
                 row.update(assigned=assigned, coincident=coincident)
                 (direct if assigned else matches).append(row)
-    return dict(
-        key=key,
-        name=card["name"],
-        private=private,
-        has_email=bool(emails),
-        organization=card["organization"],
-        create_query=_create_query(card, emails) if ctx["confirm"] and emails else None,
-        groups=[("Действующие правила", direct), ("Совпадение по адресу", matches)],
-    )
+    return direct, matches, channel_rules

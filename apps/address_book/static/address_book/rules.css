@@ -29,7 +29,10 @@
 .ab-rules .rules-grid[hidden] { display:none }
 .ab-rules .rules-editable { grid-template-columns:minmax(0, 2fr) minmax(465px, 3fr) }
 .ab-rules .rules-grid p { margin:.7rem 0 0 }
-.ab-rules .rules-applies { color:#14674f; background:#e2f5eb; border-radius:8px; padding:.6rem .75rem; font-weight:600; margin:.85rem 0 }
+.ab-rules .rules-applies { color:#205747; background:#e8f6ef; border-radius:9px; padding:.7rem .9rem; font-size:.92rem; margin-top:.85rem }
+.ab-rules .rules-applies strong { display:block; margin-bottom:.2rem; color:#14674f }
+.ab-rules .rules-applies i { margin-right:.25rem }
+.ab-rules #route-preview[data-lookup] { padding-bottom:.9rem; margin-bottom:.9rem; border-bottom:1px solid var(--v2-border) }
 .ab-rules .rules-current dl { grid-template-columns:5rem minmax(0,1fr); margin:1rem 0 }
 .ab-rules .rules-current dd { user-select:all; font-size:1rem }
 .ab-rules .rules-use, .ab-rules .rules-links { border-top:1px solid var(--v2-border); padding-top:.8rem; margin-top:.85rem }

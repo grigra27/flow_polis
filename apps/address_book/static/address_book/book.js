@@ -1,5 +1,17 @@
 (() => {
     const root = document.querySelector(".book");
+    const menu = root.querySelector(".profile-menu");
+    if (menu) {
+        document.addEventListener("click", event => {
+            if (menu.open && !menu.contains(event.target)) menu.open = false;
+        });
+        menu.addEventListener("keydown", event => {
+            if (menu.open && event.key === "Escape") {
+                menu.open = false;
+                menu.querySelector("summary").focus();
+            }
+        });
+    }
     root.addEventListener("click", async event => {
         const copy = event.target.closest("[data-copy]");
         if (copy) {

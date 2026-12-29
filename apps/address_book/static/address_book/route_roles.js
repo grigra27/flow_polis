@@ -95,7 +95,8 @@
             save.disabled ? "Заполните обязательные роли." :
             edited ? "Состав получателей изменён. Проверьте перед сохранением." :
             original ? "Получатели действующего правила." : "Правило ещё не сохранено.";
-        preview.hidden = false;
+        // The lookup already shows live recipients. Preview a pending change separately.
+        preview.hidden = !!preview.dataset.lookup && !edited && !enable;
     }
 
     // Keep the established wire format. Without formdata support the same

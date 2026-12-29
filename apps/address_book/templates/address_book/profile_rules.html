@@ -1,0 +1,30 @@
+<section class="profile-rules" aria-labelledby="profile-rules-title">
+    <div class="book-line">
+        <h3 id="profile-rules-title">Правила переписки</h3>
+        <a href="{{ book }}?tab=route&amp;for_contact={{ c.key }}">Все правила <span class="visually-hidden">этого контакта</span><i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    {% for row in roles.direct %}
+    <a class="profile-rule" href="{{ book }}?{{ row.query }}">
+        <span>{% if roles.email_count == 1 %}<span class="profile-recipient"><strong>{{ row.assigned.0.0 }}</strong></span> {% endif %}{% include "address_book/profile_scope.html" %}</span>
+        {% if roles.email_count > 1 %}
+        {% for label, address in row.assigned %}<span class="profile-recipient"><strong>{{ label }}</strong> {{ address }}</span>{% endfor %}
+        {% endif %}
+        <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    </a>
+    {% empty %}
+    <p>{% if roles.private %}Скрытая карточка не используется в правилах.{% elif not roles.has_email %}Для переписки нужна открытая почта.{% else %}Контакт не выбран ни в одном действующем правиле.{% endif %}</p>
+    {% endfor %}
+    {% if roles.matches %}
+    <details class="profile-matches">
+        <summary>Совпадение по адресу · {{ roles.matches|length }}</summary>
+        <p>Почта та же, но получатель выбран из другого источника.</p>
+        {% for row in roles.matches %}
+        <a class="profile-rule" href="{{ book }}?{{ row.query }}">
+            <span>{% include "address_book/profile_scope.html" %}</span>
+            {% for label, address in row.coincident %}<span class="profile-recipient"><strong>{{ label }}</strong> {{ address }}</span>{% endfor %}
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+        </a>
+        {% endfor %}
+    </details>
+    {% endif %}
+</section>

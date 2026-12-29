@@ -1,0 +1,44 @@
+/* Карточка выбранного контакта */
+.book .contacts-card { gap:1.05rem; align-content:start; grid-template-columns:minmax(0,1fr) }
+.profile-line { display:flex; align-items:center; justify-content:space-between; gap:.7rem }
+.profile-identity { display:grid; align-items:center; min-width:0; grid-template-columns:48px minmax(0,1fr); column-gap:.85rem; row-gap:.12rem; color:var(--v2-muted); font-size:.81rem }
+.profile-identity .contacts-avatar { grid-row:1/4; width:48px; object-fit:contain; background-color:#fff }
+.profile-identity > span, .profile-identity > h2 { grid-column:2 }
+.profile-identity .contacts-company .insurer-with-logo > span:last-child { font-size:.84rem; font-weight:600 }
+.profile-identity h2 { font-size:clamp(1.25rem,1.65vw,1.6rem); line-height:1.2; letter-spacing:-.025em; color:var(--v2-title) }
+.profile-actions { gap:.4rem; flex:none }
+.profile-actions .btn-mgr-back { font-size:.83rem; min-height:2.35rem; padding:.45rem .8rem; white-space:nowrap }
+.contacts-card .profile-menu { padding:0; position:relative; border:0 }
+.book .profile-menu[open] summary { margin:0 }
+.profile-menu summary { display:flex; justify-content:center; list-style:none; width:2.5rem }
+.profile-menu summary::-webkit-details-marker { display:none }
+.profile-menu[open] summary { background:#eaf3ff; color:var(--v2-accent) }
+.profile-menu a.btn-mgr-back { position:absolute; z-index:2; right:0; top:calc(100% + .35rem); background:white; border:1px solid var(--v2-border); box-shadow:0 4px 16px #1c3f641c; padding-inline:1.2rem }
+.profile-menu a.btn-mgr-back:hover { background:#fff2f2 }
+.contacts-card .contacts-channels { gap:0; background:#f6faff; border:1px solid #dae7f7; border-radius:12px }
+.contacts-card .contacts-channel { border:0; background:transparent; border-radius:0; padding:.72rem .9rem }
+.contacts-card .contacts-channel + .contacts-channel { border-top:1px solid #dae7f7 }
+.contacts-card .contacts-channel small { margin:0 0 .12rem }
+.contacts-card .contacts-channel .btn-mgr-back { background:white }
+.contacts-card dl { padding-top:0; border:0; font-size:.9rem; gap:.5rem .85rem; grid-template-columns:minmax(6.5rem,20%) minmax(0,1fr) }
+@media(max-width:600px) { .contacts-card dl { grid-template-columns:minmax(0,1fr); gap:.15rem } }
+.contacts-card dt { font-weight:500; color:var(--v2-muted) }
+.profile-rules { border-top:1px solid var(--v2-border); padding-top:1rem }
+.profile-rules h3 { font-size:1.04rem }
+.profile-rules .book-line > a { font-size:.83rem; font-weight:600 }
+.profile-rules p { margin:.55rem 0 0; color:var(--v2-muted); font-size:.86rem }
+.profile-rule { display:grid; align-items:center; grid-template-columns:minmax(0,1fr) 1rem; margin-top:.65rem; gap:.35rem; padding:.75rem .9rem; border:1px solid #d7e5f5; border-radius:10px; color:var(--v2-title); font-size:.87rem }
+.profile-rule:hover { background:#f6faff; border-color:#9bbfe9 }
+.profile-rule > i { grid-column:2; grid-row:1; align-self:center; color:var(--v2-accent) }
+.profile-recipient { grid-column:1; font-size:.82rem; color:var(--v2-muted) }
+.profile-recipient strong { display:inline-block; padding:.14rem .45rem; border-radius:6px; color:#115db8; background:#e5f1ff; font-size:.77rem; margin-right:.3rem }
+.profile-matches summary { color:var(--v2-muted); font-weight:550 }
+.profile-matches .profile-recipient strong { background:#eef2f7; color:#49627e }
+.profile-warning { background:#fff8eb; color:#704a13; border-radius:.6rem; padding:.7rem .9rem; margin:.65rem 0; font-size:.85rem }
+.profile-warning p { margin:.2rem 0 }
+.profile-warning a { display:block; padding:.2rem 0; color:#13599c }
+.profile-warning a:hover, .profile-rules .book-line > a:hover { text-decoration:underline }
+@container (max-width:26rem) {
+    .profile-line { flex-direction:column; align-items:stretch }
+    .profile-actions { align-self:flex-end }
+}

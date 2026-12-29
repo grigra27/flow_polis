@@ -10,6 +10,7 @@
     const status = document.getElementById("route-progress");
 
     const selected = document.getElementById("route-selected");
+    const candidates = document.getElementById("route-candidates");
     const available = document.getElementById("route-available");
     const add = document.getElementById("route-add");
     const search = document.getElementById("route-search");
@@ -33,6 +34,22 @@
         if (add.open) search.focus();
     });
 
+    if (form.dataset.single) {
+        function updateChoice() {
+            const choice = form.querySelector('input[name="to"]:checked');
+            const address = choice?.closest(".route-person").querySelector(".route-mail");
+            preview.querySelector('[data-summary="to"]').textContent = address?.textContent || "Выберите адрес";
+            preview.querySelector('[data-summary="cc"]').textContent = "Без копии";
+            preview.hidden = false;
+            save.disabled = !choice;
+            add.hidden = !available.childElementCount;
+        }
+        form.addEventListener("change", updateChoice);
+        window.addEventListener("pageshow", updateChoice);
+        updateChoice();
+        return;
+    }
+
     function refresh() {
         const addresses = {to: [], cc: []};
         let edited = false;
@@ -40,7 +57,8 @@
             const choice = card.querySelector("input:checked");
             const remove = card.querySelector('input[value="none"] + span');
             remove.textContent = choice.value === "none" ? "Без роли" : "Убрать";
-            const list = choice.value === "none" ? available : selected;
+            const home = card.dataset.candidate ? candidates : available;
+            const list = choice.value === "none" ? home : selected;
             if (card.parentElement !== list) {
                 card.hidden = false;
                 list.append(card);
@@ -101,7 +119,7 @@
         if (adding) {
             add.open = false;
             event.target.focus();
-        } else if (removing) {
+        } else if (removing && available.contains(event.target)) {
             add.querySelector("summary").focus();
         }
     });

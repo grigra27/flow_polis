@@ -1,6 +1,7 @@
 """Editor-only checks. A stopped rule never supplies recipients to suggest()."""
 from django.utils import timezone
 
+from .route_continuity import matches_target
 from .services import _history_request
 
 
@@ -78,7 +79,7 @@ def visible_history(history, pool):
                 key = target.get("key")
                 channel = pool.get(key) if isinstance(key, str) else None
                 address = None
-                if channel and channel["stamp"] == target.get("stamp"):
+                if channel and matches_target(target, channel):
                     address = channel["value"]
                 entry[target["role"]].append(address)
         result.append(entry)

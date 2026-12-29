@@ -1,0 +1,30 @@
+<div class="ab-rules">
+    <a href="{{ book }}?tab=route">← К списку правил</a>
+    <div class="rules-title">
+        <h2>Запросы счёта без адресата</h2>
+        <form class="rules-actions" method="get">
+            <input type="hidden" name="tab" value="route">
+            <label>Месяц платежа
+                <select name="requests">
+                    <option value="next">Два ближайших месяца</option>
+                    {% for key,month in window.choices.items %}
+                    <option value="{{ key }}"{% if key == window.selected %} selected{% endif %}>{{ month|date:"F Y" }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button class="btn-mgr-edit">Показать</button>
+        </form>
+    </div>
+    <div class="request-info">
+        <strong>{% include "address_book/request_dates.html" %} · Взносов — {{ window.total }} · Правил к проверке — {{ window.pairs|length }}</strong>
+        <div>Выберите получателя один раз для всех взносов в строке. Взносы с отдельным правилом или ручной проверкой сюда не входят.</div>
+    </div>
+    {% for group in window.pairs %}
+    <a class="request-row" href="{{ book }}?{{ group.query }}#route-editor">
+        <strong>{{ group.insurer }} · {{ group.branch }}</strong>
+        <span>Взносов — {{ group.deadlines|length }}</span>
+        <span>Первый запрос {{ group.deadlines.0|date:"d.m.Y" }}</span>
+        <strong>Выбрать адрес →</strong>
+    </a>
+    {% empty %}<p>За этот период нет запросов для группового назначения.</p>{% endfor %}
+</div>

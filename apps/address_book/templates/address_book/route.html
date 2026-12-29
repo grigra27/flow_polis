@@ -1,24 +1,26 @@
 {% load static insurer_tags %}
-<link rel="stylesheet" href="{% static 'address_book/rules.css' %}?v=22a">
-{% if contact_rules %}
+<link rel="stylesheet" href="{% static 'address_book/rules.css' %}?v=62b">
+{% if request_list %}
+{% include "address_book/request_pairs.html" with window=request_list %}
+{% elif contact_rules %}
 {% include "address_book/route_contact.html" with card=contact_rules %}
 {% elif catalog %}
 {% include "address_book/route_catalog.html" %}
 {% else %}
 <div class="ab-rules">
-    <a href="{{ book }}?{{ catalog_query }}">← К списку правил</a>
+    <a href="{{ book }}?{{ catalog_query }}">← {% if request.GET.requests %}К запросам без адресата{% else %}К списку правил{% endif %}</a>
     <div class="rules-title">
         <h2>{% if deleting %}Удалить правило?{% elif creating %}Создать правило{% elif editing %}Изменить правило{% else %}Получатели писем{% endif %}</h2>
         <a href="{{ book }}?tab=help#letters"><i class="bi bi-question-circle"></i> Как работают правила</a>
     </div>
 
-    {% if creating %}
+    {% if creating and not request.GET.requests %}
     <p>Выберите вид письма и условия, затем нажмите «Показать правило». Для одинаковых условий действует одно правило.</p>
     {% endif %}
     {% if invalid_payment %}
     <p class="book-alert">Данные сделки изменились. <a href="{% url 'policies:scheduled_payments' %}">Откройте взнос заново</a> и проверьте адреса.</p>
     {% else %}
-    {% if editing %}
+    {% if editing or request.GET.requests %}
     <section class="mgr-section rules-fixed" aria-label="Условия правила">
         <div>
             <h3>{{ task_title }}</h3>
@@ -29,7 +31,7 @@
                 {% if manager_scope or payment_id and manager and purpose == "forward" %}Менеджер · {{ manager }}{% elif purpose == "forward" and not payment_id %}Все менеджеры{% endif %}
             </div>
         </div>
-        <span class="book-state {% if not disabled and answer.ready %}active{% endif %}">{% if disabled %}Отключено{% elif expired %}Срок истёк{% elif answer.ready %}Действует{% else %}Нужно проверить{% endif %}{% if saved_until %} · по {{ saved_until|date:"d.m.Y" }}{% endif %}</span>
+        <span class="book-state {% if not disabled and answer.ready %}active{% endif %}">{% if disabled %}Отключено{% elif expired %}Срок истёк{% elif answer.ready %}Действует{% elif single_request and creating %}Новое правило{% else %}Нужно проверить{% endif %}{% if saved_until %} · по {{ saved_until|date:"d.m.Y" }}{% endif %}</span>
     </section>
     {% else %}
     <section class="mgr-section rules-steps">
@@ -143,7 +145,7 @@
             {% elif not insurer and purpose != 'forward' or not branch and purpose == 'forward' %}
             <p>{% if purpose == 'forward' %}Выберите филиал сделки{% else %}Выберите страховщика{% endif %} и нажмите «Показать правило».</p>
             {% elif answer.reason == "Нет подтверждённого правила для этого назначения." %}
-            <p><strong>Для таких писем получатели ещё не выбраны.</strong> {% if confirm and route_rows %}Отметьте нужные адреса в форме.{% elif not confirm %}Уточните адреса у администратора книги.{% endif %}</p>
+            {% if not single_request %}<p><strong>Для таких писем получатели ещё не выбраны.</strong> {% if confirm and route_rows %}Отметьте нужные адреса в форме.{% elif not confirm %}Уточните адреса у администратора книги.{% endif %}</p>{% endif %}
             {% else %}
             <p class="book-alert">{{ answer.reason }}</p>
             {% endif %}
@@ -171,7 +173,7 @@
 
         {% if confirm and scope %}
         <section class="mgr-section" id="route-editor" tabindex="-1">
-            {% if editing %}<h3>{% if disabled %}Получатели отключённого правила{% else %}Получатели{% endif %}</h3>{% else %}
+            {% if editing or request.GET.requests %}<h3>{% if disabled %}Получатели отключённого правила{% else %}Получатели{% endif %}</h3>{% else %}
             <h3><span>3</span> {% if inherited %}Создать отдельное правило{% elif history %}Изменить правило{% else %}Создать правило{% endif %}</h3>
             <p class="rules-scope">
                 {% if payment_id %}<strong>Только для этого взноса.</strong> Остальные сделки не изменятся.
@@ -182,6 +184,15 @@
                 {% endif %}
             </p>
             {% endif %}
+            {% if request_preview %}
+            <div class="request-info">
+                <strong>{{ insurer }} · {{ branch }}</strong>
+                <div>Взносов без адресата за {% include "address_book/request_dates.html" with window=request_preview %} — {{ request_preview.deadlines|length }}</div>
+                {% if request_preview.deadlines %}<div>Ближайший срок запроса — {{ request_preview.deadlines.0|date:"d.m.Y" }}</div>{% endif %}
+                <div>{{ request_preview.note }}</div>
+                <small>Правило будет действовать и для будущих взносов. Отдельные правила по взносам сохранятся.</small>
+            </div>
+            {% endif %}
             {% if route_contact %}
             <p class="rules-person"><a href="{{ book }}?contact={{ route_contact.pk }}">{{ route_contact.name|default:route_contact.organization|default:"Контакт" }}</a> ·
                 {% if not preferred_count %}нет подтверждённой почты для этих условий.
@@ -191,41 +202,51 @@
             </p>
             {% endif %}
             {% if saved_until and not editing %}<p>Срок действия по {{ saved_until|date:"d.m.Y" }} включительно.</p>{% endif %}
-            {% if expired %}
+            {% if manual_request %}
+            <p class="book-alert">В правиле несколько получателей или есть копия. Проверьте весь состав перед изменением.</p>
+            <a class="btn-mgr-back" href="{{ book }}?{{ manual_request }}#route-editor">Открыть обычный редактор</a>
+            {% elif expired %}
             <p class="book-alert">Срок действия истёк. Включить правило с прошедшей датой нельзя.</p>
             {% elif route_rows %}
             {% if disabled and not can_enable %}<p class="book-alert">Сохранённые адреса нельзя использовать без проверки. Выберите получателей заново.</p>{% endif %}
-            <script defer src="{% static 'address_book/route_roles.js' %}?v=22a"></script>
-            <form method="post" id="route-save" data-purpose="{{ purpose }}" autocomplete="off">
+            <script defer src="{% static 'address_book/route_roles.js' %}?v=62b"></script>
+            <form method="post" id="route-save"{% if single_request %} data-single="1"{% endif %} data-purpose="{{ purpose }}" autocomplete="off">
                 {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
                 {% if inherited and not creating %}<input type="hidden" name="replace" value="yes">{% endif %}
                 <div id="route-selected" class="rules-list" aria-label="Выбранные получатели">
                     {% for ch in route_rows %}{% if ch.role %}{% include "address_book/route_recipient.html" %}{% endif %}{% endfor %}
                 </div>
+                {% if request_preview %}
+                <strong>Подтверждённые адреса · {{ branch }} — {{ request_preview.candidates }}</strong>
+                <div class="rules-list" id="route-candidates">
+                    {% for ch in route_rows %}{% if ch.coverage and not ch.role %}{% include "address_book/route_recipient.html" %}{% endif %}{% endfor %}
+                </div>
+                <small>{% if single_request %}Выберите один адрес без копии. Затем сохраните правило.{% else %}Для группового назначения нужен один адрес без копии.{% endif %}</small>
+                {% endif %}
                 <details class="route-add" id="route-add">
-                    <summary>Добавить получателя</summary>
+                    <summary>{% if request_preview %}Другие доступные адреса{% else %}Добавить получателя{% endif %}</summary>
                     <input id="route-search" type="search" placeholder="Имя или почта" aria-label="Искать получателя" hidden>
                     <div class="rules-list" id="route-available" aria-label="Доступные адреса">
-                        {% for ch in route_rows %}{% if not ch.role %}{% include "address_book/route_recipient.html" %}{% endif %}{% endfor %}
+                        {% for ch in route_rows %}{% if not ch.role and not ch.coverage %}{% include "address_book/route_recipient.html" %}{% endif %}{% endfor %}
                     </div>
                     <small id="route-empty" hidden>Подходящих адресов нет.</small>
                 </details>
-                <small>{% if purpose == 'forward' %}Укажите получателя и куратора в копии.{% else %}Выберите хотя бы один адрес в «Кому». Копия по необходимости.{% endif %}</small>
+                <small>{% if purpose == 'forward' %}Укажите получателя и куратора в копии.{% elif not request_preview %}Выберите хотя бы один адрес в «Кому». Копия по необходимости.{% endif %}</small>
                 <div class="rules-actions">
                     <a href="{{ book }}?{{ catalog_query }}">Отмена</a>
-                    {% if can_enable %}<button class="btn-mgr-edit" name="action" value="enable">Включить правило</button>{% endif %}
+                    {% if can_enable and not single_request %}<button class="btn-mgr-edit" name="action" value="enable">Включить правило</button>{% endif %}
                     <button class="btn-mgr-edit" name="action" value="active">{% if disabled %}Сохранить и включить{% elif history %}Сохранить изменения{% else %}Сохранить правило{% endif %}</button>
                 </div>
                 <small>Сохранение не отправляет письмо.</small>
             </form>
             {% else %}<p>Нет доступных адресов. Проверьте почту в <a href="{{ book }}">контактах</a>.</p>{% endif %}
             {% if expired or not route_rows %}<p><a href="{{ book }}?{{ catalog_query }}">Отмена</a></p>{% endif %}
-            {% if disabled %}
+            {% if disabled and not single_request and not manual_request %}
             <div class="rules-disable">
                 <a class="btn-mgr-back text-danger" href="{{ book }}?{{ edit_query }}&amp;delete=1">Удалить правило</a>
                 <small>После удаления может применяться более общее правило.</small>
             </div>
-            {% elif not creating and can_disable %}
+            {% elif not creating and can_disable and not single_request and not manual_request %}
             <form method="post" class="rules-disable">
                 {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
                 <button class="btn-mgr-back text-danger" name="action" value="blocked">Отключить правило</button>

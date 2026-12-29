@@ -1,4 +1,5 @@
 {% load insurer_tags %}
+{% include "address_book/review_progress.html" %}
 <section class="mgr-section rv-filters">
     <nav class="book-actions mw-100" aria-label="Фильтры проверки">
         {% for key, title, count in filters %}<a href="{% querystring filter=key contact=None %}" {% if key == active_filter %}aria-current="page"{% endif %}>{{ title }} <b>{{ count }}</b></a>{% endfor %}
@@ -6,9 +7,9 @@
     <form class="book-actions flex-wrap">
         <input type="hidden" name="tab" value="review">
         <input type="hidden" name="filter" value="{{ active_filter }}">
-        <select class="form-select" name="insurer" aria-label="Страховщик">
+        <select class="form-select" name="review_org" aria-label="Страховщик">
             <option value="">Все страховщики</option>
-            {% for company in companies.values %}<option value="{{ company.pk }}" {% if company == insurer %}selected{% endif %}>{{ company }}</option>{% endfor %}
+            {% for key, company in review_options %}<option value="{{ key }}" {% if key == review_scope %}selected{% endif %}>{{ company }}</option>{% endfor %}
         </select>
         <select class="form-select" name="branch" aria-label="Обслуживаемый филиал">
             <option value="">Все филиалы</option>
@@ -76,7 +77,7 @@
 {% else %}
 <section class="mgr-section book-body text-center py-5">
     <h2>Нет карточек для проверки</h2>
-    {% if insurer or branch or active_filter != "all" %}<a class="d-inline-block" href="{{ book }}?tab=review">Сбросить фильтры</a>{% endif %}
+    {% if review_scope or branch or active_filter != "all" %}<a class="d-inline-block" href="{{ book }}?tab=review">Сбросить фильтры</a>{% endif %}
 </section>
 {% endif %}
 <div class="book-actions mt-3">

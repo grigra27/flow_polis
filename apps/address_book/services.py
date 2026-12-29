@@ -14,6 +14,7 @@ from apps.billing.mail_builders import (
 from apps.insurers.models import Insurer, LeasingManager
 from apps.policies.models import PaymentSchedule
 from .models import Channel, Route, SourceRecord
+from .route_continuity import history_matches, matches_target
 
 PURPOSES = {
     "request": "Запрос счёта в СК",
@@ -106,15 +107,23 @@ def _history_request(insurer_id, branch_id, *, saved=None):
         .order_by("pk")
     )
     flags = {"Проверить актуальность или замену", "Уточнить замещение"}
-    evidence = [
-        [ch.pk, ch.version, ch.contact_id, ch.contact.version]
+    matches = [
+        ch
         for ch in channels
         if ch.value.strip().casefold() == email
         and not flags.intersection(ch.contact.flags)
     ]
+    evidence = [
+        [ch.pk, ch.version, ch.contact_id, ch.contact.version] for ch in matches
+    ]
     stamp = [email, source.pk, insurer_id, branch_id, evidence]
-    if evidence and target.get("stamp") == stamp:
-        return key, stamp
+    approved = target.get("stamp")
+    # Stopped rules keep the previous exact-version requirement for re-enabling.
+    if evidence and (
+        approved == stamp
+        or (saved is None and history_matches(approved, stamp, matches))
+    ):
+        return key, stamp, approved
 
 
 def options(purpose, insurer_id, branch_id, manager_id=None):
@@ -194,8 +203,10 @@ def options(purpose, insurer_id, branch_id, manager_id=None):
         if purpose == "request" and branch_id:
             approved = _history_request(insurer_id, branch_id)
             if approved:
-                key, stamp = approved
+                key, stamp, reviewed = approved
                 add(key, "По истории запросов счетов", *stamp)
+                if key in result and reviewed != stamp:
+                    result[key]["approved_stamp"] = reviewed
     else:
         return {}
     for ch in channels.order_by("pk"):
@@ -372,7 +383,7 @@ def suggest(
         ):
             return stop("Адрес по истории разрешён только в правиле филиала.")
         channel = pool.get(t["key"])
-        if not channel or channel["stamp"] != t["stamp"]:
+        if not channel or not matches_target(t, channel):
             if t["key"].startswith("history:"):
                 return stop(
                     "Адрес по истории больше не подтверждён для этого филиала. Сверьте правило."

@@ -1,12 +1,20 @@
-<div class="route-person" data-key="{{ ch.key }}">
+<div class="route-person" data-key="{{ ch.key }}"{% if ch.coverage %} data-candidate="1"{% endif %}>
     <div>
         <strong>{{ ch.title|default:"Контакт" }}</strong>
         {% if ch.preferred %}<span class="book-state">Из карточки</span>{% endif %}
         <div class="route-mail">{{ ch.value }}</div>
+        {% if ch.changed %}<small>{{ ch.changed }}</small>{% endif %}
+        {% if ch.coverage or ch.sent_count %}<small>{% if ch.coverage %}{{ ch.coverage }}{% if ch.sent_count %} · {% endif %}{% endif %}{% if ch.sent_count %}Запросов в «Кому» — {{ ch.sent_count }}{% endif %}</small>{% endif %}
     </div>
+    {% if single_request %}
+    <div class="route-roles">
+        <label><input type="radio" name="to" value="{{ ch.key }}" required aria-label="Выбрать {{ ch.value }}"{% if ch.role == 'to' %} checked{% endif %}><span>Выбрать</span></label>
+    </div>
+    {% else %}
     <div class="route-roles" role="radiogroup" aria-label="Роль · {{ ch.title }} · {{ ch.value }}">
         <label><input type="radio" name="role:{{ ch.key }}" value="to"{% if ch.role == 'to' %} checked{% endif %}><span>Кому</span></label>
         <label><input type="radio" name="role:{{ ch.key }}" value="cc"{% if ch.role == 'cc' %} checked{% endif %}><span>Копия</span></label>
         <label><input type="radio" name="role:{{ ch.key }}" value="none"{% if not ch.role %} checked{% endif %}><span>{% if ch.role %}Убрать{% else %}Без роли{% endif %}</span></label>
     </div>
+    {% endif %}
 </div>

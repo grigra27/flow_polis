@@ -8,7 +8,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import OuterRef, Prefetch, Subquery
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -22,6 +22,7 @@ from . import views
 from .contact_profile import serves_all
 from .directory import profile_fields
 from .models import Channel, Contact, SourceRecord
+from .review_progress import SPECIAL, organization_key, progress
 from .yonote_import import CLOSED, mark
 
 LATER = "Уточнить позже"
@@ -182,10 +183,24 @@ def queue_context(request, ctx):
             ),
         )
     )
-    if ctx["insurer_id"]:
-        contacts = contacts.filter(insurer_id=ctx["insurer_id"])
+    # The common index accepts only numeric insurer IDs. The review form
+    # also offers the two groups without an insurer.
+    org = request.GET.get("review_org")
+    if org in SPECIAL:
+        ctx["special_org"] = org
+    elif org:
+        pk = views.number(org)
+        if pk not in ctx["companies"]:
+            raise Http404
+        ctx.update(insurer_id=pk, insurer=ctx["companies"][pk])
+    for contact in contacts:
+        contact.org_key = organization_key(contact)
+        contact.later = contact.last_action == LATER
+    progress(ctx, contacts)
     cards = []
     for contact in contacts:
+        if ctx["review_scope"] and contact.org_key != ctx["review_scope"]:
+            continue
         if (
             ctx["branch_id"]
             and not serves_all(contact)
@@ -193,7 +208,6 @@ def queue_context(request, ctx):
         ):
             continue
         check_card(contact)
-        contact.later = contact.last_action == LATER
         cards.append(contact)
     cards.sort(
         key=lambda c: (
@@ -275,6 +289,10 @@ def return_url(params, contact_id=None):
         values["filter"] = params["filter"]
     if params.get("insurer"):
         values["insurer"] = views.number(params["insurer"])
+    elif params.get("review_org") in SPECIAL:
+        values["review_org"] = params["review_org"]
+    elif params.get("review_org"):
+        values["insurer"] = views.number(params["review_org"])
     if params.get("branch"):
         values["branch"] = views.number(params["branch"])
     if contact_id:

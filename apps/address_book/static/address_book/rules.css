@@ -93,9 +93,15 @@
 .ab-rules .route-add summary { width:fit-content; background:#edf5ff; border-radius:8px; padding:.55rem .8rem }
 .ab-rules .route-add input[type=search] { margin-top:.25rem }
 .ab-rules .route-add .rules-list { max-height:15rem }
-.ab-rules #route-available label:last-child { display:none }
+.ab-rules #route-available label:last-child:not(:only-child) { display:none }
 .ab-rules #route-available .route-roles:has(input:checked:not([value="none"])) label:last-child { display:grid }
 .ab-rules .rules-list:not(:has(.route-person:not([hidden]))), .ab-rules [hidden] { display:none!important }
 .ab-rules .rules-actions { padding-top:.55rem }
 .ab-rules #route-editor { scroll-margin-top:14rem }
 .book .route-disabled .book-line { border-top:1px solid var(--v2-border); padding:.75rem 0 }
+
+.ab-rules .request-info { background:#eff6ff; border-left:3px solid var(--v2-accent); padding:.7rem 1rem; margin:.8rem 0; line-height:1.55 }
+.ab-rules .request-row { display:grid; grid-template-columns:minmax(0,1fr) 8rem 13rem 11rem; gap:.5rem; padding:.85rem 1rem; border-bottom:1px solid var(--v2-border); overflow-wrap:anywhere }
+.ab-rules .request-row span { color:var(--v2-title) }
+.ab-rules .request-row:hover { background:#eff6ff }
+@media (max-width:900px) { .ab-rules .request-row { grid-template-columns:1fr } }

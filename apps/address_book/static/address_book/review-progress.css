@@ -1,0 +1,10 @@
+.book .rv-progress { margin-bottom:.8rem; padding:.65rem 1rem; font-variant-numeric:tabular-nums }
+.rv-summary { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem 1rem; font-size:.88rem }
+.rv-summary progress { width:8rem; height:.65rem; accent-color:var(--v2-accent) }
+.rv-progress summary { margin-top:.3rem; font-weight:600; font-size:.82rem; color:#1458a5 }
+.rv-summary a { margin-left:auto }
+.rv-companies { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.3rem .5rem; margin-top:.5rem }
+.rv-companies > * { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:0 .5rem; padding:.28rem .55rem; border-radius:.45rem; font-size:.81rem; background:#f5f7fa; color:var(--v2-muted); overflow-wrap:anywhere }
+.rv-companies > a { color:#1458a5; background:#edf5ff }
+.rv-companies > a:is(:hover,:focus-visible,[aria-current]) { box-shadow:inset 0 0 0 2px var(--v2-accent) }
+.book .rv-companies small { margin-top:0; width:100%; font-size:.75rem; color:#485f79 }

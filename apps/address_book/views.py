@@ -18,6 +18,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
+from apps.accounts.context_processors import can_view_digital_employees
 from apps.insurers.models import Branch, Insurer, LeasingManager
 from apps.policies.services.policy_template import can_create_from_policy
 from .directory import KINDS, directory, normalize
@@ -249,7 +250,9 @@ def _route_choices(ctx):
         yield purpose, title, urlencode(params)
 
 
-def _recipient_choices(pool, selected, current, existing, manager_scope=False):
+def _recipient_choices(
+    pool, selected, current, existing, manager_scope=False, labels=None
+):
     """Mark candidates separately from the complete, currently valid selection."""
     roles = {t["key"]: t["role"] for t in current.targets} if current else {}
     preferred = set()
@@ -268,6 +271,7 @@ def _recipient_choices(pool, selected, current, existing, manager_scope=False):
             key != "backup",
             not key.startswith("fixed:"),
             key not in preferred,
+            bool(labels) and key not in labels,
         )
 
     by_address = {}
@@ -521,9 +525,37 @@ def route_context(ctx, params, user_id):
     selected_rule = None if disabled or deleted else current
     if can_enable:
         selected_rule = saved
+    labels = None
+    if ctx.get("request_window") and purpose == "request" and branch and not payment:
+        from .request_pairs import matching
+
+        labels = matching(pool, insurer, branch)
     rows, preferred = _recipient_choices(
-        pool, selected, selected_rule, existing, manager_scope
+        pool, selected, selected_rule, existing, manager_scope, labels
     )
+    if labels is not None:
+        from .request_pairs import mark_changes
+
+        mark_changes(rows, latest)
+    if "requests" in params:
+        # Preserve even stale or inherited multi-recipient rules for manual review.
+        previous = saved or current
+        if not previous and answer.get("rule_id"):
+            previous = Route.objects.filter(pk=answer["rule_id"]).first()
+        if previous and not (
+            isinstance(previous.targets, list)
+            and len(previous.targets) == 1
+            and isinstance(previous.targets[0], dict)
+            and previous.targets[0].get("role") == "to"
+        ):
+            ctx["manual_request"] = _query(
+                purpose="request",
+                insurer=insurer,
+                branch=branch,
+                **({"edit": 1} if latest else {"new": 1}),
+            )
+        else:
+            ctx["single_request"] = True
     mode = "new" if creating else "edit" if editing else "lookup"
     ctx.update(
         history=visible_history(history, pool) if latest else [],
@@ -531,12 +563,13 @@ def route_context(ctx, params, user_id):
         pool=pool,
         route_rows=rows,
         preferred_count=preferred,
+        branch_labels=labels,
         replace_needed=existing,
         inherited=bool(not latest and current and current.scope != key),
         can_enable=can_enable,
         signature=token(
             [
-                "route-v2",
+                "route-single" if "requests" in params else "route-v2",
                 user_id,
                 mode,
                 key,
@@ -609,6 +642,15 @@ def decide_route(request, ctx):
     ):
         return stale()
     action = post["action"]
+    if ctx.get("manual_request"):
+        return HttpResponse("Проверьте состав в обычном редакторе.", status=409)
+    if ctx.get("single_request") and (
+        action != "active"
+        or set(post) - {"action", "signature", "csrfmiddlewaretoken", "to", "replace"}
+        or len(post.getlist("to")) != 1
+        or post["to"] not in {row["key"] for row in ctx["route_rows"]}
+    ):
+        return HttpResponse("Выберите один адрес без копии.", status=400)
     if "until" in post:
         return HttpResponse("Срок действия нельзя изменить в этой форме.", status=400)
     targets = []
@@ -990,9 +1032,38 @@ def index(request):
     ctx["can_review"] = ctx["reviewer"]
     if ctx["tab"] == "route":
         ctx["contact_id"] = number(params.get("contact"))
+        from . import request_pairs
+
+        ctx["can_see_requests"] = ctx["confirm"] and can_view_digital_employees(
+            request.user
+        )
+        if "requests" in params and not ctx["can_see_requests"]:
+            raise PermissionDenied
+        if ctx["can_see_requests"]:
+            ctx["request_window"] = request_pairs.window(params)
+            if "requests" in params and set(params) == {"tab", "requests"}:
+                if request.method != "GET":
+                    return HttpResponse(status=405)
+                ctx["request_list"] = request_pairs.listing(ctx["request_window"])
+                return page(request, **ctx)
         route_context(ctx, params, request.user.pk)
+        if "requests" in params:
+            if not (
+                ctx.get("scope")
+                and ctx["purpose"] == "request"
+                and ctx["branch_id"]
+                and not ctx["payment_id"]
+            ):
+                raise Http404
+            ctx["catalog_query"] = urlencode(
+                {"tab": "route", "requests": ctx["request_window"]["selected"]}
+            )
         if request.method == "POST":
             return decide_route(request, ctx)
+        if ctx.get("branch_labels") is not None:
+            ctx["request_preview"] = request_pairs.preview(
+                ctx, ctx["request_window"], ctx["branch_labels"]
+            )
     elif request.method != "GET":
         return HttpResponse(status=405)
     elif ctx["tab"] == "review":

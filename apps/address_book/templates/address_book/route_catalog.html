@@ -7,6 +7,7 @@
             <small>Числа рядом с фильтрами показывают, сколько правил подходит.</small>
         </div>
         <div class="book-actions">
+            {% if can_see_requests %}<a class="btn-mgr-back" href="{{ book }}?tab=route&amp;requests=next">Запросы счёта без адресата</a>{% endif %}
             <a href="{{ book }}?tab=help#letters">Как работают правила</a>
             {% if catalog.common_request %}<a class="btn-mgr-back" href="{{ book }}?{{ catalog.common_request }}">Запрос счёта · Все филиалы</a>{% endif %}
             <a class="btn-mgr-back" href="{{ book }}?{{ catalog.lookup }}">Точный подбор</a>

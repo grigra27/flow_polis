@@ -16,7 +16,7 @@ from . import addresses, daily
 from .service import REQUEST, observe_month
 
 
-def history_notes(groups):
+def history_notes(groups, *, visible_rows=None):
     """One scoped read of acknowledged Flow requests. Never expose past addresses."""
     if not groups:
         return {}
@@ -63,6 +63,27 @@ def history_notes(groups):
             series[key].setdefault((pk, policy), set()).add(
                 (role, address.strip().casefold())
             )
+    if visible_rows is not None:
+        # Annotate only already-visible choices in one exact editor. No historical
+        # addresses, message identifiers or policy numbers leave this function.
+        (key,) = groups
+        matches = Counter(
+            address
+            for recipients in series[key].values()
+            for role, address in recipients
+            if role == "to"
+        )
+        for row in visible_rows:
+            row["sent_count"] = matches[row["value"].casefold()]
+        if series[key]:
+            variants = len({frozenset(v) for v in series[key].values()})
+            count = len(series[key])
+            note = (
+                "Состав получателей менялся."
+                if variants > 1
+                else "Получатели не менялись."
+            )
+            return {key: f"Запросов в Flow — {count}. {note}"}
     return {key: describe(series[key]) for key in groups}
 
 

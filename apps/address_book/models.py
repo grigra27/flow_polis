@@ -30,7 +30,7 @@ class Contact(Versioned):
 
     @classmethod
     def removed(cls):
-        # Import rollback also archives rows. Only staff actions allow restoration.
+        # Import rollback also archives rows. This legacy set is only a first filter for cleanup.
         actions = SourceRecord.objects.filter(
             source="audit", data__action__in=[cls.REMOVED, "Изменение", "Создание"]
         )

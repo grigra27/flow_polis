@@ -1,32 +1,45 @@
-{% extends "address_book/removed.html" %}
-{% block title %}{% if restore %}Восстановить{% else %}Удалить{% endif %} контакт · Адресная книга{% endblock %}
-{% block removal %}
-<h1 class="ins-page-title">{% if restore %}Восстановить{% else %}Удалить{% endif %} контакт?</h1>
-<div class="text-break">
-    <strong>{% firstof card.name card.department card.organization "Без имени" %}</strong>
-    <div>{% firstof card.insurer card.branch card.organization %}</div>
-    {% for ch in card.channels.all %}{% if ch.status != "archived" %}
-    <div>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}{% if ch.private %} · Закрытый{% endif %}</div>
-    {% endif %}{% endfor %}
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Удалить контакт · Адресная книга{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'ecosystem/css/insurer_list.css' %}">
+<link rel="stylesheet" href="{% static 'ecosystem/css/ecosystem.css' %}">
+<link rel="stylesheet" href="{% static 'address_book/book.css' %}?v=65a">
+{% endblock %}
+{% block content %}
+{% url 'address_book:index' as book %}
+<div class="ecosystem-page ins-root book">
+    <header class="ins-page-header book-line">
+        <a class="btn-mgr-back" href="{{ book }}">← Контакты</a>
+    </header>
+    <section class="mgr-section book-body mx-auto col-xl-8">
+        <h1 class="ins-page-title">{% if rules or incompatible %}Пока нельзя удалить контакт{% else %}Удалить контакт навсегда?{% endif %}</h1>
+        <div class="text-break">
+            <strong>{% firstof card.name card.department card.organization "Без имени" %}</strong>
+            <div>{% firstof card.insurer card.branch card.organization %}</div>
+            {% for ch in card.channels.all %}{% if ch.status == "active" %}
+            <div>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}{% if ch.private %} · Закрытый{% endif %}</div>
+            {% endif %}{% endfor %}
+        </div>
+        {% if rules %}
+        <p>Сначала замените получателя или отключите каждое связанное правило переписки. Затем снова откройте удаление контакта.</p>
+        <ul>
+            {% for rule in rules %}
+            <li><a href="{{ book }}?{{ rule.query }}">{{ rule.title }} · {{ rule.insurer|default:"Альянс" }} · {{ rule.branch|default:"Все филиалы" }}{% if rule.payment_id %} · взнос № {{ rule.payment_id }}{% endif %}</a></li>
+            {% endfor %}
+        </ul>
+        {% elif incompatible %}
+        <p>Не удалось отделить данные контакта от общего источника. Обратитесь к администратору.</p>
+        {% else %}
+        <p>Карточка и все её способы связи будут удалены без возможности восстановления. История отправленных писем сохранится.</p>
+        <form method="post" class="book-actions">
+            {% csrf_token %}
+            <input type="hidden" name="version" value="{{ card.version }}">
+            <input type="hidden" name="signature" value="{{ signature }}">
+            <a class="btn-mgr-back" href="{{ book }}?contact={{ card.pk }}">Отмена</a>
+            <button class="btn btn-danger" type="submit">Удалить навсегда</button>
+        </form>
+        {% endif %}
+    </section>
 </div>
-{% if restore %}
-<p>Контакт вернётся в книгу со статусом «На проверке». Закрытые сведения останутся закрытыми. Старые правила не включатся.</p>
-{% else %}
-<p>Карточка исчезнет из контактов и очереди проверки. История сохранится. Администратор сможет вернуть карточку из раздела «Удалённые».</p>
-{% endif %}
-{% if rule_count %}
-<div class="book-alert">
-    <strong>Правил переписки с этим контактом — {{ rule_count }}.</strong>
-    Подстановка по этим правилам {% if restore %}останется недоступной{% else %}остановится{% endif %}, даже если адрес стоит в копии.
-    Проверьте получателей и сохраните правила заново.
-</div>
-{% endif %}
-<form method="post" class="book-actions">
-    {% csrf_token %}
-    <input type="hidden" name="version" value="{{ card.version }}">
-    <input type="hidden" name="signature" value="{{ signature }}">
-    <a class="btn-mgr-back" href="{% if restore %}{% url 'address_book:removed' %}{% else %}{{ book }}?{% if review %}tab=review&amp;{% endif %}contact={{ card.pk }}{% endif %}">Отмена</a>
-    {% if restore %}<button class="btn-mgr-edit" type="submit">Восстановить контакт</button>
-    {% else %}<button class="btn btn-danger" type="submit">Удалить контакт</button>{% endif %}
-</form>
 {% endblock %}

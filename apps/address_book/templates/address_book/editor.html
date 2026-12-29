@@ -1,14 +1,14 @@
 {% load static %}
-<link rel="stylesheet" href="{% static 'address_book/editor.css' %}?v=64a">
+<link rel="stylesheet" href="{% static 'address_book/editor.css' %}?v=65a">
 <script defer src="{% static 'address_book/editor.js' %}?v=64a"></script>
 <section class="mgr-section ce-editor">
     <form method="post" class="book-body">{% csrf_token %}
         <input type="hidden" name="signature" value="{{ signature }}">
         <header>
             <h2>{% if form.instance.pk %}Редактирование контакта{% else %}Новый контакт{% endif %}
-                <span class="book-state review ce-lock"><i class="bi bi-lock-fill" aria-hidden="true"></i> Видят только редакторы</span>
+                <span class="book-state restricted ce-lock"><i class="bi bi-lock-fill" aria-hidden="true"></i> Видят только редакторы</span>
             </h2>
-            <small>Укажите имя или название и хотя бы один телефон или адрес почты без статуса «Архив».</small>
+            <small>Укажите имя или название и хотя бы один телефон или адрес почты.</small>
         </header>
         {{ form.non_field_errors }}
         <div class="ce-main">
@@ -19,6 +19,7 @@
                 </div>
                 <h3>Способы связи</h3>
                 <small class="ce-visibility">У каждого телефона и адреса свой доступ. Сотрудники увидят способ связи, только если открыты и он, и сама карточка.</small>
+                {% if dormant %}<p class="book-alert">Сейчас ни один способ связи не используется. Исправьте данные и отметьте «Использовать» у нужных строк или добавьте новый телефон или почту. Остальные строки останутся недействующими.</p>{% endif %}
                 {{ channels.management_form }}{{ channels.non_form_errors }}
                 {% for f in channels %}
                     {% if forloop.first or f.instance.pk or f.value.value or f.extension.value or f.label.value or f.private.value or f.errors %}
@@ -30,7 +31,7 @@
                         </details>
                     {% endif %}
                 {% endfor %}
-                <small>Пустые строки можно пропустить. Для отзыва выберите «Архив».</small>
+                <small>Пустые строки можно пропустить.</small>
             </div>
             <div class="ce-context">
                 <label>{{ form.insurer.label }} {{ form.insurer }}{{ form.insurer.errors }}</label>
@@ -54,7 +55,6 @@
                     <small>«Все филиалы» включает и будущие. Можно выбрать отдельные филиалы.</small>
                 </fieldset>
                 <div class="ce-meta">
-                    <label>{{ form.status.label }} {{ form.status }}{{ form.status.errors }}</label>
                     <div class="ce-private">
                         <label>{{ form.private }} {{ form.private.label }}{{ form.private.errors }}</label>
                         <small>Карточку и все способы связи увидят только редакторы адресной книги.</small>
@@ -65,6 +65,6 @@
                 </label>
             </div>
         </div>
-        <div class="book-actions"><button class="btn-mgr-edit">{% if review_url %}Сохранить и вернуться к проверке{% else %}Сохранить контакт{% endif %}</button><a class="btn-mgr-back" href="{% if review_url %}{{ review_url }}{% else %}{{ book }}{% querystring source=None %}{% endif %}">Отмена</a><small>Сохранение не назначает адресата для писем.</small></div>
+        <div class="book-actions"><button class="btn-mgr-edit">Сохранить контакт</button><a class="btn-mgr-back" href="{{ book }}{% querystring %}">Отмена</a><small>Изменения вступят в силу сразу. Получателей писем выбирают в «Правилах переписки».</small></div>
     </form>
 </section>

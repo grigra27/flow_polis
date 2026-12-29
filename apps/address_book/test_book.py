@@ -23,6 +23,7 @@ def sample(client):
     c = Contact.objects.create(
         insurer=i,
         name="Специалист",
+        status="active",
         topics="Сопровождение договора",
         department="Центр",
     )
@@ -30,7 +31,11 @@ def sample(client):
     for v in ("team@example.org", "another@example.org"):
         Channel.objects.create(contact=c, kind="email", value=v, status="active")
     Channel.objects.create(
-        contact=c, kind="phone", value="+7 (000) 000-44-11", extension="912"
+        contact=c,
+        kind="phone",
+        value="+7 (000) 000-44-11",
+        extension="912",
+        status="active",
     )
     return user, i, a, b, m, c
 
@@ -49,9 +54,13 @@ def grant(user):
 def test_directory_privacy(sample, client):
     u, i, a, b, m, c = sample
     assert not u.is_staff
-    hidden = Contact.objects.create(name="hidden-person", private=True)
+    hidden = Contact.objects.create(name="hidden-person", private=True, status="active")
     Channel.objects.create(
-        contact=c, kind="email", value="private@example.org", private=True
+        contact=c,
+        kind="email",
+        value="private@example.org",
+        private=True,
+        status="active",
     )
     record = SourceRecord.objects.create(
         key="test", source="yonote", contact=c, raw={"text": "secret-note"}
@@ -65,12 +74,12 @@ def test_directory_privacy(sample, client):
         resp = client.post(URL, {"branch": branch.pk, "q": q}, follow=True)
         text = resp.content.decode()
         assert resp.status_code == 200 and resp.context["selected"]["record"] == c
-        assert "На проверке" in text and "доб. 912" in text
+        assert "На проверке" not in text and "доб. 912" in text
         assert "private@example.org" not in text and "secret-note" not in text
     assert not client.post(
         URL, {"contact": hidden.pk, "q": "hidden-person"}, follow=True
     ).context["results"]
-    assert client.get(URL, {"tab": "review", "source": record.pk}).status_code == 403
+    assert client.get(URL, {"tab": "review", "source": record.pk}).url == URL
     assert client.get(URL + "new/").status_code == 403
     assert (
         client.post(
@@ -80,11 +89,7 @@ def test_directory_privacy(sample, client):
     )
     assert not SourceRecord.objects.filter(source="staff").exists()
     grant(u)
-    assert (
-        "secret-note"
-        in client.get(URL, {"tab": "review", "source": record.pk}).content.decode()
-    )
-    assert client.get(URL, {"tab": "review"}).status_code == 200
+    assert "secret-note" not in client.get(URL, {"contact": c.pk}).content.decode()
     assert "private@example.org" in client.get(URL, {"contact": c.pk}).content.decode()
 
 
@@ -177,7 +182,6 @@ def test_editor(sample, client):
         "signature": resp.context["signature"],
         "name": "Новый",
         "kind": "person",
-        "status": "active",
         "insurer": i.pk,
         "branches": [a.pk, b.pk],
         "department": "Офис",
@@ -185,7 +189,6 @@ def test_editor(sample, client):
         "channels-TOTAL_FORMS": "1",
         "channels-INITIAL_FORMS": "0",
         "channels-0-kind": "email",
-        "channels-0-status": "active",
         "channels-0-value": "new@example.org",
     }
     assert client.post(URL + "new/", data).status_code == 302
@@ -219,26 +222,14 @@ def test_history_and_protection(sample, client):
         },
     )
     grant(user)
-    assert (
-        client.get(URL, {"tab": "review", "source": rec.pk}).context["related"].get()
-        == c
-    )
-    assert (
-        client.post(
-            reverse("address_book:resolve", args=[rec.pk]), {"status": "clarify"}
-        ).status_code
-        == 302
-    )
-    assert (
-        "Нужно уточнить"
-        in client.get(URL, {"tab": "review", "queue": "history"}).content.decode()
-    )
-    assert (
-        client.post(
-            reverse("address_book:resolve", args=[rec.pk]), {"status": "accepted"}
-        ).status_code
-        == 302
-    )
+    assert client.get(URL, {"tab": "review", "source": rec.pk}).url == URL
+    for status in ("clarify", "accepted"):
+        response = client.post(
+            reverse("address_book:resolve", args=[rec.pk]), {"status": status}
+        )
+        assert response.status_code == 410
+    rec.refresh_from_db()
+    assert rec.status == "review" and rec.contact is None
     assert not Route.objects.exists()
     assert not suggest(purpose="request", insurer_id=i.pk, branch_id=b.pk)["ready"]
 
@@ -281,7 +272,6 @@ def test_editor_empty_extra(sample, client):
         "signature": resp.context["signature"],
         "name": "Новый",
         "kind": "person",
-        "status": "active",
         "insurer": i.pk,
         "branches": [a.pk, b.pk],
         "department": "Офис",
@@ -289,12 +279,10 @@ def test_editor_empty_extra(sample, client):
         "channels-TOTAL_FORMS": "4",
         "channels-INITIAL_FORMS": "0",
         "channels-0-kind": "email",
-        "channels-0-status": "active",
         "channels-0-value": "new@example.org",
     }
     for n in range(1, 4):
         data[f"channels-{n}-kind"] = "email"
-        data[f"channels-{n}-status"] = "review"
     result = client.post(URL + "new/", data)
     assert result.status_code == 302, (
         result.context["channels"].errors if result.status_code != 302 else None
@@ -310,34 +298,3 @@ def test_search_scoped_to_session(sample, client):
     assert client.get(URL, {"q": "hidden"}).status_code == 400
     client.force_login(other)
     assert client.get(response.url).status_code == 404
-
-
-def test_private_review_readable_and_escaped(sample, client):
-    user = sample[0]
-    for kind in ("json", "markdown"):
-        record = SourceRecord.objects.create(
-            key="fixture:" + kind,
-            source="yonote",
-            data={
-                "kind": kind,
-                "decoded": {
-                    "item": {
-                        "title": "Пояснение",
-                        "labels": ["первая строка\n<вторая>"],
-                    }
-                },
-            },
-            raw={"text": "первая строка\n<вторая>"},
-            flags=["Нужна проверка"],
-        )
-        args = {"tab": "review", "source": record.pk}
-        if kind == "json":
-            assert client.get(URL, args).status_code == 403
-            grant(user)
-        response = client.get(URL, args)
-        assert response.status_code == 200
-        before = response.content.decode().split("<summary>Исходная запись")[0]
-        assert (
-            "Нужна проверка" in before and "первая строка<br>&lt;вторая&gt;" in before
-        )
-        assert "<вторая>" not in before

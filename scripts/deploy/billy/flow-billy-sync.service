@@ -1,0 +1,18 @@
+[Unit]
+Description=Synchronize Billy with verified Flow deployment
+After=network-online.target docker.service
+Before=flow-billy.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /opt/flow-billy/reconcile.py
+TimeoutStartSec=145
+UMask=0077
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/etc/flow-billy /var/lib/flow-billy

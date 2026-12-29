@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from apps.insurers.models import Insurer, Branch, LeasingManager
 from .models import Contact, Channel, SourceRecord, Route
+from .yonote_removal import MARKER, redact, suppressed
 from .yonote import digest, norm, summary, require, CHANGE
 
 SOURCE = "yonote"
@@ -300,6 +301,9 @@ class Directory:
 
 
 def import_rows(snapshot, rows, apply, expected):
+    removed = set(
+        SourceRecord.objects.filter(source=MARKER).values_list("key", flat=True)
+    )
     directory = Directory(rows)
     totals = Counter({k: 0 for k in OUTCOMES})
     stats = Counter(
@@ -324,6 +328,14 @@ def import_rows(snapshot, rows, apply, expected):
     for row in sorted(rows, key=lambda r: r["key"]):
         key = row["key"]
         d = row["data"]
+        if removed and suppressed(removed, key, d):
+            stats["skipped_removed"] += 1
+            if row["status"] == "review":
+                totals["removed"] += 1
+            actions.append([key, "removed"])
+            continue
+        if removed and d["kind"] == "file" and d["file"] == "Остальные.md":
+            row["raw"] = redact(row["raw"], removed)
         old = directory.known.get(key)
         if old:
             # Exact stable revision must remain present, even when reviewed by staff.

@@ -39,7 +39,7 @@ def test_readers_with_legacy_grants(client, staff, policy, payment):
     hidden = Contact.objects.create(
         private=True, name="Только администратор", status="active"
     )
-    card = Contact.objects.create(name="Отдел")
+    card = Contact.objects.create(name="Отдел", status="active")
     Channel.objects.create(
         contact=card,
         private=True,
@@ -65,7 +65,7 @@ def test_readers_with_legacy_grants(client, staff, policy, payment):
         if query == {"contact": hidden.pk} and response.status_code == 404:
             continue
         assert response.status_code == 200
-        assert not response.context["can_review"]
+        assert not response.context["edit"]
         html = response.content.decode()
         for value in (
             hidden.name,
@@ -82,9 +82,9 @@ def test_readers_with_legacy_grants(client, staff, policy, payment):
         f"?source={source.pk}",
         f"?tab=review&contact={hidden.pk}",
         f"?tab=review&source={source.pk}",
-        "new/",
-        f"contact/{hidden.pk}/",
     ):
+        assert client.get(BOOK + url).url == BOOK
+    for url in ("new/", f"contact/{hidden.pk}/"):
         assert client.get(BOOK + url).status_code == 403
     for url in (
         "?tab=route",

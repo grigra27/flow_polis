@@ -114,13 +114,13 @@ def test_organization_priority_and_old_signature(client, sample):
 def test_only_public_exact_domain_counts(sample, django_assert_num_queries):
     card = sample[-1]
     card.insurer = None
-    good = Channel(kind="email", value=" demo@ALLIANCE-leasing.ru ")
+    good = Channel(kind="email", status="active", value=" demo@ALLIANCE-leasing.ru ")
     with django_assert_num_queries(0):
         assert is_alliance(card, [good]) and is_alliance(None, [good])
         assert not is_alliance(
             card,
             [
-                Channel(kind="email", value=good.value, private=True),
+                Channel(kind="email", value=good.value, status="active", private=True),
                 Channel(kind="email", value=good.value, status="archived"),
                 Channel(kind="email", value="demo@alliance-leasing.ru.example"),
                 Channel(kind="email", value="demo@sub.alliance-leasing.ru"),
@@ -129,7 +129,7 @@ def test_only_public_exact_domain_counts(sample, django_assert_num_queries):
 
 
 @pytest.mark.parametrize("purpose", ["forward", "request"])
-def test_unchanged_history_initial_values(client, sample, purpose):
+def test_history_link_cannot_create_or_activate_contacts(client, sample, purpose):
     user, insurer, branch, *_ = sample
     grant(user)
     src = SourceRecord.objects.create(
@@ -143,20 +143,12 @@ def test_unchanged_history_initial_values(client, sample, purpose):
         ),
     )
     url = NEW + f"?source={src.pk}"
-    page = client.get(url)
-    if purpose == "forward":
-        assert "Выберите организацию" in page.content.decode()
-    data = post_data(page)
-    data["name"] = "Почта"
-    assert client.post(url, data).status_code == 302
+    assert client.get(url).url == "/address-book/"
+    data = post_data(client.get(NEW))
+    data.update(name="Почта", **{"channels-0-value": src.data["email"]})
+    assert client.post(url, data).status_code == 410
     src.refresh_from_db()
-    card = src.contact
-    assert card.kind == "mailbox" and card.channels.get().value == src.data["email"]
-    assert is_alliance(card, card.channels.all()) == (purpose == "forward")
-    if purpose == "forward":
-        assert card.branches.get() == branch
-    else:
-        assert card.insurer == insurer
+    assert src.contact_id is None and src.status == "review"
 
 
 def test_comment_round_trip_and_legacy_form(client, sample):
@@ -206,10 +198,9 @@ def test_comment_surfaces_and_linked_preview(client, sample):
     card.note = "Счета\nВопросы <пример>"
     card.save()
     assert directory(query="Счета вопросы")[0]["record"] == card
-    for params in ({"contact": card.pk}, {"tab": "review", "contact": card.pk}):
-        html = client.get("/address-book/", params).content.decode()
-        assert html.count("Счета<br>Вопросы &lt;пример&gt;") == 1
-        assert "По каким вопросам" not in html
+    html = client.get("/address-book/", {"contact": card.pk}).content.decode()
+    assert html.count("Счета<br>Вопросы &lt;пример&gt;") == 1
+    assert "По каким вопросам" not in html
     linked = client.get(reverse("insurers:detail", args=[insurer.pk])).content.decode()
     assert card.name in linked and "Вопросы &lt;пример&gt;" not in linked
     card.private = True

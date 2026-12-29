@@ -2,15 +2,15 @@
     <legend class="visually-hidden">Способ связи {{ forloop.counter }}</legend>
     {% for h in f.hidden_fields %}{{ h }}{{ h.errors }}{% endfor %}
     {{ f.non_field_errors }}
-    <div class="ce-row">
+    <div class="ce-row{% if not f.archive and not f.activate %} ce-new{% endif %}">
         <label>{{ f.kind.label }} {{ f.kind }}{{ f.kind.errors }}</label>
         <label>{{ f.value.label }} {{ f.value }}{{ f.value.errors }}</label>
-        <label>{{ f.status.label }} {{ f.status }}{{ f.status.errors }}</label>
+        {% if f.archive %}<label>{{ f.archive }} {{ f.archive.label }}{{ f.archive.errors }}</label>{% elif f.activate %}<label>{{ f.activate }} {{ f.activate.label }}{{ f.activate.errors }}</label>{% endif %}
     </div>
     <details class="ce-more"{% if f.extension.errors or f.label.errors or f.private.errors %} open{% endif %}>
         <summary>Добавочный, подпись и доступ<span class="visually-hidden"> для способа связи {{ forloop.counter }}</span>
             {% if f.extension.value %}<span class="book-state">доб. {{ f.extension.value }}</span>{% endif %}
-            <span class="book-state review ce-lock"><i class="bi bi-lock-fill" aria-hidden="true"></i> Видят только редакторы</span>
+            <span class="book-state restricted ce-lock"><i class="bi bi-lock-fill" aria-hidden="true"></i> Видят только редакторы</span>
         </summary>
         <div class="ce-row">
             <label>{{ f.extension.label }} {{ f.extension }}{{ f.extension.errors }}</label>

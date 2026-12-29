@@ -1,4 +1,4 @@
-"""Editor, quick confirmation and directory must agree without changing existing rules."""
+"""Editor and directory must agree without changing existing rules."""
 import pytest
 from django.urls import reverse
 from .models import Channel, Contact, Route
@@ -25,7 +25,7 @@ def test_department_editor_round_trip_and_old_form(client, sample):
     data = post_data(page)
     before = snapshot(card)
     assert "directions" not in before["contact"]
-    assert data["signature"] == token(["contact-editor-v3", sample[0].pk, before])
+    assert data["signature"] == token(["contact-editor-v4", sample[0].pk, before])
     data["directions"] = ["equipment", "kasko"]
     assert client.post(edit, data).status_code == 302
     card.refresh_from_db()
@@ -41,21 +41,13 @@ def test_department_editor_round_trip_and_old_form(client, sample):
     assert not client.get(edit).context["form"].show_directions
 
 
-def test_quick_confirm_and_directory(client, sample):
+def test_save_and_directory(client, sample):
     company, card = setup_company(sample)
     card.territories = ["all"]
     card.save()
-    params = {"tab": "review", "insurer": company.pk}
-    page = client.get(URL, params)
-    assert 'name="choose_directions"' in page.content.decode()
-    data = {
-        "signature": page.context["review_signature"],
-        "action": "confirm",
-        "choose_directions": "1",
-        "directions": ["equipment"],
-    }
-    url = reverse("address_book:review_contact", args=[card.pk])
-    assert client.post(url, dict(data, directions=["bad"])).status_code == 400
+    url = reverse("address_book:editor", args=[card.pk])
+    data = post_data(client.get(url))
+    data["directions"] = ["equipment"]
     assert client.post(url, data).status_code == 302
     card.refresh_from_db()
     assert (
@@ -63,8 +55,10 @@ def test_quick_confirm_and_directory(client, sample):
         and card.status == "active"
         and not Route.objects.exists()
     )
-    other = Contact.objects.create(name="Ожидает", insurer=company)
-    Channel.objects.create(contact=other, kind="email", value="other@example.org")
+    other = Contact.objects.create(name="Ожидает", status="active", insurer=company)
+    Channel.objects.create(
+        status="active", contact=other, kind="email", value="other@example.org"
+    )
     for key, target in (("kasko", None), ("equipment", card), ("unset", other)):
         r = client.get(URL, {"insurer": company.pk, "direction": key})
         assert r.status_code == 200
@@ -74,9 +68,15 @@ def test_quick_confirm_and_directory(client, sample):
             [target] if target else []
         )
     hidden = Contact.objects.create(
-        insurer=company, name="Скрытый", private=True, directions=["kasko"]
+        insurer=company,
+        name="Скрытый",
+        status="active",
+        private=True,
+        directions=["kasko"],
     )
-    Channel.objects.create(contact=hidden, kind="email", value="hidden@example.org")
+    Channel.objects.create(
+        status="active", contact=hidden, kind="email", value="hidden@example.org"
+    )
     from django.contrib.auth.models import User
 
     client.force_login(User.objects.create_user("regular"))
@@ -89,18 +89,14 @@ def test_non_split_company_unchanged(client, sample):
     user, company, *_, card = sample
     grant(user)
     assert "direction_filters" not in client.get(URL, {"insurer": company.pk}).context
-    page = client.get(URL, {"contact": card.pk})
-    assert 'name="choose_directions"' not in page.content.decode()
+    url = reverse("address_book:editor", args=[card.pk])
+    page = client.get(url)
+    assert 'name="directions"' not in page.content.decode()
     assert (
         client.post(
-            reverse("address_book:review_contact", args=[card.pk]),
-            {
-                "action": "confirm",
-                "signature": page.context["review_signature"],
-                "directions": ["equipment"],
-            },
+            url, dict(post_data(page), directions=["equipment"], note="Новая запись")
         ).status_code
-        == 400
+        == 302
     )
     card.refresh_from_db()
-    assert card.status == "review" and not card.directions
+    assert card.status == "active" and not card.directions

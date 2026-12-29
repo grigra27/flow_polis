@@ -212,7 +212,7 @@
             {% endif %}
             {% if route_contact %}
             <p class="rules-person"><a href="{{ book }}?contact={{ route_contact.pk }}">{{ route_contact.name|default:route_contact.organization|default:"Контакт" }}</a> ·
-                {% if not preferred_count %}нет подтверждённой почты для этих условий.
+                {% if not preferred_count %}нет доступной почты для этих условий.
                 {% elif replace_needed %}адрес выделен. Проверьте его роль.
                 {% elif preferred_count == 1 and not direction %}почта отмечена в «Кому». Правило ещё не сохранено.
                 {% elif direction %}укажите роль выделенной почты.{% else %}выберите один из выделенных адресов.{% endif %}
@@ -226,7 +226,7 @@
             <p class="book-alert">Срок действия истёк. Включить правило с прошедшей датой нельзя.</p>
             {% elif route_rows %}
             {% if disabled and not can_enable %}<p class="book-alert">Сохранённые адреса нельзя использовать без проверки. Выберите получателей заново.</p>{% endif %}
-            <script defer src="{% static 'address_book/route_roles.js' %}?v=62b"></script>
+            <script defer src="{% static 'address_book/route_roles.js' %}?v=65a"></script>
             <form method="post" id="route-save"{% if single_request %} data-single="1"{% endif %} data-purpose="{{ purpose }}" autocomplete="off">
                 {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
                 {% if inherited and not creating %}<input type="hidden" name="replace" value="yes">{% endif %}
@@ -234,7 +234,7 @@
                     {% for ch in route_rows %}{% if ch.role %}{% include "address_book/route_recipient.html" %}{% endif %}{% endfor %}
                 </div>
                 {% if request_preview %}
-                <strong>Подтверждённые адреса · {{ branch }} — {{ request_preview.candidates }}</strong>
+                <strong>Доступные адреса · {{ branch }} — {{ request_preview.candidates }}</strong>
                 <div class="rules-list" id="route-candidates">
                     {% for ch in route_rows %}{% if ch.coverage and not ch.role %}{% include "address_book/route_recipient.html" %}{% endif %}{% endfor %}
                 </div>

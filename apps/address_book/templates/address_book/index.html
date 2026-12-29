@@ -4,7 +4,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'ecosystem/css/insurer_list.css' %}">
 <link rel="stylesheet" href="{% static 'ecosystem/css/ecosystem.css' %}">
-<link rel="stylesheet" href="{% static 'address_book/book.css' %}?v=17f">
+<link rel="stylesheet" href="{% static 'address_book/book.css' %}?v=65a">
 <link rel="stylesheet" href="{% static 'address_book/guide.css' %}?v=17f">
 {% if tab == 'contacts' %}
 <link rel="stylesheet" href="{% static 'address_book/contacts.css' %}?v=64a">
@@ -21,7 +21,6 @@
         <nav class="book-tabs" aria-label="Раздел адресной книги">
             <a href="{{ book }}" {% if tab == 'contacts' %}aria-current="page"{% endif %}><i class="bi bi-person-lines-fill"></i> Контакты</a>
             <a href="{{ book }}?tab=route" {% if tab == 'route' %}aria-current="page"{% endif %}><i class="bi bi-envelope"></i> Правила переписки</a>
-            {% if reviewer %}<a href="{{ book }}?tab=review" {% if tab == 'review' %}aria-current="page"{% endif %}><i class="bi bi-clipboard-check"></i> На проверке</a>{% endif %}
             <a href="{{ book }}?tab=help" {% if tab == 'help' %}aria-current="page"{% endif %}><i class="bi bi-question-circle"></i> Как пользоваться</a>
         </nav>
         {% if create and tab != "editor" and not contact_rules %}<a class="btn-mgr-edit" href="{% url 'address_book:new' %}"><i class="bi bi-plus-lg"></i> Добавить контакт</a>{% endif %}
@@ -62,10 +61,9 @@
     {% if tab == 'contacts' %}{% include "address_book/contacts.html" %}
     {% elif tab == 'route' %}{% include "address_book/route.html" %}
     {% elif tab == 'help' %}{% include "address_book/help.html" %}
-    {% elif tab == 'review' %}{% include "address_book/review.html" %}
     {% else %}{% include "address_book/editor.html" %}{% endif %}
 </div>
-<script defer src="{% static 'address_book/book.js' %}?v=17f"></script>
+<script defer src="{% static 'address_book/book.js' %}?v=65a"></script>
 {% if tab == 'contacts' %}<script defer src="{% static 'address_book/contacts.js' %}?v=17h1"></script>{% endif %}
 {% if tab == 'route' %}<script defer src="{% static 'address_book/route.js' %}?v=64a"></script>{% endif %}
 {% endblock %}

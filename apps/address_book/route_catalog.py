@@ -314,7 +314,7 @@ def catalog(ctx, insurer, branch, purpose=None, direction=None):
 
 
 def _create_query(card, emails):
-    from .review_contacts import valid_channel
+    from .contact_profile import valid_channel
 
     if not any(ch.status in ("active", "flow") and valid_channel(ch) for ch in emails):
         return None
@@ -373,7 +373,7 @@ def contact_rules(ctx, key):
         and ch.kind == "email"
         and ch.value.strip()
         and not ch.private
-        and ch.status != "archived"
+        and ch.status in ("active", "flow")
     ]
     addresses = {ch.value.strip().casefold() for ch in emails}
     channel_keys = {f"channel:{ch.pk}" for ch in emails if ch.pk}

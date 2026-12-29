@@ -1,0 +1,9 @@
+[Unit]
+Description=Recheck Billy after an interrupted release, reboot or unavailable peer
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+AccuracySec=10s
+Unit=flow-billy-sync.service
+[Install]
+WantedBy=timers.target

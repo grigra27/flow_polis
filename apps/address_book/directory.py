@@ -13,12 +13,6 @@ KINDS = {
     "mailbox": "Общий ящик СК",
     "manager": "Менеджер лизинга",
 }
-STATES = {
-    "review": "На проверке",
-    "active": "Проверен",
-    "archived": "Архив",
-    "flow": "Из Flow",
-}
 
 
 def digits(value):
@@ -129,7 +123,6 @@ def directory(
             )
             if ch.extension:
                 ch.tel += ";ext=" + digits(ch.extension)
-        state = record.status if record else "flow"
         item = dict(
             key=str(key),
             name=name or "Без имени",
@@ -142,8 +135,6 @@ def directory(
             branches=branches,
             **profile,
             record=record,
-            state=state,
-            state_label=STATES.get(state, state),
         )
         if matches(item, query):
             rows.append(item)
@@ -178,25 +169,32 @@ def directory(
     people = Contact.objects.select_related("insurer", "branch", "manager__branch")
     if insurer:
         people = people.filter(insurer_id=insurer)
-    channels = Channel.objects.order_by("pk")
-    people = people.exclude(status="archived")
+    channels = Channel.objects.filter(status="active").order_by("pk")
+    if reviewer:
+        # Only editors can see a dormant address, and only on a card with
+        # no usable channels. Never let it override an active private channel.
+        channels = Channel.objects.filter(status__in=["active", "review"]).order_by(
+            "pk"
+        )
+    people = people.filter(status="active")
     if not reviewer:
         people = people.filter(private=False)
-        channels = channels.filter(private=False).exclude(status="archived")
+        channels = channels.filter(private=False)
     for c in people.prefetch_related(
         "branches", Prefetch("channels", queryset=channels)
     ):
+        visible = list(c.channels.all())
+        if reviewer:
+            visible = [ch for ch in visible if ch.status == "active"] or visible
         add(
             c.pk,
             c.name or c.department or "Без имени",
             c.kind,
-            c.channels.all(),
+            visible,
             c.insurer,
             c.manager.branch if c.manager else c.branch,
             c.manager,
             c,
             c.branches.all(),
         )
-    return sorted(
-        rows, key=lambda i: (i["state"] == "archived", normalize(i["name"]), i["key"])
-    )
+    return sorted(rows, key=lambda i: (normalize(i["name"]), i["key"]))

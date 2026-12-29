@@ -1,0 +1,16 @@
+[Unit]
+Description=Commit a signed Billy release change on AMS
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /opt/flow-billy/binding_peer.py %i
+TimeoutStartSec=25
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/etc/flow-billy

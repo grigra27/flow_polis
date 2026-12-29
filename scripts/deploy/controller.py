@@ -1134,6 +1134,42 @@ class Controller:
             )
 
 
+def sync_billy(operation, reply):
+    """Run the separately installed helper after releasing the deploy lock.
+
+    Its input is the local controller receipt. No new SSH protocol, user
+    arguments, credentials or network access are given to the CI key.
+    """
+    if operation not in ("activate", "rollback") or reply.get("status") not in (
+        "verified",
+        "rolled_back",
+    ):
+        return
+    unit = "flow-billy-sync.service"
+    try:
+        if not (Path("/etc/systemd/system") / unit).is_file():
+            return
+        subprocess.run(
+            ["/usr/bin/systemctl", "start", unit],
+            check=True,
+            capture_output=True,
+            timeout=150,
+            env=ROOT_ENV,
+        )
+    except (OSError, subprocess.SubprocessError):
+        # The independent timer retries; never roll back a healthy staff
+        # application solely because the Amsterdam peer is offline.
+        reply["billy_sync"] = "pending"
+        with contextlib.suppress(OSError):
+            print(
+                "::warning::Billy version check pending on POLIS and AMS. "
+                "Check flow-billy-sync.service before the next scheduled run.",
+                file=sys.stderr,
+            )
+    else:
+        reply["billy_sync"] = "checked"
+
+
 def main(arguments=None):
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
 
@@ -1148,6 +1184,7 @@ def main(arguments=None):
         if request.operation == "upload":
             signal.alarm(600)
         reply, code = Controller().execute(request, sys.stdin.buffer), 0
+        sync_billy(request.operation, reply)
     except DeploymentError as error:
         reply, code = {"ok": False, "error": str(error)}, 1
     except Exception:

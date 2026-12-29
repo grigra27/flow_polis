@@ -91,7 +91,7 @@
         add.hidden = available.childElementCount === 0;
         if (add.hidden) add.open = false;
         filter();
-        status.textContent = enable && !edited ? "Сохранённые адреса проверены." :
+        status.textContent = enable && !edited ? "Состав получателей не изменился." :
             save.disabled ? "Заполните обязательные роли." :
             edited ? "Состав получателей изменён. Проверьте перед сохранением." :
             original ? "Получатели действующего правила." : "Правило ещё не сохранено.";

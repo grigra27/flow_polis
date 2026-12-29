@@ -15,12 +15,11 @@ def fields(client, url=NEW):
         "signature": page.context["signature"],
         "name": "Учебный контакт",
         "kind": form["kind"].value(),
-        "status": form["status"].value(),
         "channels-TOTAL_FORMS": channels.total_form_count(),
         "channels-INITIAL_FORMS": channels.initial_form_count(),
     }
     for n, channel in enumerate(channels):
-        for field in ("id", "kind", "status", "value"):
+        for field in ("id", "kind", "value"):
             data[f"channels-{n}-{field}"] = channel[field].value() or ""
     return data
 
@@ -37,14 +36,16 @@ def test_minimal_contact_ignores_extra_rows(sample, client, kind, value):
     assert client.post(NEW, data).status_code == 302
     contact = Contact.objects.get(name=data["name"])
     channel = contact.channels.get()
-    assert contact.kind == "person" and contact.status == channel.status == "review"
+    assert contact.kind == "person" and contact.status == channel.status == "active"
     assert (channel.kind, channel.value) == (kind, value)
 
 
 def test_edit_shared_mailbox(sample, client):
     grant(sample[0])
-    box = Contact.objects.create(name="Общий ящик", kind="mailbox")
-    Channel.objects.create(contact=box, kind="email", value="old@example.org")
+    box = Contact.objects.create(name="Общий ящик", kind="mailbox", status="active")
+    Channel.objects.create(
+        contact=box, kind="email", value="old@example.org", status="active"
+    )
     url = reverse("address_book:editor", args=[box.pk])
     data = fields(client, url)
     data["channels-0-value"] = "updated@example.org"
@@ -56,20 +57,18 @@ def test_edit_shared_mailbox(sample, client):
 
 
 @pytest.mark.parametrize(
-    "name,value,status",
+    "name,value",
     [
-        ("  ", "desk@example.org", "review"),
-        ("Отдел", "", "review"),
-        ("Отдел", "desk@example.org", "archived"),
-        ("Отдел", "invalid", "review"),
+        ("  ", "desk@example.org"),
+        ("Отдел", ""),
+        ("Отдел", "invalid"),
     ],
 )
-def test_name_and_current_channel_required(sample, client, name, value, status):
+def test_name_and_current_channel_required(sample, client, name, value):
     grant(sample[0])
     data = fields(client)
     data["name"] = name
     data["channels-0-value"] = value
-    data["channels-0-status"] = status
     before = Contact.objects.count()
     response = client.post(NEW, data)
     assert response.status_code == 200
@@ -102,7 +101,7 @@ def test_shared_channel_keeps_contacts_independent(sample, client, kind, value):
     assert Contact.objects.count() == count + 1
     created = Contact.objects.get(name=data["name"])
     channel = created.channels.get()
-    assert channel.value == value and channel.status == "review"
+    assert channel.value == value and channel.status == "active"
     url = reverse("address_book:editor", args=[created.pk])
     update = fields(client, url)
     update.update(name="Новый сотрудник", insurer=insurer.pk)

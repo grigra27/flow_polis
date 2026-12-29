@@ -1,6 +1,9 @@
 """Shared, query-free interpretation of address book fields."""
 import re
 
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+
 
 ALLIANCE = "Альянс Лизинг"
 NO_INSURER = "Без страховщика"
@@ -47,7 +50,7 @@ def is_alliance(contact, channels) -> bool:
             return False
     return any(
         not ch.private
-        and ch.status != "archived"
+        and ch.status in ("active", "flow")
         and ch.kind == "email"
         and re.fullmatch(
             r"[^@\s,;<>]+@alliance-leasing\.ru", ch.value.strip().casefold()
@@ -77,3 +80,64 @@ def comment_text(contact):
         if not line.strip() or line.strip().casefold() not in existing
     ]
     return "\n".join([*missing, note]).strip()
+
+
+def visibility_note(contact, channels):
+    if not contact.private and not any(ch.private for ch in channels):
+        return ""
+    flags = set(contact.flags)
+    if contact.source == "yonote":
+        for extra in contact.sources.filter(
+            source="yonote", batch=contact.batch
+        ).values_list("flags", flat=True):
+            flags.update(extra)
+    for channel in channels:
+        if not channel.private:
+            continue
+        channel.visibility_note = "Доступ к этому способу связи ограничен отдельно."
+        if channel.source == "manual":
+            channel.visibility_note = (
+                "Для этого способа связи вручную ограничен доступ."
+            )
+        elif channel.source == "yonote":
+            if (
+                channel.kind == "email"
+                and "Проверить почту" in flags
+                and not valid_channel(channel)
+            ):
+                channel.visibility_note = (
+                    "При импорте не удалось проверить формат адреса."
+                )
+            elif (
+                channel.kind == "phone" and "Разобрать телефон или добавочный" in flags
+            ):
+                channel.visibility_note = (
+                    "При импорте отмечена необходимость сверить номер и добавочный."
+                )
+    if not contact.private:
+        return ""
+    explanations = {
+        "Проверить актуальность или замену": "Уточните, работает ли здесь сотрудник.",
+        "Конфликт организаций": "В источниках разные организации.",
+        "Расхождение или ошибка mailto": "Адрес в ссылке отличается от указанного в тексте.",
+        "Проверить личные данные": "Проверьте, нет ли в записи личных сведений или ограничений на передачу данных.",
+        "Уточнить договор по пометке раздела": "Уточните договор по пометке в источнике.",
+    }
+    reasons = [
+        description for flag, description in explanations.items() if flag in flags
+    ]
+    if reasons:
+        return " ".join(reasons)
+    if contact.source == "manual":
+        return "В карточке вручную ограничен доступ."
+    return "В карточке ограничен доступ. Причина не указана."
+
+
+def valid_channel(ch):
+    if ch.kind == "email" and not ch.extension:
+        try:
+            validate_email(ch.value)
+            return True
+        except ValidationError:
+            return False
+    return False

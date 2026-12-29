@@ -8,11 +8,10 @@ from apps.billing.observer.test_observer import make_payment
 from .models import Contact, Route
 from .services import suggest
 from .test_book import grant, sample
-from .test_contact_review import decision, submit as review
 from .test_editor_profile import post_data
-from .test_removal import form, links
 from .test_route_catalog import BOOK, add
 from .test_rule_lifecycle import submit
+from .views import audit, snapshot
 
 pytestmark = pytest.mark.django_db
 
@@ -24,7 +23,7 @@ def edit(client, contact, **changes):
     assert client.post(url, data).status_code == 302
 
 
-def history_case(sample):
+def history_case(sample, *, confirmed=True):
     grant(sample[0])
     p = make_payment(city="Челябинск", company="Альфа")
     _, c, ch, rule = history_rule(p)
@@ -32,21 +31,27 @@ def history_case(sample):
     c.save()
     ch.value = "request@example.org"
     ch.save()
+    if confirmed:
+        legacy_confirmation(sample[0], c, ch)
     return p, c, ch, rule
 
 
-@pytest.mark.parametrize("method", ["editor", "confirm"])
-def test_history_confirmation_preserves_rule_and_requires_fresh_form(
-    client, sample, method
-):
-    p, c, ch, rule = history_case(sample)
+def legacy_confirmation(user, c, ch):
+    # Reproduce an existing historical revision without the retired HTTP endpoint.
+    before = snapshot(c)
+    for item in (c, ch):
+        item.status = "active"
+        item.version += 1
+        item.save()
+    audit(user, "Подтверждение контакта", {"before": before, "after": snapshot(c)}, c)
+
+
+def test_history_confirmation_preserves_rule_and_requires_fresh_form(client, sample):
+    p, c, ch, rule = history_case(sample, confirmed=False)
     url = BOOK + f"&insurer={rule.insurer_id}&branch={rule.branch_id}&edit=1"
     before = client.get(url).context["signature"]
     assert resolve(p, "request")["ready"]
-    if method == "editor":
-        edit(client, c, status="active", **{"channels-0-status": "active"})
-    else:
-        assert client.post(decision(c), review(client, c)).status_code == 302
+    legacy_confirmation(sample[0], c, ch)
     c.refresh_from_db()
     ch.refresh_from_db()
     assert c.version == ch.version == 2
@@ -88,9 +93,7 @@ def test_direct_multiple_edits_keep_complete_selection(client, direct):
     [
         ("name", "Другой сотрудник", "Специалист"),
         ("private", "on", ""),
-        ("status", "review", "active"),
         ("channels-1-private", "on", ""),
-        ("channels-1-status", "archived", "active"),
         ("channels-1-value", "new@example.org", "another@example.org"),
     ],
 )
@@ -130,15 +133,22 @@ def test_gap_in_evidence_and_stale_enable(client, direct):
     assert submit(client, url, action="enable").status_code == 409
 
 
-def test_restore_and_reconfirm_never_reactivates_old_history(client, sample):
-    p, c, _, _ = history_case(sample)
-    assert client.post(decision(c), review(client, c)).status_code == 302
-    assert resolve(p, "request")["ready"]
-    for url in links(c):
-        assert client.post(url, form(client, url)).status_code == 302
-        assert not resolve(p, "request")["ready"]
-    assert client.post(decision(c), review(client, c)).status_code == 302
-    assert not resolve(p, "request")["ready"]
+def test_archived_channel_does_not_follow_replacement_with_same_mail(client, direct):
+    c, _, args = direct
+    edit(
+        client,
+        c,
+        **{
+            "channels-1-archive": "on",
+            "channels-3-kind": "email",
+            "channels-3-value": "another@example.org",
+        },
+    )
+    assert not suggest(**args)["ready"]
+    assert (
+        c.channels.filter(value="another@example.org", status="archived").count() == 1
+    )
+    assert c.channels.filter(value="another@example.org", status="active").count() == 1
 
 
 def test_history_keeps_exact_stamp_on_reenable(client, sample):

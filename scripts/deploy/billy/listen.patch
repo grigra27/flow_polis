@@ -1,0 +1,12 @@
+--- listen.py
++++ listen.py
+@@ -50,6 +50,9 @@
+     nonce=os.urandom(32).hex()
+     send(s,dict(nonce=nonce))
+     plan=confirm(s,'plan',nonce)
++    if plan.get('op') == 'flow-binding-v1':
++        from binding_peer import handle
++        return handle(s, plan)
+     mutex=lock(V/'service.lock')
+     check();idle()
+     if plan=={'op':'health'}:

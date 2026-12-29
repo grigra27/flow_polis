@@ -28,7 +28,7 @@
 .book-pick { font-size:.9rem; color:var(--app-color-primary) }
 .book small { display:block; margin-top:3px; color:var(--v2-muted); font-weight:450; font-size:.76rem }
 .book .book-state { display:inline-block; line-height:1.2; font-weight:600; font-size:.71rem; color:#435976; background:#edf2f8; border-radius:6px; padding:4px 7px }
-.book .review,.book-alert { color:#874a08; background:#fff3dd }
+.book .restricted,.book-alert { color:#874a08; background:#fff3dd }
 .book .active,.book-ok { color:#14674f; background:#e2f5eb }
 .book .archived { color:#923b36; background:#feecea }
 .book-alert,.book-ok { border-radius:9px; padding:.75rem 1rem }

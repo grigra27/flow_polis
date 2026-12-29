@@ -12,10 +12,8 @@ from .contact_profile import (
     job_text,
     serves_all,
 )
-from .directory import KINDS, STATES, digits
+from .directory import KINDS, digits
 from .models import Contact, Channel
-
-statuses = [(k, v) for k, v in STATES.items() if k != "flow"]
 
 
 class CommentField(forms.CharField):
@@ -28,9 +26,6 @@ class ContactForm(forms.ModelForm):
     kind = forms.ChoiceField(
         label="Тип",
         choices=[(k, v) for k, v in KINDS.items() if k not in ("insurer", "branch")],
-    )
-    status = forms.ChoiceField(
-        label="Статус контакта", choices=[s for s in statuses if s[0] != "archived"]
     )
     note = CommentField(
         label="Комментарий", required=False, widget=forms.Textarea(attrs={"rows": 3})
@@ -52,7 +47,7 @@ class ContactForm(forms.ModelForm):
     class Meta:
         model = Contact
         # The composite controls above are applied only when explicitly changed.
-        fields = ["name", "kind", "status", "private"]
+        fields = ["name", "kind", "private"]
         labels = {
             "private": "Скрыть от обычных сотрудников",
         }
@@ -90,9 +85,6 @@ class ContactForm(forms.ModelForm):
                 if serves_all(card)
                 else [str(b.pk) for b in card.branches.all()]
             )
-        elif self.initial.get("branch"):
-            # A forward request from history already knows its home branch.
-            self.initial["branches"] = [str(self.initial["branch"])]
 
     @property
     def show_directions(self):
@@ -144,31 +136,42 @@ class ContactForm(forms.ModelForm):
 
     def _save_m2m(self):
         super()._save_m2m()
-        if "branches" in self.changed_data or self.initial.get("branch"):
+        if "branches" in self.changed_data:
             values = self.cleaned_data["branches"]
             self.instance.branches.set([] if "all" in values else values)
 
 
 class ChannelForm(forms.ModelForm):
-    status = forms.ChoiceField(label="Статус", initial="review", choices=statuses)
+    archive = forms.BooleanField(label="Больше не использовать", required=False)
     kind = forms.ChoiceField(
         label="Способ",
         initial="email",
         choices=[("email", "Почта"), ("phone", "Телефон")],
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance.pk or self.instance.status == "review":
+            self.fields.pop("archive")
+        if self.instance.pk and self.instance.status == "review":
+            self.fields["activate"] = forms.BooleanField(
+                label="Использовать", required=False
+            )
+
     def has_changed(self):
-        if (
-            not self.instance.pk
-            and self.empty_permitted
-            and not self.initial.get("value")
-        ):
-            return bool(set(self.changed_data) - {"kind", "status"})
+        if not self.instance.pk and self.empty_permitted:
+            return bool(set(self.changed_data) - {"kind"})
         return super().has_changed()
+
+    def save(self, commit=True):
+        self.instance.status = (
+            "archived" if self.cleaned_data.get("archive") else "active"
+        )
+        return super().save(commit=commit)
 
     class Meta:
         model = Channel
-        fields = ["kind", "value", "extension", "label", "status", "private"]
+        fields = ["kind", "value", "extension", "label", "private"]
         labels = {
             "value": "Телефон или почта",
             "extension": "Добавочный",
@@ -180,7 +183,13 @@ class ChannelForm(forms.ModelForm):
     def clean(self):
         d = super().clean()
         value = d.get("value", "")
-        if d.get("status") == "archived":
+        if "activate" in self.fields and not d.get("activate"):
+            if self.has_changed():
+                raise forms.ValidationError(
+                    "Чтобы сохранить изменения, отметьте «Использовать»."
+                )
+            return d
+        if d.get("archive"):
             return d
         if d.get("kind") == "email":
             validate_email(value)

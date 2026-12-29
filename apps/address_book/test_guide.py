@@ -58,15 +58,15 @@ def test_help_permissions(guide, client):
     admin = client.get(help_url)
     assert admin.status_code == 200
     assert 'id="letters"' in admin.content.decode()
-    removed = reverse("address_book:removed")
-    assert removed in admin.content.decode()
-    assert "Как удалить контакт или вернуть его?" in admin.content.decode()
+    removed = reverse("address_book:index") + "removed/"
+    assert removed not in admin.content.decode()
+    assert "Как удалить контакт?" in admin.content.decode()
     for page in (admin, client.get(url)):
         assert "Правила переписки" in page.content.decode()
         assert "Цифровые сотрудники" not in page.content.decode().split("</nav>", 1)[1]
     assert (
-        "Подтвердить контакт" in admin.content.decode()
-        and "filter=later" in admin.content.decode()
+        "Удаление окончательное" in admin.content.decode()
+        and "Изменения вступают в силу сразу" in admin.content.decode()
     )
     client.force_login(User.objects.create_user("viewer"))
     help_page = client.get(help_url)
@@ -76,7 +76,7 @@ def test_help_permissions(guide, client):
     )
     assert "?tab=review" not in help_page.content.decode()
     assert removed not in help_page.content.decode()
-    assert "Как удалить контакт или вернуть его?" not in help_page.content.decode()
+    assert "Как удалить контакт?" not in help_page.content.decode()
     assert client.post(help_url).status_code == 405
     response = client.get(url)
     assert response.status_code == 200 and "signature" not in response.context
@@ -210,11 +210,11 @@ def test_faq_current_actions_and_links(guide, client, editor):
         "Добавить контакт",
         "Исправить",
         "Создать правило",
-        "Подтвердить контакт",
+        "Сохранить контакт",
         "Отключить правило",
         "Включить правило",
-        "Уточнить позже",
-        "Удалённые",
+        "Больше не использовать",
+        "Удалить навсегда",
     ):
         assert (action in faq) == editor
     links = {unescape(url) for url in re.findall(r'href="([^"]+)"', faq)}

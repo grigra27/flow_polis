@@ -11,6 +11,8 @@ pytestmark = pytest.mark.django_db
 def test_empty_picker_and_matching_contact(sample, client, purpose):
     user, insurer, *_, contact = sample
     grant(user)
+    contact.status = "review"
+    contact.save()
     insurer.email_secondary = "second@example.org"
     insurer.save()
     url = f"{URL}?tab=route&new=1&purpose={purpose}&insurer={insurer.pk}"
@@ -42,8 +44,10 @@ def test_empty_picker_and_matching_contact(sample, client, purpose):
 
 
 def test_saved_mailbox_survives_disable_and_native_enable(sample, client):
-    user, insurer, *_ = sample
+    user, insurer, *_, contact = sample
     grant(user)
+    contact.status = "review"
+    contact.save()
     insurer.email_secondary = "second@example.org"
     insurer.save()
     url = f"{URL}?tab=route&insurer={insurer.pk}"

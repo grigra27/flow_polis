@@ -53,23 +53,38 @@ def test_contacts_second_page_and_roles(client, manage):
     other = Branch.objects.create(branch_name="Второй филиал")
     for n in range(20):
         record = Contact.objects.create(
+            status="active",
             name=f"Отдел {n:02d} по сопровождению договоров страхования",
             position="Координатор",
             insurer=company,
-            status="review",
         )
         record.branches.add(branch, other)
         if n < 19:
             Channel.objects.create(
-                contact=record, kind="email", value=f"desk{n}@example.org"
+                status="active",
+                contact=record,
+                kind="email",
+                value=f"desk{n}@example.org",
             )
     Channel.objects.create(
-        contact=record, kind="phone", value="+7 495 000-00-00", extension="314"
+        status="active",
+        contact=record,
+        kind="phone",
+        value="+7 495 000-00-00",
+        extension="314",
     )
-    Channel.objects.create(contact=record, kind="phone", value="+7 999 000-00-00")
-    Channel.objects.create(contact=record, kind="email", value="desk@example.org")
     Channel.objects.create(
-        contact=record, kind="email", value="private@example.org", private=True
+        status="active", contact=record, kind="phone", value="+7 999 000-00-00"
+    )
+    Channel.objects.create(
+        status="active", contact=record, kind="email", value="desk@example.org"
+    )
+    Channel.objects.create(
+        status="active",
+        contact=record,
+        kind="email",
+        value="private@example.org",
+        private=True,
     )
     SourceRecord.objects.create(
         key="card:test", source="yonote", contact=record, raw={"text": "secret-test"}
@@ -112,9 +127,6 @@ def test_contacts_second_page_and_roles(client, manage):
         "private@example.org",
         "Исправить",
         "Удалить",
-        "Удалённые",
-        "Источники и история",
-        "Подтвердить контакт",
     ]:
         assert (text in html) == manage
     header = html.split('id="profile"')[1].split("</header>")[0]
@@ -140,11 +152,13 @@ def test_company_navigation_and_visible_counts(client):
     client.force_login(User.objects.create_user("reader"))
     a = Insurer.objects.create(insurer_name="Альфа", logo="logos/demo.png")
     b = Insurer.objects.create(insurer_name="Бета", email_primary="team@example.org")
-    c = Contact.objects.create(insurer=a, name="Открытый")
-    Contact.objects.create(insurer=a, name="Закрытый", private=True)
-    outside = Contact.objects.create(name="Отдельный")
-    Channel.objects.create(contact=c, kind="email", value="a@example.org")
-    Channel.objects.create(contact=outside, kind="phone", value="000")
+    c = Contact.objects.create(status="active", insurer=a, name="Открытый")
+    Contact.objects.create(status="active", insurer=a, name="Закрытый", private=True)
+    outside = Contact.objects.create(status="active", name="Отдельный")
+    Channel.objects.create(
+        status="active", contact=c, kind="email", value="a@example.org"
+    )
+    Channel.objects.create(status="active", contact=outside, kind="phone", value="000")
     book = reverse("address_book:index")
     with CaptureQueriesContext(connection) as queries:
         page = client.get(book, {"insurer": a.pk})
@@ -179,17 +193,26 @@ def test_alliance_scope_visibility_and_links(client, settings):
     m = LeasingManager.objects.create(
         branch=b, name="Менеджер", email="demo2@alliance-leasing.ru"
     )
-    c = Contact.objects.create(name="Координатор", insurer=i)
-    Channel.objects.create(contact=c, kind="email", value=" demo3@Alliance-Leasing.Ru ")
-    domain = Contact.objects.create(name="Координатор Альянса")
+    c = Contact.objects.create(status="active", name="Координатор", insurer=i)
     Channel.objects.create(
-        contact=domain, kind="email", value=" public@Alliance-Leasing.Ru "
+        status="active", contact=c, kind="email", value=" demo3@Alliance-Leasing.Ru "
     )
-    hidden = Contact.objects.create(name="Сотрудник")
+    domain = Contact.objects.create(status="active", name="Координатор Альянса")
     Channel.objects.create(
-        contact=hidden, kind="email", value="secret@alliance-leasing.ru", private=True
+        status="active",
+        contact=domain,
+        kind="email",
+        value=" public@Alliance-Leasing.Ru ",
     )
-    Channel.objects.create(contact=hidden, kind="phone", value="000")
+    hidden = Contact.objects.create(status="active", name="Сотрудник")
+    Channel.objects.create(
+        status="active",
+        contact=hidden,
+        kind="email",
+        value="secret@alliance-leasing.ru",
+        private=True,
+    )
+    Channel.objects.create(status="active", contact=hidden, kind="phone", value="000")
     for n, value in enumerate(
         [
             "  ",
@@ -198,8 +221,8 @@ def test_alliance_scope_visibility_and_links(client, settings):
             "b@notalliance-leasing.ru",
         ]
     ):
-        x = Contact.objects.create(name=f"Прочие {n}")
-        Channel.objects.create(contact=x, kind="email", value=value)
+        x = Contact.objects.create(status="active", name=f"Прочие {n}")
+        Channel.objects.create(status="active", contact=x, kind="email", value=value)
     with CaptureQueriesContext(connection) as queries:
         page = client.get(book, {"alliance": 1})
         assert page.context["company_counts"] == [(i, 1)]
@@ -244,8 +267,10 @@ def test_manager_header_search_and_return(client):
     manager = LeasingManager.objects.create(
         name="Менеджер", branch=branch, email="training@ALLIANCE-LEASING.RU"
     )
-    linked = Contact.objects.create(name="Координатор", manager=manager)
-    Channel.objects.create(contact=linked, kind="phone", value="000")
+    linked = Contact.objects.create(
+        status="active", name="Координатор", manager=manager
+    )
+    Channel.objects.create(status="active", contact=linked, kind="phone", value="000")
     book = reverse("address_book:index")
     search = client.post(book, {"q": "Альянс Лизинг", "insurer": "alliance"})
     url = search.url + f"&contact=m{manager.pk}"
@@ -285,8 +310,12 @@ def test_real_email_survives_removal_of_insurer_shortcuts(client):
         email_primary="duplicate@example.org",
         email_secondary="onlyinsurer@example.org",
     )
-    contact = Contact.objects.create(insurer=company, name="Реальный контакт")
-    Channel.objects.create(contact=contact, kind="email", value=company.email_primary)
+    contact = Contact.objects.create(
+        status="active", insurer=company, name="Реальный контакт"
+    )
+    Channel.objects.create(
+        status="active", contact=contact, kind="email", value=company.email_primary
+    )
     for staff in (False, True):
         if staff:
             grant(user)
@@ -309,7 +338,7 @@ def test_real_email_survives_removal_of_insurer_shortcuts(client):
     assert company.email_secondary == "onlyinsurer@example.org"
 
 
-def test_all_branches_and_organization_in_both_views(client):
+def test_all_branches_and_organization(client):
     from .test_book import grant
 
     book = reverse("address_book:index")
@@ -320,6 +349,7 @@ def test_all_branches_and_organization_in_both_views(client):
     a = Branch.objects.create(branch_name="Москва")
     b = Branch.objects.create(branch_name="Челябинск")
     shared = Contact.objects.create(
+        status="active",
         name="Общий контакт",
         insurer=company,
         territories=["Москва", " ALL "],
@@ -331,6 +361,7 @@ def test_all_branches_and_organization_in_both_views(client):
     )
     shared.branches.add(a)
     local = Contact.objects.create(
+        status="active",
         name="Местный",
         insurer=company,
         branch=b,
@@ -340,7 +371,10 @@ def test_all_branches_and_organization_in_both_views(client):
     local.branches.add(a)
     for card in (shared, local):
         Channel.objects.create(
-            contact=card, kind="email", value=f"demo{card.pk}@alliance-leasing.ru"
+            status="active",
+            contact=card,
+            kind="email",
+            value=f"demo{card.pk}@alliance-leasing.ru",
         )
     for branch in (a, b, Branch.objects.create(branch_name="Новый")):
         params = {"insurer": company.pk, "branch": branch.pk, "contact": shared.pk}
@@ -350,14 +384,6 @@ def test_all_branches_and_organization_in_both_views(client):
         profile = page.content.decode().split('id="profile"')[1].split("</article>")[0]
         assert "Все филиалы" in profile and profile.count("Инженер") == 1
         assert company.insurer_name in profile and "Альянс Лизинг" not in profile
-        review = client.get(book, dict(params, tab="review"))
-        assert review.context["total"] == expected
-        current = (
-            review.content.decode()
-            .split('class="mgr-section rv-current"')[1]
-            .split("</section>")[0]
-        )
-        assert "Все филиалы" in current and current.count("Инженер") == 1
         for text in (
             "Работает в",
             "Старое место",
@@ -366,16 +392,15 @@ def test_all_branches_and_organization_in_both_views(client):
             "Другая организация",
             "Неразобранный город",
         ):
-            assert text not in profile and text not in current
+            assert text not in profile
     assert (
         client.post(book, {"q": "Старое место"}, follow=True).context["selected"][
             "record"
         ]
         == shared
     )
-    page = client.get(book, {"tab": "review", "contact": local.pk})
-    assert page.context["areas"] == [a]
-    assert "не удалось точно определить филиал" in page.content.decode()
+    page = client.get(book, {"contact": local.pk})
+    assert page.context["selected"]["branches"] == [a]
     assert local.territories == ["Неразобранный город"]
 
 
@@ -385,44 +410,53 @@ def test_visibility_explanations_do_not_change_access(client):
     book = reverse("address_book:index")
     user = User.objects.create_user("reviewer")
     client.force_login(user)
-    public = Contact.objects.create(name="Открытый")
-    Channel.objects.create(contact=public, kind="phone", value="000")
+    public = Contact.objects.create(status="active", name="Открытый")
+    Channel.objects.create(status="active", contact=public, kind="phone", value="000")
     secret = Channel.objects.create(
-        contact=public, kind="email", value="secret@alliance-leasing.ru", private=True
+        status="active",
+        contact=public,
+        kind="email",
+        value="secret@alliance-leasing.ru",
+        private=True,
     )
-    manual = Contact.objects.create(name="Редактор", private=True)
+    manual = Contact.objects.create(status="active", name="Редактор", private=True)
     imported = Contact.objects.create(
-        name="Импорт", private=True, source="yonote", flags=["Конфликт организаций"]
+        status="active",
+        name="Импорт",
+        private=True,
+        source="yonote",
+        flags=["Конфликт организаций"],
     )
     for card in (manual, imported):
         Channel.objects.create(
-            contact=card, kind="email", value=f"secret{card.pk}@example.org"
+            status="active",
+            contact=card,
+            kind="email",
+            value=f"secret{card.pk}@example.org",
         )
     reader = client.get(book)
     assert reader.context["other_count"] == 1 and not reader.context["alliance_count"]
     assert secret.value not in reader.content.decode()
     assert client.get(book, {"contact": imported.pk}).status_code == 404
     grant(user)
-    for tab in ("contacts", "review"):
-        for record, reason in (
-            (manual, "вручную ограничен доступ"),
-            (imported, "В источниках разные организации"),
-            (public, secret.value),
-        ):
-            page = client.get(book, {"tab": tab, "contact": record.pk})
-            assert (
-                "Видят только редакторы" in page.content.decode()
-                and reason in page.content.decode()
-            )
+    for record, reason in (
+        (manual, "вручную ограничен доступ"),
+        (imported, "В источниках разные организации"),
+        (public, secret.value),
+    ):
+        page = client.get(book, {"contact": record.pk})
+        assert (
+            "Видят только редакторы" in page.content.decode()
+            and reason in page.content.decode()
+        )
     assert not client.get(book).context["alliance_count"]
     public.flags = ["Проверить почту"]
     public.save()
     secret.source = "yonote"
     secret.value = "invalid"
     secret.save()
-    for tab in ("contacts", "review"):
-        page = client.get(book, {"tab": tab, "contact": public.pk})
-        assert "не удалось проверить формат адреса" in page.content.decode()
+    page = client.get(book, {"contact": public.pk})
+    assert "не удалось проверить формат адреса" in page.content.decode()
     assert Contact.objects.filter(private=True).count() == 2
     assert Channel.objects.filter(private=True).count() == 1
     help_html = client.get(book, {"tab": "help"}).content.decode()
@@ -465,17 +499,3 @@ def test_branch_mailbox_in_manager_filter(client, monkeypatch):
         assert f'href="{book}?tab=route&amp;for_contact={key}"' in profile
         assert profile.count("Правила переписки") == 1
     assert LeasingManager.objects.count() == 1
-
-
-@pytest.mark.parametrize("state, count", [("review", 0), ("active", 2)])
-def test_review_label_only_for_different_channel_status(client, state, count):
-    client.force_login(User.objects.create_user("reader"))
-    card = Contact.objects.create(name="Отдел", status=state)
-    for kind, value in [("email", "team@example.org"), ("phone", "000")]:
-        Channel.objects.create(contact=card, kind=kind, value=value, status="review")
-    page = client.get(reverse("address_book:index"), {"contact": card.pk})
-    html = page.content.decode()
-    channels = html.split('class="contacts-channels"')[1].split('id="copied"')[0]
-    assert "team@example.org" in channels and "000" in channels
-    assert channels.count("На проверке") == count
-    assert "На проверке" in html.split('id="profile"')[0]

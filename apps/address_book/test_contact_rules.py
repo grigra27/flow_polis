@@ -70,6 +70,9 @@ def test_contact_across_tasks_and_versions(sample, client):
 def test_history_and_payment_are_matches_only(sample, client):
     payment = make_payment("HIDDEN-NUMBER")
     _, c, ch, history = history_rule(payment)
+    c.status = ch.status = "active"
+    c.save()
+    ch.save()
     i = payment.policy.insurer
     i.email_primary = ch.value.strip().lower()
     i.save()

@@ -1,5 +1,4 @@
 {% load insurer_tags static %}
-{% if reviewer %}<link rel="stylesheet" href="{% static 'address_book/review-cards.css' %}?v=64a">{% endif %}
 <script defer src="{% static 'address_book/companies.js' %}?v=19a1"></script>
 <div class="contacts-layout">
     <section class="mgr-section contacts-list firms" id="firms" aria-labelledby="firms-title">
@@ -24,7 +23,6 @@
         <div class="mgr-section-head book-line contacts-tools">
             <h2 id="contacts-title">Контакты <span class="mgr-section-head-badge">{{ results|length }}</span></h2>
             {% if insurer and not selected %}<a href="{% url 'insurers:detail' insurer.pk %}?book={{ request.get_full_path|urlencode:'' }}">Карточка страховщика</a>{% endif %}
-            {% if edit %}<a href="{% url 'address_book:removed' %}"><i class="bi bi-trash3" aria-hidden="true"></i> Удалённые</a>{% endif %}
         </div>
         {% if direction_filters %}
         <nav class="contacts-directions" aria-label="Направления страхования">
@@ -38,11 +36,10 @@
             {% for c in results %}
             <a class="contacts-row" href="{% if alliance_active %}{% querystring contact=c.key page=None insurer=None unassigned=None alliance='1' %}{% else %}{% querystring contact=c.key page=None %}{% endif %}#profile" {% if selected.key == c.key %}aria-current="true"{% endif %}>
                 <strong>{% if c.record.private %}<i class="bi bi-lock-fill" aria-label="Видят только редакторы"></i> {% endif %}{{ c.name }}</strong>
-                {% if c.state == 'review' %}<span class="book-state review">{{ c.state_label }}</span>{% endif %}
                 {% if c.record.directions and c.direction_label %}<small class="contact-direction">{{ c.direction_label }}</small>{% endif %}
                 {% if c.job and c.job != c.name %}<small>{{ c.job }}</small>{% endif %}
                 {% for ch in c.channels %}
-                <span class="channel-line"><i aria-hidden="true" class="bi {% if ch.kind == 'phone' %}bi-telephone{% else %}bi-envelope{% endif %}"></i><span>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}{% if ch.private %} · Видят только редакторы{% endif %}{% if ch.status == 'archived' %} · Архив{% elif ch.status == 'review' and c.state != 'review' %} · На проверке{% endif %}</span></span>
+                <span class="channel-line"><i aria-hidden="true" class="bi {% if ch.kind == 'phone' %}bi-telephone{% else %}bi-envelope{% endif %}"></i><span>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}{% if ch.status == "review" %} · Не используется{% endif %}{% if ch.private %} · Видят только редакторы{% endif %}</span></span>
                 {% empty %}<small>{{ c.kind_label }} · Нет адресов и телефонов</small>{% endfor %}
             </a>
             {% empty %}
@@ -65,7 +62,7 @@
             </div>
             {% if r.private or c.manager %}
             <div class="contacts-meta">
-                {% if r.private %}<span class="book-state review"><i class="bi bi-lock-fill"></i> Видят только редакторы</span>{% endif %}
+                {% if r.private %}<span class="book-state restricted"><i class="bi bi-lock-fill"></i> Видят только редакторы</span>{% endif %}
                 {% if c.manager %}<a href="{% url 'insurers:manager_detail' c.manager.pk %}?book={{ request.get_full_path|urlencode:'' }}">Карточка менеджера</a>{% endif %}
             </div>
             {% endif %}
@@ -85,17 +82,17 @@
             <div class="contacts-channel{% if ch.value|length > 32 %} contacts-channel-wide{% endif %}">
                 <i class="bi {% if ch.kind == 'phone' %}bi-telephone{% else %}bi-envelope{% endif %}" aria-hidden="true"></i>
                 <div>
-                    <small>{% if ch.kind == 'phone' %}Телефон{% else %}Электронная почта{% endif %}{% if ch.label %} · {{ ch.label }}{% endif %}{% if ch.private %} · Видят только редакторы{% endif %}{% if ch.status == 'review' and c.state != 'review' %} · На проверке{% elif ch.status == 'archived' %} · Архив{% endif %}</small>
-                    {% if ch.kind == "phone" %}<a href="tel:{{ ch.tel }}">{{ ch.value }}{% if ch.extension %} <span>доб. {{ ch.extension }}</span>{% endif %}</a>{% else %}<strong>{{ ch.value }}</strong>{% endif %}
+                    <small>{% if ch.kind == 'phone' %}Телефон{% else %}Электронная почта{% endif %}{% if ch.label %} · {{ ch.label }}{% endif %}{% if ch.private %} · Видят только редакторы{% endif %}</small>
+                    {% if ch.status == "review" %}<strong>{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}</strong><small>Не используется. Нажмите «Исправить», чтобы обновить данные.</small>
+                    {% elif ch.kind == "phone" %}<a href="tel:{{ ch.tel }}">{{ ch.value }}{% if ch.extension %} <span>доб. {{ ch.extension }}</span>{% endif %}</a>{% else %}<strong>{{ ch.value }}</strong>{% endif %}
                     {% if reviewer and ch.private %}<small>{{ ch.visibility_note }}</small>{% endif %}
                 </div>
-                <button type="button" class="btn-mgr-back" data-copy="{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}" aria-label="Скопировать {% if ch.kind == 'phone' %}телефон{% else %}почту{% endif %} {{ ch.value }}" title="Скопировать"><i class="bi bi-copy" aria-hidden="true"></i></button>
+                {% if ch.status != "review" %}<button type="button" class="btn-mgr-back" data-copy="{{ ch.value }}{% if ch.extension %} доб. {{ ch.extension }}{% endif %}" aria-label="Скопировать {% if ch.kind == 'phone' %}телефон{% else %}почту{% endif %} {{ ch.value }}" title="Скопировать"><i class="bi bi-copy" aria-hidden="true"></i></button>{% endif %}
             </div>
             {% empty %}<p class="text-muted my-3">Способы связи не указаны.</p>{% endfor %}
             <span aria-live="polite" id="copied"></span>
         </div>
-        {% if check and reviewer and edit %}{% include "address_book/review_action.html" %}{% endif %}
-        {% if c.direction_label or c.comment or c.branches or c.all_branches or r.verified_at or c.manager %}
+        {% if c.direction_label or c.comment or c.branches or c.all_branches or c.manager %}
         <dl>
             {% if c.direction_label %}<dt>Направления</dt><dd>{{ c.direction_label }}</dd>{% endif %}
             {% if c.all_branches %}<dt>Обслуживает</dt><dd>Все филиалы</dd>
@@ -107,12 +104,8 @@
             </dd>{% endif %}
             {% if c.comment %}<dt>Комментарий</dt><dd>{{ c.comment|linebreaksbr }}</dd>{% endif %}
             {% if deal_branches and not r %}<dt>Филиалы сделок</dt><dd>{{ deal_branches|join:", " }}</dd>{% endif %}
-            {% if r.verified_at %}<dt>Проверено</dt><dd>{{ r.verified_at|date:"d.m.Y" }}</dd>{% endif %}
         </dl>
         {% endif %}
-        {% if reviewer and sources %}<details><summary>Источники и история</summary>
-            {% for s in sources %}<div><a href="{{ book }}?tab=review&amp;source={{ s.pk }}">{{ s.created_at|date:"d.m.Y H:i" }} · {% firstof s.data.action "" %}{% if not s.data.action %}{% include "address_book/review_origin.html" with origin=s.source %}{% endif %} {{ s.data.author }}</a></div>{% endfor %}
-        </details>{% endif %}
     </article>
     {% endwith %}{% endif %}
 </div>

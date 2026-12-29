@@ -256,7 +256,7 @@ def preflight(op):
         allowed = check_reminder(op)
         op.checked_at = timezone.now()
         require(allowed, "reminder_not_allowed", 409)
-    elif settings.FLOW_MAIL_OWNER_ONLY:
+    elif access.requires_review():
         allowed = check_operation(op)
         op.checked_at = timezone.now()
         require(allowed, "operation_not_allowed", 409)

@@ -603,6 +603,8 @@ FLOW_MAIL_CONFIRM_ENABLED = config(
     "FLOW_MAIL_CONFIRM_ENABLED", default=False, cast=bool
 )
 FLOW_MAIL_SEND_ENABLED = config("FLOW_MAIL_SEND_ENABLED", default=False, cast=bool)
+# The pilot may include all staff while retaining the per-message permission check.
+FLOW_MAIL_REVIEW_REQUIRED = config("FLOW_MAIL_REVIEW_REQUIRED", default=True, cast=bool)
 
 
 def _mail_owner_settings(flag, actor):

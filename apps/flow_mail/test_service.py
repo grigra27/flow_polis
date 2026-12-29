@@ -49,6 +49,8 @@ def post(client, url, payload, status=200):
 
 @pytest.fixture
 def env(client, settings, monkeypatch):
+    # These legacy fixtures use .invalid recipients without a live check endpoint.
+    settings.FLOW_MAIL_REVIEW_REQUIRED = False
     cache.clear()
     settings.FLOW_MAIL_API_ENABLED = settings.FLOW_MAIL_CONFIRM_ENABLED = True
     settings.FLOW_MAIL_SEND_ENABLED = True
@@ -95,7 +97,16 @@ def rule(pair, **kwargs):
 
 
 def package(
-    client, env, *, kind="quote", reason="", previous=None, event="", to=None, cc=None
+    client,
+    env,
+    *,
+    kind="quote",
+    reason="",
+    previous=None,
+    event="",
+    to=None,
+    cc=None,
+    actor=1,
 ):
     group = uid()
     resolved = post(client, "resolve", env)
@@ -105,7 +116,7 @@ def package(
             upload = client.post(
                 ROOT + "uploads",
                 dict(
-                    actor_id=1,
+                    actor_id=actor,
                     group_id=group,
                     file=SimpleUploadedFile("internal-test." + role, data),
                 ),
@@ -142,7 +153,7 @@ def package(
         reason_code=reason,
         reason_text="",
     )
-    return dict(group_id=group, actor_id=1, mode="single", operations=[op])
+    return dict(group_id=group, actor_id=actor, mode="single", operations=[op])
 
 
 def confirm(preview):

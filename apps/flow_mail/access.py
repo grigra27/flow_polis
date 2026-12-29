@@ -27,8 +27,12 @@ def publishable(query):
     return query.filter(draft__actor_id=settings.FLOW_MAIL_OWNER_ID)
 
 
+def requires_review():
+    return settings.FLOW_MAIL_OWNER_ONLY or settings.FLOW_MAIL_REVIEW_REQUIRED
+
+
 def check_recipients(op):
-    if settings.FLOW_MAIL_OWNER_ONLY is False:
+    if not requires_review():
         return
     for value in op.preview["to"] + op.preview["cc"]:
         domain = value.rsplit("@", 1)[-1].casefold().rstrip(".")

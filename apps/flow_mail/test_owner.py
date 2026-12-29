@@ -285,3 +285,43 @@ def test_owner_reaches_scripted_smtp_only_once(client, env, pilot, monkeypatch):
     assert [call.args[0] for call in smtp.rcpt.call_args_list] == [TARGET, SECOND, COPY]
     smtp.data.assert_called_once()
     assert COPY.encode() not in smtp.data.call_args.args[0]
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+def test_staff_live_check_before_submit(client, env, pilot, settings, allowed):
+    settings.FLOW_MAIL_OWNER_ONLY = False
+    settings.FLOW_MAIL_REVIEW_REQUIRED = True
+    pilot.post.return_value.json.return_value = {"allowed": allowed}
+    doc = package(client, env, actor=7, to=[TARGET])
+    preview = post(client, "drafts", doc, 201)
+    post(
+        client,
+        f'drafts/{doc["group_id"]}/confirm',
+        dict(confirm(preview), actor_id=7),
+        202,
+    )
+    key = doc["operations"][0]["operation_id"]
+    outcome(receipt(to=(TARGET,)))
+    assert worker.process(key) == ("accepted" if allowed else "cancelled")
+    assert pilot.post.call_args.kwargs["json"] == {"operation_id": key, "actor_id": 7}
+    assert transport.submit.call_count == int(allowed)
+    if allowed:
+        assert transport.submit.call_args.kwargs["bcc"] == [COPY]
+    else:
+        assert Operation.objects.get().smtp_started_at is None
+
+
+def test_staff_preview_domain_stays_preview(client, env, pilot, settings):
+    settings.FLOW_MAIL_OWNER_ONLY = False
+    settings.FLOW_MAIL_REVIEW_REQUIRED = True
+    doc = package(client, env, actor=7, to=[TARGET], cc=["preview@example.invalid"])
+    preview = post(client, "drafts", doc, 201)
+    result = post(
+        client,
+        f'drafts/{doc["group_id"]}/confirm',
+        dict(confirm(preview), actor_id=7),
+        409,
+    )
+    assert result["code"] == "invalid_recipient"
+    tasks.dispatch.apply_async.assert_not_called()
+    transport.submit.assert_not_called()

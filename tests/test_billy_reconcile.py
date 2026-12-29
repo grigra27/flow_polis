@@ -153,3 +153,37 @@ def test_hook_has_no_user_arguments_and_does_not_roll_back_flow(
     controller.sync_billy(op, reply)
     assert reply == dict(status=status, ok=True, billy_sync="pending")
     assert "::warning::" in capsys.readouterr().err
+
+
+def test_controller_reader_finishes_before_sync(monkeypatch, tmp_path):
+    path = tmp_path / "lock"
+    path.touch()
+    monkeypatch.setattr(sync, "LOCK", path)
+    monkeypatch.setattr(sync, "safe_file", lambda p: None)
+    attempts = []
+
+    def acquire(lock, flags):
+        attempts.append(flags)
+        if len(attempts) == 1:
+            raise BlockingIOError()
+
+    monkeypatch.setattr(sync.fcntl, "flock", acquire)
+    monkeypatch.setattr(sync.time, "sleep", lambda seconds: None)
+    with sync.deploy_lock() as lock:
+        assert len(attempts) == 2
+    assert lock.closed
+
+
+def test_busy_deployment_still_defers(monkeypatch, tmp_path):
+    path = tmp_path / "lock"
+    path.touch()
+    monkeypatch.setattr(sync, "LOCK", path)
+    monkeypatch.setattr(sync, "safe_file", lambda p: None)
+
+    def busy(lock, flags):
+        raise BlockingIOError()
+
+    monkeypatch.setattr(sync.fcntl, "flock", busy)
+    monkeypatch.setattr(sync, "time", SimpleNamespace(monotonic=iter([1, 22]).__next__))
+    with pytest.raises(BlockingIOError):
+        sync.deploy_lock()

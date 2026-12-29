@@ -96,8 +96,17 @@ def deploy_lock():
     safe_file(LOCK)
     lock = LOCK.open("rb")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return lock
+        # A simultaneous controller status check can win the lock just
+        # after activation. Let short reads finish before deferring the sync.
+        deadline = time.monotonic() + 20
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return lock
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.25)
     except BaseException:
         lock.close()
         raise

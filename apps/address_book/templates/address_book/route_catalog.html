@@ -8,7 +8,7 @@
         </div>
         <div class="book-actions rc-actions">
             <a href="{{ book }}?tab=help#letters">Как работают правила</a>
-            {% if catalog.common_request %}<a class="btn-mgr-back" href="{{ book }}?{{ catalog.common_request }}">Запрос счёта · Все филиалы</a>{% endif %}
+            {% if catalog.common_request %}<a class="btn-mgr-back" href="{{ book }}?{{ catalog.common_request }}">{% if request.GET.filter_purpose == 'quote' %}Запрос предложения{% else %}Запрос счёта{% endif %} · Все филиалы</a>{% endif %}
             <a class="btn-mgr-back" href="{{ book }}?{{ catalog.lookup }}"><i class="bi bi-search" aria-hidden="true"></i> Кому писать?</a>
             {% if can_see_requests %}
             <a class="btn-mgr-back rc-requests" href="{{ book }}?tab=route&amp;requests=next" title="Месяцы платежа · {% include 'address_book/request_dates.html' with window=request_window %}">

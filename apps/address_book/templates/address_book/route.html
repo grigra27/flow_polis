@@ -83,7 +83,7 @@
             {% endif %}
             <label>Филиал сделки
                 <select class="form-select" name="branch" {% if purpose == 'forward' %}required{% endif %}>
-                    <option value="">{% if purpose == 'forward' %}Выберите филиал{% elif purpose == 'request' %}Все филиалы{% else %}Все филиалы без своего правила{% endif %}</option>
+                    <option value="">{% if purpose == 'forward' %}Выберите филиал{% else %}Все филиалы{% endif %}</option>
                     {% for b in offices.values %}<option value="{{ b.pk }}" {% if b == branch %}selected{% endif %}>{{ b }}</option>{% endfor %}
                 </select>
             </label>
@@ -101,8 +101,8 @@
         {% endif %}
         {% if purpose == 'forward' %}
         <small class="rules-hint">{% if manager and not branch %}Выберите филиал сделки из полиса. Он может отличаться от филиала менеджера.{% else %}Выберите менеджера из полиса, чтобы проверить, есть ли для него отдельное правило.{% endif %}{% if manager and branch and manager.branch_id != branch.pk %} <strong>Он работает в другом филиале. Учитывается филиал сделки.</strong>{% endif %}</small>
-        {% elif purpose == 'request' and not payment_id %}
-        <small class="rules-hint">{% if creating %}Выберите «Все филиалы», чтобы задать общих получателей {% if requires_direction %}только для выбранного направления{% else %}для страховщика{% endif %}.{% else %}Укажите филиал сделки. Вариант «Все филиалы» покажет общих получателей {% if requires_direction %}для выбранного направления{% else %}страховщика{% endif %}.{% endif %}</small>
+        {% elif not payment_id %}
+        <small class="rules-hint">{% if creating %}Выберите «Все филиалы», чтобы задать общих получателей {% if requires_direction %}только для выбранного направления{% else %}для страховщика{% endif %}.{% else %}Укажите филиал сделки. Вариант «Все филиалы» покажет общих получателей {% if requires_direction %}для выбранного направления{% else %}страховщика{% endif %}.{% endif %} Отдельное правило филиала имеет приоритет.</small>
         {% endif %}
     </section>
     {% endif %}
@@ -160,7 +160,7 @@
                 {% elif branch %}
                 {% if disabled %}Правило филиала отключено.{% endif %} Для филиала «{{ branch }}» действует общее правило страховщика «{{ insurer }}».
                 {% else %}
-                Это общие получатели страховщика «{{ insurer }}». У отдельных филиалов могут быть свои адреса.
+                Это общие получатели страховщика «{{ insurer }}». {{ common_coverage.coverage_label }}.
                 {% endif %}
                 {% if direction_label %}Направление «{{ direction_label }}».{% endif %}
                 {% if current_by_history %}Адрес подтверждён по истории запросов счёта.{% endif %}

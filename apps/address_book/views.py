@@ -347,7 +347,7 @@ def _recipient_choices(
 
 def route_context(ctx, params, user_id):
     from . import directions, request_pairs
-    from .route_catalog import catalog, contact_rules, _query
+    from .route_catalog import catalog, contact_rules, insurer_coverage, _query
     from .route_state import (
         checked_saved,
         legacy_manager,
@@ -508,6 +508,8 @@ def route_context(ctx, params, user_id):
     current = None
     if answer["ready"]:
         current = Route.objects.get(pk=answer["rule_id"])
+        if purpose in ("request", "quote") and not branch and not payment:
+            ctx["common_coverage"] = insurer_coverage(current, ctx["offices"])
         ctx.update(
             current_until=current.until,
             current_by_history=current.targets[0]["key"].startswith("history:"),

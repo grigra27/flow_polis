@@ -46,21 +46,26 @@ def _rows(ctx, back, disabled=False):
         yield row
 
 
-def _request_exceptions(rules):
-    """Use the same priority as a real request, without resolving every branch."""
+def _coverage_key(rule):
+    # A quote and an invoice may use different offices even for the same insurer.
+    return rule.purpose, rule.insurer_id, directions.from_scope(rule.scope)
+
+
+def _insurer_exceptions(rules):
+    """Apply the live precedence for each task without resolving every branch."""
     common = {
-        (r.insurer_id, directions.from_scope(r.scope)): r
+        _coverage_key(r): r
         for r in rules
-        if r.purpose == "request" and not r.payment_id and not r.branch_id
+        if r.purpose in ("request", "quote") and not r.payment_id and not r.branch_id
     }
     histories = defaultdict(lambda: defaultdict(list))
     for r in Route.objects.filter(
-        purpose="request",
-        insurer_id__in={i for i, _ in common},
+        purpose__in={purpose for purpose, _, _ in common},
+        insurer_id__in={i for _, i, _ in common},
         payment_id=None,
         branch_id__isnull=False,
     ).order_by("-version"):
-        key = r.insurer_id, directions.from_scope(r.scope)
+        key = _coverage_key(r)
         if key in common:
             histories[key, r.branch_id][r.scope].append(r)
     excluded = defaultdict(set)
@@ -70,6 +75,23 @@ def _request_exceptions(rules):
         if route_winners(scopes, exact=None) != [rule]:
             excluded[key].add(branch)
     return excluded
+
+
+def insurer_coverage(rule, offices, exclusions=None):
+    """Shared by the rule list, a contact's roles and the recipient lookup."""
+    if exclusions is None:
+        exclusions = _insurer_exceptions([rule])
+    excluded = exclusions[_coverage_key(rule)]
+    covered = tuple(b for pk, b in offices.items() if pk not in excluded)
+    exceptions = sorted(str(offices[pk]) for pk in excluded if pk in offices)
+    label = "Все филиалы"
+    if exceptions:
+        label = (
+            "Все филиалы, кроме " + ", ".join(exceptions)
+            if covered
+            else "Общее правило сейчас не применяется"
+        )
+    return dict(covered=covered, exceptions=exceptions, coverage_label=label)
 
 
 def _entries(ctx, back, disabled=False, *, addresses=None):
@@ -92,7 +114,7 @@ def _entries(ctx, back, disabled=False, *, addresses=None):
         ]
         if not rules:
             return
-    exclusions = _request_exceptions(rules) if not disabled else {}
+    exclusions = _insurer_exceptions(rules) if not disabled else {}
     payments = dict(
         PaymentSchedule.objects.filter(
             pk__in=[r.payment_id for r in rules if r.payment_id]
@@ -207,13 +229,13 @@ def _entries(ctx, back, disabled=False, *, addresses=None):
                 **back,
             ),
         )
-        if not disabled and purpose == "request" and not branch and not payment:
-            offices = ctx["offices"]
-            excluded = exclusions[insurer, code]
-            row.update(
-                covered=tuple(b for pk, b in offices.items() if pk not in excluded),
-                exceptions=sorted(str(offices[pk]) for pk in excluded if pk in offices),
-            )
+        if (
+            not disabled
+            and purpose in ("request", "quote")
+            and not branch
+            and not payment
+        ):
+            row.update(insurer_coverage(rule, ctx["offices"], exclusions))
         yield row, targets
 
 
@@ -295,9 +317,9 @@ def catalog(ctx, insurer, branch, purpose=None, direction=None):
         rows=visible,
         selected_branch=selected["branch"],
         common_request=_query(
-            purpose="request", insurer=insurer, direction=direction, **back
+            purpose=purpose or "request", insurer=insurer, direction=direction, **back
         )
-        if insurer and purpose in (None, "request")
+        if insurer and purpose in (None, "request", "quote")
         else None,
         disabled=matching(source=_rows(ctx, back, disabled=True))
         if ctx["confirm"]

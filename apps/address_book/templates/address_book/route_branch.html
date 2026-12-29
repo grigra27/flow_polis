@@ -3,16 +3,14 @@
     <div>{% branch_logo row.branch size='small' %}</div>
 {% elif row.payment %}
     <small>Филиал не указан</small>
-{% elif row.purpose == 'request' %}
+{% elif row.coverage_label %}
     {% if selected %}
         <div>{% branch_logo selected size='small' %}</div>
         <small>Общее правило СК</small>
     {% elif not row.exceptions %}
-        <strong>Все филиалы</strong>
-    {% elif row.covered %}
-        <div>Все филиалы, кроме {{ row.exceptions|join:", " }}</div>
+        <strong>{{ row.coverage_label }}</strong>
     {% else %}
-        <small>Общее правило сейчас не применяется</small>
+        <div>{{ row.coverage_label }}</div>
     {% endif %}
 {% else %}
     <small>Все филиалы без своего правила</small>

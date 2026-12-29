@@ -7,7 +7,7 @@
 <section class="ob-panel ob-priority" aria-labelledby="first-case">
     <div>
         <div class="mgr-page-kicker">С чего начать · {% if first.paid_mark %}сверить оплату{% else %}{% if first.requested %}проверить ответ страховщика{% else %}запрос в СК до {{ first.date|date:"d.m.Y" }}{% endif %}{% endif %}</div>
-        <h2 id="first-case">{{ first.insurer.insurer_name }} · {{ first.branch.branch_name }}</h2>
+        <h2 id="first-case">{{ first.insurer.insurer_name }} · {{ first.branch.branch_name }}{% if first.direction_label %} · {{ first.direction_label }}{% endif %}</h2>
         <p>{% if first.reason %}{{ first.reason }}{% elif first.missing %}Проверьте контакт страховщика и правило запроса. Взносов без подтверждённого адреса в этой группе — {{ pairs.0.missing }}.{% elif first.requested %}Запрос уже отправлен. Откройте карточку и проверьте ответ страховщика.{% elif first.date > today %}Адрес запроса подтверждён. Дождитесь срока запроса.{% else %}Сверьте задачу и переписку перед запросом.{% endif %}</p>
         {% if first.status == "mine" %}<small>Вы разбираете этот вопрос.</small>{% elif first.status == "other" %}<small>Вопрос в работе{% if first.owner %} · {{ first.owner }}{% endif %}</small>{% endif %}
     </div>
@@ -57,9 +57,9 @@
         <article class="ob-batch">
             <div class="ob-batch-info">
                 {% insurer_logo group.insurer size='small' %}
-                {% branch_logo group.branch size='small' %}
+                {% branch_logo group.branch size='small' %}{% if group.direction_label %} · {{ group.direction_label }}{% endif %}
                 <div class="ob-links">
-                {% for m in group.months %}<a href="{{ index_url }}?period={{ m }}&amp;insurer={{ group.insurer.pk }}&amp;branch={{ group.branch.pk }}#ob-worklist">К списку{% if group.months|length > 1 %} · {{ m }}{% endif %}</a>{% endfor %}
+                {% for m in group.months %}<a href="{{ index_url }}?period={{ m }}&amp;insurer={{ group.insurer.pk }}&amp;branch={{ group.branch.pk }}{% if group.direction and group.direction != "unknown" %}&amp;direction={{ group.direction }}{% endif %}#ob-worklist">К списку{% if group.months|length > 1 %} · {{ m }}{% endif %}</a>{% endfor %}
                 </div>
             </div>
             <div>
@@ -87,8 +87,8 @@
             </div>
             {% if group.missing %}
             <div class="ob-batch-links">
-                <a href="{{ book }}?tab=contacts&amp;insurer={{ group.insurer.pk }}&amp;branch={{ group.branch.pk }}">Контакты страховщика</a>
-                <a href="{{ book }}?tab=route&amp;purpose=request&amp;insurer={{ group.insurer.pk }}&amp;branch={{ group.branch.pk }}">Правило запроса в СК</a>
+                <a href="{{ book }}?tab=contacts&amp;insurer={{ group.insurer.pk }}&amp;branch={{ group.branch.pk }}{% if group.direction and group.direction != "unknown" %}&amp;direction={{ group.direction }}{% endif %}">Контакты страховщика</a>
+                {% if group.direction != "unknown" %}<a href="{{ book }}?tab=route&amp;purpose=request&amp;insurer={{ group.insurer.pk }}&amp;branch={{ group.branch.pk }}{% if group.direction and group.direction != "unknown" %}&amp;direction={{ group.direction }}{% endif %}">Правило запроса в СК</a>{% endif %}
             </div>
             {% endif %}
         </article>

@@ -71,6 +71,17 @@ def stamp(row):
         row.task.pk if row.task else None,
         letters,
     ]
+    if getattr(row, "direction", "") and row.state == "pending":
+        policy = row.payment.policy
+        facts.extend(
+            [
+                policy.pk,
+                policy.insurer_id,
+                policy.branch_id,
+                policy.insurance_type_id,
+                row.direction,
+            ]
+        )
     return sha256(json.dumps(facts, default=str).encode()).hexdigest()
 
 

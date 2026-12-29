@@ -20,11 +20,20 @@
         <div>Выберите получателя один раз для всех взносов в строке. Взносы с отдельным правилом или ручной проверкой сюда не входят.</div>
     </div>
     {% for group in window.pairs %}
+    {% if group.query %}
     <a class="request-row" href="{{ book }}?{{ group.query }}#route-editor">
-        <strong>{{ group.insurer }} · {{ group.branch }}</strong>
+        <strong>{{ group.insurer }} · {{ group.branch }}{% if group.direction_label %} · {{ group.direction_label }}{% endif %}</strong>
         <span>Взносов — {{ group.deadlines|length }}</span>
         <span>Первый запрос {{ group.deadlines.0|date:"d.m.Y" }}</span>
         <strong>Выбрать адрес →</strong>
     </a>
+    {% else %}
+    <div class="request-row">
+        <strong>{{ group.insurer }} · {{ group.branch }} · {{ group.direction_label }}</strong>
+        <span>Взносов — {{ group.deadlines|length }}</span>
+        <span>Первый запрос {{ group.deadlines.0|date:"d.m.Y" }}</span>
+        <span>Проверьте вид страхования в полисе</span>
+    </div>
+    {% endif %}
     {% empty %}<p>За этот период нет запросов для группового назначения.</p>{% endfor %}
 </div>

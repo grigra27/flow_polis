@@ -164,6 +164,15 @@ def _pending(row, today, request_missing):
             if MULTIPLE in row.visible_issues
             else "Адрес запроса не подтверждён."
         )
+        if getattr(row, "direction", ""):
+            return tip(
+                f"Кому направить запрос счёта · {row.direction_label}?",
+                f"{timing} Адрес запроса не подтверждён.",
+                "Сверьте вид страхования в полисе."
+                if row.direction == "unknown"
+                else "Выберите адрес для этого филиала и направления.",
+                "request_rule",
+            )
         return tip(
             "Кому в страховой компании направить запрос счёта?",
             f"{timing} {reason}",

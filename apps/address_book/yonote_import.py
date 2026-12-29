@@ -44,7 +44,10 @@ def tel(value):
 def mark(contact):
     def fields(row):
         return {
-            f.attname: str(getattr(row, f.attname)) for f in row._meta.concrete_fields
+            f.attname: str(getattr(row, f.attname))
+            for f in row._meta.concrete_fields
+            # Keep rollback fingerprints for rows imported before directions.
+            if f.name != "directions" or row.directions != []
         }
 
     return digest(

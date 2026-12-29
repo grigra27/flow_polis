@@ -14,7 +14,7 @@
         {% for g in address_groups %}
         <details class="border-top py-2" {% if row %}open{% endif %}>
             <summary>
-                <strong>{{ g.insurer }} · {{ g.branch }}</strong> · {{ g.items|length }}
+                <strong>{{ g.insurer }} · {{ g.branch }}{% if g.direction_label %} · {{ g.direction_label }}{% endif %}</strong> · {{ g.items|length }}
                 <span class="ob-tag {% if g.decision %}ob-requested{% else %}ob-gap{% endif %}">
                     {% if g.purpose == "used" %}Адрес отправленного запроса{% else %}Новый запрос{% endif %}{% if g.decision %} · Подтверждено{% endif %}
                 </span>
@@ -35,7 +35,7 @@
                 {% if item.book.ready %}<div>По правилу · {{ item.book.to.0 }} · {{ item.book.reason }}</div>{% endif %}
                 {% endif %}
                 {% if item.address %}<div>Ручной выбор · {{ item.address }}</div>{% endif %}
-                {% if item.pk != row.payment.pk or not row.can_request_rule %}<a class="small" href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;payment={{ item.pk }}&amp;insurer={{ item.insurer_id }}&amp;branch={{ item.branch_id }}&amp;manager={{ item.manager_id|default:'' }}">Правила переписки</a>{% endif %}
+                {% if item.pk != row.payment.pk or not row.can_request_rule %}<a class="small" href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;payment={{ item.pk }}&amp;insurer={{ item.insurer_id }}&amp;branch={{ item.branch_id }}{% if g.direction and g.direction != "unknown" %}&amp;direction={{ g.direction }}{% endif %}&amp;manager={{ item.manager_id|default:'' }}">Правила переписки</a>{% endif %}
             </div>
             {% endfor %}
             {% endif %}
@@ -55,10 +55,10 @@
                 {% if row %}<input type="hidden" name="payment" value="{{ row.payment.pk }}">{% endif %}
                 {% csrf_token %}<input type="hidden" name="token" value="{{ g.token }}">
                 <fieldset class="my-2">
-                    <legend class="fs-6 fw-semibold">{% if g.purpose == "used" %}Адрес в отправленном письме{% else %}Ручной выбор из карточки страховщика{% endif %}</legend>
+                    <legend class="fs-6 fw-semibold">{% if g.purpose == "used" %}Адрес в отправленном письме{% elif g.direction %}Контакты направления{% else %}Ручной выбор из карточки страховщика{% endif %}</legend>
                     {% for address in g.options %}
                     <label class="d-block"><input type="radio" name="address" value="{{ address }}" required {% if g.decision.address == address %}checked{% endif %}> {{ address }}</label>
-                    {% empty %}В карточке страховщика нет адресов для ручного выбора.{% endfor %}
+                    {% empty %}{% if g.direction %}Нет подтверждённых контактов для этого направления и филиала.{% else %}В карточке страховщика нет адресов для ручного выбора.{% endif %}{% endfor %}
                 </fieldset>
                 <strong>Отметьте только те взносы, для которых подходит выбранный адрес.</strong>
                 {% for item in g.items %}

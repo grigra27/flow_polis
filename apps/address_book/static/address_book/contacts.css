@@ -167,3 +167,10 @@
 .contacts-privacy { margin:.85rem 0 0; font-size:.85rem }
 .contacts-card .contacts-branch-link .branch-with-logo { display:inline-flex!important; align-items:center; gap:.4rem }
 .contacts-card .contacts-branch-link .branch-with-logo > span:last-child { color:var(--v2-accent) }
+
+.contacts-directions { display:flex; gap:.35rem; padding:.65rem .75rem; flex-wrap:wrap; border-bottom:1px solid var(--v2-border) }
+.contacts-directions a { display:inline-flex; gap:.35rem; align-items:center; border-radius:7px; background:#f1f5fb; color:#304e72; padding:.32rem .53rem; font-size:.81rem; font-weight:550 }
+.contacts-directions a:hover { background:#e1edff }
+.contacts-directions a[aria-current] { color:#fff; background:#175cb4 }
+.contacts-directions b { font-size:.75rem }
+.contacts-row small.contact-direction { color:#1057a8; font-weight:600 }

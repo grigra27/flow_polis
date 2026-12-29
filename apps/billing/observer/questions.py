@@ -110,6 +110,21 @@ def _reasons(row):
     return getattr(row, "question_reasons", None) or ("review",)
 
 
+def _request_scope(row, reason):
+    if reason == "request_rule" and row and row.direction:
+        policy = row.payment.policy
+        return [
+            [
+                policy.pk,
+                policy.insurer_id,
+                policy.branch_id,
+                policy.insurance_type_id,
+                row.direction,
+            ]
+        ]
+    return []
+
+
 def _question(request, code, pk, events, row=None):
     actor = request.user
     last = events[0] if events else None
@@ -124,7 +139,16 @@ def _question(request, code, pk, events, row=None):
             ("take", _reasons(row)[0]) if q.state == "free" else ("return", "")
         )
         q.token = signing.dumps(
-            [actor.pk, pk, code, last.version if last else 0, action, reason], salt=SALT
+            [
+                actor.pk,
+                pk,
+                code,
+                last.version if last else 0,
+                action,
+                reason,
+                *_request_scope(row, reason),
+            ],
+            salt=SALT,
         )
     q.history = tuple(
         dict(
@@ -202,6 +226,9 @@ def card(request, context, row):
                     "decide",
                     last.reason if q.mode == "finish" else _reasons(row)[0],
                     decisions.signature(row, context),
+                    *_request_scope(
+                        row, last.reason if q.mode == "finish" else _reasons(row)[0]
+                    ),
                 ],
                 salt=SALT,
             )
@@ -398,7 +425,9 @@ def respond(request, payment_id):
                     and reason not in {"request_rule", "forward_rule", "payment"}
                 ):
                     return _stale()
-                if choice not in {"check", "release"} and snapshot != [
+                if choice != "release" and snapshot[1:] != _request_scope(row, reason):
+                    return _stale()
+                if choice not in {"check", "release"} and snapshot[:1] != [
                     decisions.signature(row, context)
                 ]:
                     return _stale()
@@ -462,6 +491,7 @@ def respond(request, payment_id):
                     or not row
                     or row.attention not in OPEN
                     or _reasons(row)[0] != reason
+                    or snapshot != _request_scope(row, reason)
                 ):
                     return _stale()
                 name = (

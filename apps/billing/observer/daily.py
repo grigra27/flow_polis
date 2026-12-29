@@ -104,6 +104,14 @@ def _receipt(row, item, user, today, *, save=False, collect=None):
     if not (
         request_plan(row, today) == "ready"
         and item["pk"] == p.pk
+        and item.get("direction", "") == row.direction
+        and (
+            not row.direction
+            or (
+                item["policy_id"] == p.policy_id
+                and item["insurance_type_id"] == p.policy.insurance_type_id
+            )
+        )
         and not item["excluded"]
         and not item["issues"]
         and rule["ready"]
@@ -133,6 +141,11 @@ def _receipt(row, item, user, today, *, save=False, collect=None):
             str(p.updated_at),
             str(t.updated_at),
             str(p.policy.updated_at),
+            *(
+                [p.policy_id, p.policy.insurance_type_id, row.direction]
+                if row.direction
+                else []
+            ),
             str(row.deadline),
             rule,
             draft["subject"],

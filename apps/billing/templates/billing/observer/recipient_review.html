@@ -12,7 +12,7 @@
 </nav>
 <section class="mgr-section ob-list">
     <div class="mgr-section-head">
-        <h3>{{ pairs|length }} {{ pairs|length|ru_pluralize:"пара,пары,пар" }} «Страховщик и филиал»</h3>
+        <h3>{{ pairs|length }} {{ pairs|length|ru_pluralize:"группа,группы,групп" }} запросов</h3>
         <strong>Взносы с подтверждённым адресом · {{ confirmed }} из {{ total }}</strong>
     </div>
     <div class="mgr-section-body">
@@ -26,7 +26,7 @@
             <tbody>
             {% for g in pairs %}
             <tr>
-                <td data-label="Страховщик">{% insurer_logo g.insurer_obj size='small' %}</td>
+                <td data-label="Страховщик">{% insurer_logo g.insurer_obj size='small' %}{% if g.direction_label %} · {{ g.direction_label }}{% endif %}</td>
                 <td data-label="Филиал">{% branch_logo g.branch_obj size='small' %}{% if g.cluster %}<small class="ob-cluster">Кластер {{ g.cluster }}</small>{% endif %}</td>
                 <td data-label="Взносов"><strong>{{ g.cases|length }}</strong><small class="ob-tag {% if g.ready == g.cases|length %}ob-requested{% else %}ob-gap{% endif %}">Подтверждено · {{ g.ready }}</small></td>
                 <td class="text-break" data-label="Срок запроса и полис">
@@ -50,7 +50,7 @@
                     {% endfor %}
                     {% if g.history %}<small>{{ g.history }}</small>{% endif %}
                 </td>
-                <td class="text-wrap" data-label="Правило">{% if request.user.is_staff and perms.policies.add_policy and perms.policies.add_paymentschedule %}<a target="_blank" rel="noopener noreferrer" href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;insurer={{ g.insurer_id }}&amp;branch={{ g.branch_id }}&amp;{% if g.edit %}edit{% else %}new{% endif %}=1#route-editor">{% if g.edit %}Изменить{% else %}Создать{% endif %} правило ↗</a>{% else %}<a href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;insurer={{ g.insurer_id }}&amp;branch={{ g.branch_id }}">Проверить правило</a>{% endif %}</td>
+                <td class="text-wrap" data-label="Правило">{% if g.direction == "unknown" %}Сверьте вид страхования в полисе.{% elif request.user.is_staff and perms.policies.add_policy and perms.policies.add_paymentschedule %}<a target="_blank" rel="noopener noreferrer" href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;insurer={{ g.insurer_id }}&amp;branch={{ g.branch_id }}{% if g.direction and g.direction != "unknown" %}&amp;direction={{ g.direction }}{% endif %}&amp;{% if g.edit %}edit{% else %}new{% endif %}=1#route-editor">{% if g.edit %}Изменить{% else %}Создать{% endif %} правило ↗</a>{% else %}<a href="{% url 'address_book:index' %}?tab=route&amp;purpose=request&amp;insurer={{ g.insurer_id }}&amp;branch={{ g.branch_id }}{% if g.direction and g.direction != "unknown" %}&amp;direction={{ g.direction }}{% endif %}">Проверить правило</a>{% endif %}</td>
             </tr>
             {% endfor %}
             </tbody>

@@ -1,6 +1,6 @@
 {% load static %}
-<link rel="stylesheet" href="{% static 'address_book/editor.css' %}?v=26a1">
-<script defer src="{% static 'address_book/editor.js' %}?v=25a1"></script>
+<link rel="stylesheet" href="{% static 'address_book/editor.css' %}?v=64a">
+<script defer src="{% static 'address_book/editor.js' %}?v=64a"></script>
 <section class="mgr-section ce-editor">
     <form method="post" class="book-body">{% csrf_token %}
         <input type="hidden" name="signature" value="{{ signature }}">
@@ -34,6 +34,14 @@
             </div>
             <div class="ce-context">
                 <label>{{ form.insurer.label }} {{ form.insurer }}{{ form.insurer.errors }}</label>
+                {% if form.split_companies %}
+                <fieldset class="ce-directions" data-insurers="{{ form.split_companies|join:',' }}" {% if not form.show_directions %}hidden disabled{% endif %}>
+                    <legend>{{ form.directions.label }}</legend>
+                    {{ form.directions.errors }}
+                    <div class="ce-options">{% for option in form.directions %}<label>{{ option.tag }} {{ option.choice_label }}</label>{% endfor %}</div>
+                    <small>Отметьте, по каким полисам сотрудник принимает запросы счёта. Если пока неизвестно, оставьте оба поля пустыми.</small>
+                </fieldset>
+                {% endif %}
                 <label>{{ form.position.label }} {{ form.position }}{{ form.position.errors }}</label>
                 <fieldset class="ce-branches">
                     <legend>{{ form.branches.label }}</legend>

@@ -59,8 +59,8 @@
         <p class="ob-muted">Числа показывают, для скольких взносов не выбран адрес. Выберите страховщика и филиал, затем откройте вопрос по взносу.</p>
         <div class="ob-pairs">
             {% for pair in missing_routes %}
-            <a href="{% querystring insurer=pair.insurer_id branch=pair.branch_id page=None %}#ob-worklist">
-                <span><strong>{{ pair.insurer }} · {{ pair.branch }}</strong>{% if pair.cluster %}<small>Кластер {{ pair.cluster }}</small>{% endif %}</span>
+            <a href="{% querystring insurer=pair.insurer_id branch=pair.branch_id direction=pair.direction page=None %}#ob-worklist">
+                <span><strong>{{ pair.insurer }} · {{ pair.branch }}{% if pair.direction_label %} · {{ pair.direction_label }}{% endif %}</strong>{% if pair.cluster %}<small>Кластер {{ pair.cluster }}</small>{% endif %}</span>
                 <span>{% if pair.request %}Запрос в СК · {{ pair.request }}{% endif %}{% if pair.request and pair.forward %}<br>{% endif %}{% if pair.forward %}Счёт в Альянс · {{ pair.forward }}{% endif %}</span>
                 <span>до {{ pair.deadline|date:"d.m" }} <i aria-hidden="true" class="bi bi-chevron-right"></i></span>
             </a>
@@ -118,7 +118,7 @@
                         </div>
                     </div>
                 </td>
-                <td class="bd-insurer">{% insurer_logo policy.insurer size='small' %}</td>
+                <td class="bd-insurer">{% insurer_logo policy.insurer size='small' %}{% if item.state == "pending" and item.direction %}<small>{{ item.direction_label }}</small>{% endif %}</td>
                 <td class="bd-branch">{% branch_logo policy.branch size='small' %}</td>
                 <td class="bd-payment"><strong>{{ item.payment.amount|rub_compact }} ₽</strong><small>{{ item.payment.due_date|date:"d.m.Y" }}</small></td>
                 <td class="bd-go">

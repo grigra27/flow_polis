@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 
+from apps.address_book import directions
 from apps.communications.models import (
     EmailDeliveryAttempt as Attempt,
     OutboundEmail as Email,
@@ -58,6 +59,11 @@ class Observation:
     issues: list[str]
     state: str
     proposal: str
+    direction: str = ""
+
+    @property
+    def direction_label(self):
+        return directions.label(self.direction) if self.direction else ""
 
     @property
     def label(self):
@@ -321,7 +327,12 @@ def observe_month(
         )
         .exclude(FIRST_YEAR_FIRST_INSTALLMENT_FILTER)
         .exclude(dfa_deactivated_payments_q())
-        .select_related("policy__branch", "policy__insurer", "billing_task__period")
+        .select_related(
+            "policy__branch",
+            "policy__insurer",
+            "policy__insurance_type",
+            "billing_task__period",
+        )
         .only(
             "year_number",
             "installment_number",
@@ -329,6 +340,7 @@ def observe_month(
             "due_date",
             "alliance_paid",
             "policy__policy_number",
+            "policy__insurance_type__name",
             "policy__leasing_manager_id",
             "policy__dfa_active",
             "policy__dfa_deactivation_date",
@@ -405,13 +417,14 @@ def observe_month(
     for event in history:
         events[event.task_id].append(event)
     rows = []
+    split_ids = directions.split_ids() if payments else set()
     for payment in payments:
         task = getattr(payment, "billing_task", None)
         key = task.pk if task else None
         cluster = 1 if payment.policy.branch_id in first_group else 2
-        rows.append(
-            _observe(
-                payment, period, cluster, letters[key], events[key], source_available
-            )
+        row = _observe(
+            payment, period, cluster, letters[key], events[key], source_available
         )
+        row.direction = directions.for_policy(payment.policy, split_ids=split_ids)
+        rows.append(row)
     return period, rows

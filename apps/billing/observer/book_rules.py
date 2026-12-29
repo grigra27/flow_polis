@@ -1,6 +1,6 @@
 """Read-only addressing of previews. No envelope, dispatch or mailbox permission."""
 
-from apps.address_book import services
+from apps.address_book import directions, services
 from apps.address_book.models import Route
 
 MULTIPLE = "У страховщика несколько адресов. Адресат не подтверждён."
@@ -10,7 +10,7 @@ def hold(rule, reason):
     return dict(rule, ready=False, to=[], cc=[], reason=reason)
 
 
-def resolve(payment, purpose, *, changed=None):
+def resolve(payment, purpose, *, changed=None, direction=""):
     policy = payment.policy
     # lookup() also calls addresses.groups() for the manual task form. Use the
     # shared resolver directly to avoid recursion and creating a dispatch ticket.
@@ -21,6 +21,7 @@ def resolve(payment, purpose, *, changed=None):
         manager_id=policy.leasing_manager_id,
         payment_id=payment.pk,
         changed=changed,
+        direction=direction,
     )
     return _preview(rule, purpose)
 
@@ -49,11 +50,13 @@ def request_rules(payments):
         ).values_list("payment_id", flat=True)
     )
     common = {}
+    split_ids = directions.split_ids() if payments else set()
     for pk, payment in payments.items():
         policy = payment.policy
-        key = (policy.insurer_id, policy.branch_id)
+        direction = directions.for_policy(policy, split_ids=split_ids)
+        key = (policy.insurer_id, policy.branch_id, direction)
         if pk in exceptions:
-            yield pk, resolve(payment, "request")
+            yield pk, resolve(payment, "request", direction=direction)
         else:
             if key not in common:
                 # No payment_id here. An exception added concurrently must
@@ -63,6 +66,7 @@ def request_rules(payments):
                         purpose="request",
                         insurer_id=policy.insurer_id,
                         branch_id=policy.branch_id,
+                        direction=direction,
                     ),
                     "request",
                 )

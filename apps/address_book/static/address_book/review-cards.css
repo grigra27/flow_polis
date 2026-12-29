@@ -31,3 +31,9 @@
 .rv-current .rv-effect { padding:.6rem .85rem }
 .rv-current .rv-action { gap:.65rem }
 .rv-channels .bi-check-circle { color:var(--v2-accent); margin-right:.25rem }
+.rv-directions { min-width:0; padding:.7rem 0 0 }
+.rv-directions legend { float:none; font-weight:650; font-size:.9rem; margin-bottom:.35rem }
+.rv-directions > div { display:flex; flex-wrap:wrap; gap:.5rem }
+.book .rv-directions label { cursor:pointer; padding:.42rem .65rem; border:1px solid var(--v2-border); border-radius:8px; font-size:.86rem; gap:.5rem }
+.rv-directions label:has(:checked) { background:#edf4ff; color:var(--v2-accent); border-color:#9ebfea }
+.rv-directions small { display:block; margin-top:.45rem; color:var(--v2-muted) }

@@ -119,6 +119,8 @@ def _month(request, today, month):
                 future=future,
                 reason=reason,
                 insurer=policy.insurer,
+                direction=row.direction if pending_request else "",
+                direction_label=row.direction_label if pending_request else "",
                 branch=policy.branch,
                 manager=policy.leasing_manager_id,
                 owner=q.holder if active else "",
@@ -157,9 +159,11 @@ def dashboard(request, today):
         totals.update(period["counts"])
         for case in period.pop("cases"):
             pair = pairs.setdefault(
-                (case["insurer"].pk, case["branch"].pk),
+                (case["insurer"].pk, case["branch"].pk, case["direction"]),
                 dict(
                     insurer=case["insurer"],
+                    direction=case["direction"],
+                    direction_label=case["direction_label"],
                     branch=case["branch"],
                     cases=[],
                     missing=0,

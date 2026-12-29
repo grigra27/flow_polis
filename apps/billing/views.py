@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import DetailView, TemplateView
 
+from apps.address_book import directions
 from apps.communications.models import OutboundEmail
 from apps.communications.services import (
     CommunicationsError,
@@ -361,6 +362,7 @@ class BillingTaskDetailView(LoginRequiredMixin, DetailView):
                 "payment_context": _payment_context(task),
                 "outbound_emails": outbound_emails,
                 "manual_recipient_form": ManualRecipientEmailForm(),
+                "split_request": directions.split(task.payment_schedule.policy.insurer),
                 "alliance_email_form": AllianceEmailForm(),
                 "alliance_branch_managers": branch_managers,
                 "alliance_branch_manager_emails": [m.email for m in branch_managers],
@@ -531,6 +533,9 @@ class BillingTaskRetryEmailView(LoginRequiredMixin, EmailSendPermissionMixin, Vi
         )
 
         try:
+            from .contact_book import check_retry
+
+            check_retry(task, email)
             retry_outbound_email(email, user=request.user)
         except (CommunicationsError, ValidationError) as exc:
             messages.error(request, str(exc))

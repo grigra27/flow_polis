@@ -14,6 +14,17 @@ class Versioned(models.Model):
         abstract = True
 
 
+class RequestSplit(models.Model):
+    """Pin the routing setting to the insurer even if its display name changes."""
+
+    insurer = models.OneToOneField(
+        "insurers.Insurer",
+        primary_key=True,
+        related_name="request_split",
+        on_delete=models.CASCADE,
+    )
+
+
 class Contact(Versioned):
     REMOVED = "Удаление контакта"
 
@@ -36,6 +47,7 @@ class Contact(Versioned):
     note = models.TextField(blank=True)
     kind = models.TextField(default="person")
     roles = models.JSONField(default=list, blank=True)
+    directions = models.JSONField(default=list, db_default=[], blank=True)
     territories = models.JSONField(default=list, blank=True)
     flags = models.JSONField(default=list, blank=True)
     insurer = models.ForeignKey(

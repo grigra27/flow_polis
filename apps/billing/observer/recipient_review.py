@@ -4,27 +4,71 @@ from itertools import takewhile
 
 from django.db.models import Exists, OuterRef, Q
 
+from apps.address_book import directions
 from apps.address_book.models import Route
+from apps.policies.models import Policy
 from apps.communications.models import (
     EmailDeliveryAttempt as Attempt,
     OutboundEmail as Email,
     OutboundEmailRecipient as Recipient,
 )
-from ..models import BillingPeriod
+from ..models import BillingPeriod, BillingTask
 from ..services import add_months
 from . import addresses, daily
 from .service import REQUEST, observe_month
+
+
+def _historical_directions(pairs, task_ids):
+    """One policy for this branch, insurer, DFA and number. Check any surviving task."""
+    if not pairs:
+        return {}, {}
+    tasks = dict(
+        BillingTask.objects.filter(pk__in=task_ids).values_list(
+            "pk", "payment_schedule__policy_id"
+        )
+    )
+    policies = Policy.objects.filter(
+        insurer_id__in={i for i, _ in pairs}, branch_id__in={b for _, b in pairs}
+    ).values_list(
+        "insurer_id",
+        "branch_id",
+        "dfa_number",
+        "policy_number",
+        "pk",
+        "insurance_type_id",
+        "insurance_type__name",
+    )
+    matching = {}
+    for insurer, branch, dfa, number, pk, kind, name in policies:
+        if (insurer, branch) not in pairs or not dfa or not number:
+            continue
+        key = (insurer, branch), dfa.strip().casefold(), number.strip().casefold()
+        matching[key] = (
+            None if key in matching else (pk, kind, directions.for_type(name))
+        )
+    return matching, tasks
 
 
 def history_notes(groups, *, visible_rows=None):
     """One scoped read of acknowledged Flow requests. Never expose past addresses."""
     if not groups:
         return {}
-    labels = {}
+    labels = defaultdict(dict)
+    ambiguous = set()
+    pairs = set()
+    split_ids = directions.split_ids()
     condition = Q()
     for key, group in groups.items():
         branch, insurer = group["branch"], group["insurer"]
-        labels[branch.casefold(), insurer.casefold()] = key
+        code = group.get("direction", "")
+        if key[0] in split_ids:
+            if not directions.known(code):
+                continue
+            pairs.add(key[:2])
+        label = branch.casefold(), insurer.casefold()
+        if any(other[:2] != key[:2] for other in labels[label].values()):
+            ambiguous.add(label)
+        labels[label][code] = key
         condition |= Q(email__subject__iendswith=f" — {branch} — {insurer}")
     acknowledged = Attempt.objects.filter(
         email_id=OuterRef("email_id"),
@@ -33,26 +77,65 @@ def history_notes(groups, *, visible_rows=None):
         provider_response="smtp sent count: 1",
     )
     rows = (
-        Recipient.objects.filter(
-            condition,
-            Exists(acknowledged),
-            email__kind=REQUEST,
-            email__status=Email.STATUS_SENT,
-            email__sent_at__isnull=False,
-            email__content_type__app_label="billing",
-            email__content_type__model="billingtask",
-            recipient_type__in=["to", "cc"],
+        (
+            Recipient.objects.filter(
+                condition,
+                Exists(acknowledged),
+                email__kind=REQUEST,
+                email__status=Email.STATUS_SENT,
+                email__sent_at__isnull=False,
+                email__content_type__app_label="billing",
+                email__content_type__model="billingtask",
+                recipient_type__in=["to", "cc"],
+            )
+            .order_by("-email__sent_at", "-email_id")
+            .values_list(
+                "email_id",
+                "email__subject",
+                "recipient_type",
+                "address",
+                "email__object_id",
+                "email__metadata__address_book",
+            )
         )
-        .order_by("-email__sent_at", "-email_id")
-        .values_list("email_id", "email__subject", "recipient_type", "address")
+        if labels
+        else []
+    )
+    matching, tasks = _historical_directions(
+        pairs, {r[4] for r in rows} if pairs else set()
     )
     series = defaultdict(dict)
-    for pk, subject, role, address in rows:
+    for pk, subject, role, address, task, saved in rows:
         parts = subject.casefold().rsplit(" — ", 4)
         if len(parts) != 5:
             continue
         _, dfa, policy, branch, insurer = parts
-        key = labels.get((branch, insurer))
+        if (branch, insurer) in ambiguous:
+            continue
+        options = labels.get((branch, insurer), {})
+        key = options.get("")
+        if not key and options:
+            pair = next(iter(options.values()))[:2]
+            match = matching.get((pair, dfa, policy))
+            if not match:
+                continue
+            policy_id, kind, code = match
+            if task in tasks and tasks[task] != policy_id:
+                continue
+            if isinstance(saved, dict) and any(
+                field in saved and saved[field] != value
+                for field, value in (
+                    ("task", task),
+                    ("purpose", "request"),
+                    ("insurer_id", pair[0]),
+                    ("branch_id", pair[1]),
+                    ("policy_id", policy_id),
+                    ("insurance_type_id", kind),
+                    ("direction", code),
+                )
+            ):
+                continue
+            key = options.get(code)
         if (
             key
             and dfa
@@ -139,13 +222,15 @@ def review(month, today, user):
         for row in pending:
             payment = row.payment
             policy = payment.policy
-            key = policy.insurer_id, policy.branch_id
+            key = policy.insurer_id, policy.branch_id, row.direction
             group = groups.setdefault(
                 key,
                 dict(
                     insurer=policy.insurer.insurer_name,
                     branch=policy.branch.branch_name,
                     insurer_obj=policy.insurer,
+                    direction=row.direction,
+                    direction_label=row.direction_label,
                     branch_obj=policy.branch,
                     cluster=row.cluster,
                     insurer_id=key[0],
@@ -191,8 +276,9 @@ def review(month, today, user):
     newer = Route.objects.filter(
         scope=OuterRef("scope"), version__gt=OuterRef("version")
     )
-    existing = set(
-        Route.objects.filter(
+    existing = {
+        (insurer, branch, directions.from_scope(scope))
+        for insurer, branch, scope in Route.objects.filter(
             ~Exists(newer),
             purpose="request",
             payment_id=None,
@@ -200,8 +286,8 @@ def review(month, today, user):
             branch_id__in={k[1] for k in groups},
         )
         .exclude(status="deleted")
-        .values_list("insurer_id", "branch_id")
-    )
+        .values_list("insurer_id", "branch_id", "scope")
+    }
     for key, group in groups.items():
         group["history"] = notes.get(key)
         group["edit"] = key in existing

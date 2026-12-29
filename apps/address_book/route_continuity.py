@@ -38,7 +38,7 @@ def _revision(snapshot, channel, identity, branches, *, history):
     return (mail["version"], card["version"]), (mail["status"], card["status"])
 
 
-def _continuous(channel, versions, *, history):
+def _continuous(channel, versions, *, history, directional=False):
     # A matching final address alone cannot prove it was never hidden or replaced.
     contact = channel.contact
     current = (channel.version, contact.version)
@@ -52,6 +52,10 @@ def _continuous(channel, versions, *, history):
         contact,
         exclude=["branches", "note", "topics", "status", "version", "verified_at"],
     )
+    if not directional:
+        # Earlier snapshots lack this field. It has no routing meaning for
+        # proposals, forwarding or unsplit requests.
+        identity.pop("directions", None)
     branches = sorted(contact.branches.values_list("pk", flat=True))
     expected = current, (channel.status, contact.status)
     changes = (
@@ -121,7 +125,8 @@ def matches_target(target, option):
     if (
         not target["key"].startswith("channel:")
         or not isinstance(saved, list)
-        or len(saved) != 6
+        or len(saved) not in (6, 7)
+        or saved[6:] != live[6:]
         or saved[0] != live[0]
         or saved[2:5] != live[2:5]
     ):
@@ -146,5 +151,7 @@ def matches_target(target, option):
     return bool(
         ch
         and ch.value.strip() == live[0]
-        and _continuous(ch, (saved[1], saved[5]), history=False)
+        and _continuous(
+            ch, (saved[1], saved[5]), history=False, directional=len(saved) == 7
+        )
     )

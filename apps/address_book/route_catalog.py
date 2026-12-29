@@ -7,6 +7,7 @@ from django.http import Http404
 from django.utils import timezone
 
 from apps.policies.models import PaymentSchedule
+from . import directions
 from .directory import directory
 from .models import Route
 from .services import (
@@ -48,24 +49,26 @@ def _rows(ctx, back, disabled=False):
 def _request_exceptions(rules):
     """Use the same priority as a real request, without resolving every branch."""
     common = {
-        r.insurer_id: r
+        (r.insurer_id, directions.from_scope(r.scope)): r
         for r in rules
         if r.purpose == "request" and not r.payment_id and not r.branch_id
     }
     histories = defaultdict(lambda: defaultdict(list))
     for r in Route.objects.filter(
         purpose="request",
-        insurer_id__in=common.keys(),
+        insurer_id__in={i for i, _ in common},
         payment_id=None,
         branch_id__isnull=False,
     ).order_by("-version"):
-        histories[r.insurer_id, r.branch_id][r.scope].append(r)
+        key = r.insurer_id, directions.from_scope(r.scope)
+        if key in common:
+            histories[key, r.branch_id][r.scope].append(r)
     excluded = defaultdict(set)
-    for (insurer, branch), scopes in histories.items():
-        rule = common[insurer]
+    for (key, branch), scopes in histories.items():
+        rule = common[key]
         scopes[rule.scope] = [rule]
         if route_winners(scopes, exact=None) != [rule]:
-            excluded[insurer].add(branch)
+            excluded[key].add(branch)
     return excluded
 
 
@@ -78,6 +81,7 @@ def _entries(ctx, back, disabled=False):
         ).values_list("pk", "policy__leasing_manager_id")
     )
     managers = {m.pk: m for m in ctx["managers"]}
+    split_ids = directions.split_ids()
     for rule in rules:
         purpose, insurer, branch, payment = (
             rule.purpose,
@@ -86,7 +90,12 @@ def _entries(ctx, back, disabled=False):
             rule.payment_id,
         )
         specific = None
-        if rule.scope != f"{purpose}:{insurer}:{branch}:{payment}":
+        code = directions.from_scope(rule.scope)
+        if bool(code) != (purpose == "request" and insurer in split_ids):
+            continue
+        if rule.scope != directions.scope(
+            f"{purpose}:{insurer}:{branch}:{payment}", code
+        ):
             if purpose != "forward" or insurer or payment or not branch:
                 continue
             suffix = rule.scope.rsplit(":m:", 1)[-1]
@@ -126,7 +135,13 @@ def _entries(ctx, back, disabled=False):
                 manager = stamp[1]
                 legacy = True
         if disabled:
-            if payment and not matches_payment(payment, insurer, branch, manager):
+            if payment and not matches_payment(
+                payment,
+                insurer,
+                branch,
+                manager,
+                direction=code if purpose == "request" else None,
+            ):
                 continue
             if purpose == "forward" and not payment and not specific:
                 saved = saved_revision(
@@ -143,6 +158,7 @@ def _entries(ctx, back, disabled=False):
                 branch_id=branch,
                 manager_id=manager,
                 payment_id=payment,
+                direction=code,
             )
             if not answer["ready"] or (answer["rule_id"], answer["version"]) != (
                 rule.pk,
@@ -151,7 +167,8 @@ def _entries(ctx, back, disabled=False):
                 continue
         row = dict(
             purpose=purpose,
-            title=PURPOSES[purpose],
+            title=PURPOSES[purpose] + (" · " + directions.label(code) if code else ""),
+            direction=code,
             insurer=ctx["companies"].get(insurer),
             branch=ctx["offices"].get(branch),
             manager=managers.get(manager) if purpose == "forward" else None,
@@ -167,13 +184,14 @@ def _entries(ctx, back, disabled=False):
                 branch=branch,
                 payment=payment,
                 manager=manager,
+                direction=code or None,
                 legacy_branch=1 if legacy else None,
                 **back,
             ),
         )
         if not disabled and purpose == "request" and not branch and not payment:
             offices = ctx["offices"]
-            excluded = exclusions[insurer]
+            excluded = exclusions[insurer, code]
             row.update(
                 covered=tuple(b for pk, b in offices.items() if pk not in excluded),
                 exceptions=sorted(str(offices[pk]) for pk in excluded if pk in offices),
@@ -181,15 +199,31 @@ def _entries(ctx, back, disabled=False):
         yield row, targets
 
 
-def catalog(ctx, insurer, branch, purpose=None):
-    back = dict(back_insurer=insurer, back_branch=branch, back_purpose=purpose)
+def catalog(ctx, insurer, branch, purpose=None, direction=None):
+    split = purpose in (None, "request") and directions.split(
+        ctx["companies"].get(insurer)
+    )
+    if direction and not split:
+        raise Http404
+    back = dict(
+        back_insurer=insurer,
+        back_branch=branch,
+        back_purpose=purpose,
+        back_direction=direction,
+    )
     rows = list(_rows(ctx, back))
     selected = {
         "purpose": purpose,
+        "direction": direction,
         "insurer": ctx["companies"].get(insurer),
         "branch": ctx["offices"].get(branch),
     }
-    filters = dict(filter_purpose=purpose, filter_insurer=insurer, filter_branch=branch)
+    filters = dict(
+        filter_purpose=purpose,
+        filter_insurer=insurer,
+        filter_branch=branch,
+        filter_direction=direction,
+    )
 
     def matching(except_key=None, source=rows):
         # Counts show the result of changing just this filter.
@@ -199,6 +233,7 @@ def catalog(ctx, insurer, branch, purpose=None):
             if all(
                 value is None
                 or key == except_key
+                or (key == "direction" and except_key in ("insurer", "purpose"))
                 or row[key] == value
                 or (key == "branch" and value in row.get("covered", ()))
                 for key, value in selected.items()
@@ -215,15 +250,18 @@ def catalog(ctx, insurer, branch, purpose=None):
         def order(item):
             return (item != selected[key], -counts[item], str(item).casefold(), item.pk)
 
-        if key != "purpose":
+        if key not in ("purpose", "direction"):
             choices = sorted(choices, key=order)
         for item in [None, *choices]:
-            value = item if key == "purpose" or item is None else item.pk
+            value = item if key in ("purpose", "direction") or item is None else item.pk
+            query = {**filters, f"filter_{key}": value}
+            if key in ("insurer", "purpose"):
+                query.pop("filter_direction")
             yield dict(
                 item=item,
                 selected=item == selected[key],
                 count=counts[item] if item is not None else len(eligible),
-                query=_query(**{**filters, f"filter_{key}": value}),
+                query=_query(**query),
             )
 
     visible = matching()
@@ -238,7 +276,9 @@ def catalog(ctx, insurer, branch, purpose=None):
     return dict(
         rows=visible,
         selected_branch=selected["branch"],
-        common_request=_query(purpose="request", insurer=insurer, **back)
+        common_request=_query(
+            purpose="request", insurer=insurer, direction=direction, **back
+        )
         if insurer and purpose in (None, "request")
         else None,
         disabled=matching(source=_rows(ctx, back, disabled=True))
@@ -250,9 +290,26 @@ def catalog(ctx, insurer, branch, purpose=None):
             dict(option, title=PURPOSES.get(option["item"], "Все задачи"))
             for option in facets("purpose", PURPOSES)
         ],
+        directions=[
+            dict(
+                option,
+                title=directions.label(option["item"])
+                if option["item"]
+                else "Все направления",
+            )
+            for option in facets("direction", dict(directions.CHOICES))
+        ]
+        if split
+        else [],
         insurers=list(facets("insurer", ctx["companies"].values())),
         branches=list(facets("branch", ctx["offices"].values())),
-        lookup=_query(purpose=purpose or "request", **back),
+        lookup=_query(
+            purpose=purpose or "request",
+            insurer=insurer if split else None,
+            direction=direction,
+            branch=branch if split else None,
+            **back,
+        ),
     )
 
 

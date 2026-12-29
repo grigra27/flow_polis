@@ -26,6 +26,18 @@
             </div>
         </nav>
         {% include "address_book/route_options.html" with title="Страховщики" options=catalog.insurers company_group=True %}
+        {% if catalog.directions %}
+        <nav aria-label="Направление запроса счёта">
+            <h3>Направление запроса счёта</h3>
+            <div class="rc-options">
+                {% for option in catalog.directions %}
+                <a href="{{ book }}?{{ option.query }}"{% if option.selected %} aria-current="true"{% endif %}>
+                    {{ option.title }}<span>{{ option.count }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </nav>
+        {% endif %}
         {% include "address_book/route_options.html" with title="Филиалы" options=catalog.branches company_group=False %}
         {% if catalog.filtered %}<a class="rc-reset" href="{{ book }}?tab=route">Сбросить фильтры</a>{% endif %}
     </div>

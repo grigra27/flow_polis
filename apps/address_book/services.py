@@ -13,6 +13,8 @@ from apps.billing.mail_builders import (
 )
 from apps.insurers.models import Insurer, LeasingManager
 from apps.policies.models import PaymentSchedule
+from . import directions
+from .contact_profile import serves_all
 from .models import Channel, Route, SourceRecord
 from .route_continuity import history_matches, matches_target
 
@@ -27,18 +29,39 @@ def branch_mail(branch_id):
     return get_alliance_branch_extra_emails(SimpleNamespace(branch_id=branch_id))
 
 
-def matches_payment(pk, insurer_id, branch_id, manager_id):
+def _payment(pk, insurer_id, branch_id, manager_id):
     return PaymentSchedule.objects.filter(
         pk=pk,
         policy__insurer_id=insurer_id,
         policy__branch_id=branch_id,
         policy__leasing_manager_id=manager_id,
-    ).exists()
+    )
+
+
+def _payment_direction(payment):
+    row = payment.values_list(
+        "policy__insurer__insurer_name",
+        "policy__insurer__request_split",
+        "policy__insurance_type__name",
+    ).first()
+    if not row:
+        return None
+    return directions.for_type(row[2]) if directions.enabled(*row[:2]) else ""
+
+
+def matches_payment(pk, insurer_id, branch_id, manager_id, *, direction=None):
+    payment = _payment(pk, insurer_id, branch_id, manager_id)
+    if direction is None:
+        return payment.exists()
+    return _payment_direction(payment) == direction
 
 
 def _history_request(insurer_id, branch_id, *, saved=None):
     """Revalidate one approved branch target without approving a contact."""
     from apps.billing.contact_history import fingerprint
+
+    if saved is not None and directions.split(insurer_id):
+        return
 
     rule = saved or (
         Route.objects.filter(
@@ -126,9 +149,10 @@ def _history_request(insurer_id, branch_id, *, saved=None):
         return key, stamp, approved
 
 
-def options(purpose, insurer_id, branch_id, manager_id=None):
+def options(purpose, insurer_id, branch_id, manager_id=None, *, direction=""):
     """Stable selectors, live addresses and evidence of the reviewed version."""
     result = {}
+    directional = False
 
     def add(key, title, value, *version):
         value = value.strip()
@@ -194,13 +218,25 @@ def options(purpose, insurer_id, branch_id, manager_id=None):
             .distinct()
         )
     elif purpose in ("request", "quote") and insurer_id:
-        insurer = Insurer.objects.filter(pk=insurer_id).first()
+        insurer = (
+            Insurer.objects.select_related("request_split")
+            .filter(pk=insurer_id)
+            .first()
+        )
         if not insurer:
             return {}
-        for field in ("email_primary", "email_secondary"):
-            add(field, insurer.insurer_name, getattr(insurer, field))
         channels = channels.filter(contact__insurer_id=insurer_id)
-        if purpose == "request" and branch_id:
+        directional = purpose == "request" and directions.enabled(
+            insurer.insurer_name, getattr(insurer, "request_split", None)
+        )
+        if directional:
+            if not directions.known(direction):
+                return {}
+            channels = channels.prefetch_related("contact__branches")
+        else:
+            for field in ("email_primary", "email_secondary"):
+                add(field, insurer.insurer_name, getattr(insurer, field))
+        if purpose == "request" and branch_id and not directional:
             approved = _history_request(insurer_id, branch_id)
             if approved:
                 key, stamp, reviewed = approved
@@ -211,6 +247,13 @@ def options(purpose, insurer_id, branch_id, manager_id=None):
         return {}
     for ch in channels.order_by("pk"):
         c = ch.contact
+        # The home office is not a declaration of service coverage.
+        if directional and (
+            not isinstance(c.directions, list)
+            or direction not in c.directions
+            or not (serves_all(c) or any(b.pk == branch_id for b in c.branches.all()))
+        ):
+            continue
         add(
             f"channel:{ch.pk}",
             c.name or c.department or c.organization,
@@ -220,6 +263,8 @@ def options(purpose, insurer_id, branch_id, manager_id=None):
             c.insurer_id,
             c.branch_id,
             c.version,
+            # A six-field client cannot silently apply a new rule on rollback.
+            *([direction] if directional else []),
         )
     return result
 
@@ -236,7 +281,11 @@ def request_inherits(rule, previous):
         and rule.branch_id is not None
         and rule.insurer_id is not None
         and rule.payment_id is None
-        and rule.scope == f"request:{rule.insurer_id}:{rule.branch_id}:None"
+        and rule.scope
+        == directions.scope(
+            f"request:{rule.insurer_id}:{rule.branch_id}:None",
+            directions.from_scope(rule.scope),
+        )
         and previous is not None
         and previous.scope == rule.scope
         and previous.status == "active"
@@ -277,7 +326,12 @@ def route_winners(history, exact):
         rule = winners[0]
         chain = history[rule.scope]
         if len(chain) > 1 and request_inherits(rule, chain[1]):
-            common = latest.get(f"request:{rule.insurer_id}:None:None")
+            common = latest.get(
+                directions.scope(
+                    f"request:{rule.insurer_id}:None:None",
+                    directions.from_scope(rule.scope),
+                )
+            )
             if (
                 common
                 and common.insurer_id == rule.insurer_id
@@ -296,6 +350,7 @@ def suggest(
     manager_id=None,
     payment_id=None,
     changed=None,
+    direction="",
 ):
     result = dict(to=[], cc=[], ready=False, rule_id=None, version=None)
 
@@ -308,10 +363,15 @@ def suggest(
         return stop("Выберите филиал сделки.")
     if purpose != "forward" and not insurer_id:
         return stop("Выберите страховщика.")
-    if payment_id and not matches_payment(
-        payment_id, insurer_id, branch_id, manager_id
-    ):
-        return stop("Изменились данные сделки. Откройте взнос заново.")
+    if payment_id:
+        payment = _payment(payment_id, insurer_id, branch_id, manager_id)
+        if purpose == "request":
+            actual = _payment_direction(payment)
+            if actual is None or (direction and actual != direction):
+                return stop("Изменились данные сделки. Откройте взнос заново.")
+            direction = actual
+        elif not payment.exists():
+            return stop("Изменились данные сделки. Откройте взнос заново.")
     rules = (
         Route.objects.filter(purpose=purpose)
         .filter(Q(payment_id=None) | Q(payment_id=payment_id))
@@ -328,8 +388,29 @@ def suggest(
                 scope=exact, payment_id=None, branch_id=branch_id, insurer_id=None
             )
         rules = rules.filter(eligible)
+    rules = list(rules.order_by("-version"))
+    directional = False
+    if purpose == "request":
+        # Avoid an insurer query for every empty branch in a batch preview.
+        directional = (
+            bool(direction)
+            if payment_id
+            else bool((rules or direction) and directions.split(insurer_id))
+        )
+        if directional and not directions.known(direction):
+            return stop("Уточните направление запроса по виду страхования.")
+        if direction and not directional:
+            return stop("Изменились данные страховщика. Проверьте правило.")
     history = defaultdict(list)
-    for rule in rules.order_by("-version"):
+    for rule in rules:
+        if directional:
+            base = f"request:{insurer_id}:{rule.branch_id}:{rule.payment_id}"
+            if rule.insurer_id != insurer_id or rule.scope != directions.scope(
+                base, direction
+            ):
+                continue
+        elif ":d:" in rule.scope:
+            continue
         history[rule.scope].append(rule)
     if changed is not None:
         # A delayed callback must not close questions for newer revisions or
@@ -359,7 +440,15 @@ def suggest(
         for t in rule.targets
     ):
         return stop("Проверьте состав получателей правила.")
-    pool = options(purpose, insurer_id, branch_id, manager_id)
+    # A common rule needs a contact authorized for all branches, even when
+    # resolving one specific payment. Branch permission alone cannot cover it.
+    pool = options(
+        purpose,
+        insurer_id,
+        rule.branch_id if directional else branch_id,
+        manager_id,
+        direction=direction,
+    )
     if (
         purpose == "forward"
         and payment_id

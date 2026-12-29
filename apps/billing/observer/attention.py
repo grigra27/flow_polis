@@ -86,10 +86,13 @@ def missing_routes(rows):
         p = r.payment.policy
         missing_request = r.destinations["request"] is False
         due = r.deadline if missing_request else r.transfer
+        direction = r.direction if missing_request else ""
         pair = pairs.setdefault(
-            (p.insurer_id, p.branch_id),
+            (p.insurer_id, p.branch_id, direction),
             dict(
                 insurer=p.insurer.insurer_name,
+                direction=direction or None,
+                direction_label=r.direction_label if direction else "",
                 branch=p.branch.branch_name,
                 insurer_id=p.insurer_id,
                 branch_id=p.branch_id,

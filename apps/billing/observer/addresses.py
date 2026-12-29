@@ -15,6 +15,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 
 from apps.accounts.context_processors import can_view_digital_employees
+from apps.address_book import services
 from apps.communications.services import _normalize_recipient_list
 from ..mail_builders import build_insurer_request_email_payload
 from ..models import BillyAddressDecision as Decision, BillingPeriod, BillingTask
@@ -70,6 +71,7 @@ def _groups(month, user, payment_id, *, pending_only=False):
                 for pk in record.members:
                     if pk not in previous or previous[pk].pk < record.pk:
                         previous[pk] = record
+    choices_by_group = {}
     payments = {}
     result = {}
     for row in rows:
@@ -82,7 +84,23 @@ def _groups(month, user, payment_id, *, pending_only=False):
         ):
             continue
         policy = p.policy
-        choices = _normalize_recipient_list(policy.insurer.emails)
+        if row.direction:
+            # Only public, approved contacts for this department. Never use the
+            # insurer profile or a previous delivery as a candidate for new mail.
+            key = policy.insurer_id, policy.branch_id, row.direction
+            if key not in choices_by_group:
+                pool = services.options(
+                    "request",
+                    policy.insurer_id,
+                    policy.branch_id,
+                    direction=row.direction,
+                )
+                choices_by_group[key] = _normalize_recipient_list(
+                    [v["value"] for k, v in pool.items() if k.startswith("channel:")]
+                )
+            choices = choices_by_group[key]
+        else:
+            choices = _normalize_recipient_list(policy.insurer.emails)
         used = ""
         sent = None
         project = None
@@ -123,12 +141,15 @@ def _groups(month, user, payment_id, *, pending_only=False):
                 purpose,
                 choices,
                 used.casefold(),
+                *([row.direction] if row.direction else []),
             ]
         )
         group = result.setdefault(
             scope,
             dict(
                 scope=scope,
+                direction=row.direction,
+                direction_label=row.direction_label,
                 insurer=policy.insurer.insurer_name,
                 branch=policy.branch.branch_name,
                 purpose=purpose,
@@ -148,6 +169,9 @@ def _groups(month, user, payment_id, *, pending_only=False):
                 insurer_id=policy.insurer_id,
                 branch_id=policy.branch_id,
                 manager_id=policy.leasing_manager_id,
+                direction=row.direction,
+                policy_id=policy.pk,
+                insurance_type_id=policy.insurance_type_id,
                 number=policy.policy_number,
                 due=p.due_date,
                 used=used,
@@ -161,6 +185,7 @@ def _groups(month, user, payment_id, *, pending_only=False):
                 p.pk,
                 str(p.updated_at),
                 policy.pk,
+                *([policy.insurance_type_id] if row.direction else []),
                 str(policy.updated_at),
                 task.pk,
                 str(task.updated_at),
@@ -359,6 +384,8 @@ def decide(request):
                 source = (
                     "Фактический To в Flow"
                     if group["purpose"] == "used"
+                    else "Контакты направления"
+                    if group["direction"]
                     else "Справочник страховщика"
                 )
             else:

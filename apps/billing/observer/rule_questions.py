@@ -7,6 +7,7 @@ from django.db import DEFAULT_DB_ALIAS, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
+from apps.address_book import directions
 from apps.address_book.models import Route
 from apps.policies.models import PaymentSchedule
 from ..models import BillyQuestionEvent as Event
@@ -98,9 +99,13 @@ def close_for_route(route_id):
         payments = payments.filter(policy__branch_id=rule.branch_id)
     if rule.insurer_id:
         payments = payments.filter(policy__insurer_id=rule.insurer_id)
+    direction = directions.from_scope(rule.scope) if rule.purpose == "request" else ""
     months = defaultdict(set)
-    for pk, due in payments.order_by().values_list("pk", "due_date"):
-        months[due.replace(day=1)].add(pk)
+    for pk, due, kind in payments.order_by().values_list(
+        "pk", "due_date", "policy__insurance_type__name"
+    ):
+        if not direction or directions.for_type(kind) == direction:
+            months[due.replace(day=1)].add(pk)
     closed = 0
     for month, ids in months.items():
         ready = ids & _eligible(month, rule.purpose)
@@ -110,6 +115,7 @@ def close_for_route(route_id):
                 .only(
                     "due_date",
                     "policy__branch_id",
+                    "policy__insurance_type_id",
                     "policy__insurer_id",
                     "policy__leasing_manager_id",
                 )
@@ -126,10 +132,16 @@ def close_for_route(route_id):
                     continue
             else:
                 match = book_rules.resolve(payment, rule.purpose, changed=rule)
+            expected = {}
+            if direction:
+                expected.update(
+                    policy_id=payment.policy_id,
+                    policy__insurance_type_id=payment.policy.insurance_type_id,
+                )
             if (
                 match["ready"]
                 and payments.filter(
-                    pk=old.payment_id, due_date=payment.due_date
+                    pk=old.payment_id, due_date=payment.due_date, **expected
                 ).exists()
             ):
                 closed += _record(old, rule.purpose)

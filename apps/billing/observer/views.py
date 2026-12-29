@@ -91,14 +91,19 @@ def _selection(request, month, rows, period, today, *, desk=False):
     requested = request.GET.get("scope")
     month_scope = not archived and requested in month_summary.LABELS
     params = {} if month_scope else request.GET
+    directions = {}
     branches = {}
     insurers = {}
     selected = []
     search = params.get("q", "").strip()[:150]
     for row in rows:
         policy = row.payment.policy
+        if row.direction:
+            directions[row.direction] = row.direction_label
         branches[str(policy.branch_id)] = policy.branch.branch_name
         insurers[str(policy.insurer_id)] = policy.insurer.insurer_name
+        if params.get("direction") and row.direction != params["direction"]:
+            continue
         if params.get("branch") and str(policy.branch_id) != params["branch"]:
             continue
         if params.get("insurer") and str(policy.insurer_id) != params["insurer"]:
@@ -170,7 +175,7 @@ def _selection(request, month, rows, period, today, *, desk=False):
     attention_groups = attention.groups(selected)
     scopes = {**groups, **attention_groups, **summary}
     scopes["inbox"] = ("Требуют решения", todo)
-    filters = ("branch", "insurer", "owner", "state", "cluster")
+    filters = ("direction", "branch", "insurer", "owner", "state", "cluster")
     filtered = bool(search or any(params.get(name) for name in filters))
     scope = requested if requested is not None else ("all" if filtered else "inbox")
     if scope not in scopes:
@@ -198,6 +203,7 @@ def _selection(request, month, rows, period, today, *, desk=False):
         "counters": [
             (key, label, len(items)) for key, (label, items) in groups.items()
         ],
+        "directions": sorted(directions.items()),
         "branches": sorted(branches.items(), key=lambda item: item[1]),
         "insurers": sorted(insurers.items(), key=lambda item: item[1]),
         "states": STATES.items(),

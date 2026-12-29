@@ -87,6 +87,8 @@ def search(request):
         value = number(request.POST.get(name))
         if value:
             params[name] = value
+    if "insurer" in params and request.POST.get("direction") in contact_filters():
+        params["direction"] = request.POST["direction"]
     kind = request.POST.get("kind")
     if kind in KINDS:
         params["kind"] = kind
@@ -102,6 +104,12 @@ def search(request):
         request.session["book_queries"] = dict(list(entries.items())[-6:])
         params["search"] = key
     return home(**params)
+
+
+def contact_filters():
+    from .directions import CHOICES
+
+    return {**dict(CHOICES), "unset": "Не указано"}
 
 
 def listing(request, ctx):
@@ -201,6 +209,35 @@ def listing(request, ctx):
                 selected,
             )
     active = selected["group"] if selected else scope
+    from .directions import split_ids
+
+    company_id = active
+    if company_id and company_id in split_ids():
+        filters = contact_filters()
+        members = groups[company_id]
+
+        def codes(row):
+            return (
+                (row["record"].directions or ["unset"]) if row["record"] else ["unset"]
+            )
+
+        for member in members:
+            member["direction_label"] = " · ".join(
+                name for key, name in filters.items() if key in codes(member)
+            )
+        current = params.get("direction", "") if constrained else ""
+        if current not in filters:
+            current = ""
+        ctx["direction_filters"] = [
+            (key, title, sum(key in codes(row) for row in members))
+            for key, title in filters.items()
+        ]
+        ctx["direction_total"] = len(members)
+        ctx["contact_direction"] = current
+        if current:
+            groups[company_id] = [r for r in members if current in codes(r)]
+            if selected and current not in codes(selected):
+                selected = next(iter(groups[company_id]), None)
     ctx.update(
         results=groups.get(active, []) if selected else [],
         selected=selected,
@@ -243,6 +280,8 @@ def _route_choices(ctx):
         params = {"tab": "route", "purpose": purpose, **ctx["catalog_back"]}
         if ctx["creating"]:
             params["new"] = 1
+        if purpose == "request" and ctx.get("direction"):
+            params["direction"] = ctx["direction"]
         for field in ("insurer", "branch", "manager", "payment", "contact"):
             value = ctx.get(field + "_id")
             if value and (field != "contact" or ctx["confirm"]):
@@ -251,7 +290,14 @@ def _route_choices(ctx):
 
 
 def _recipient_choices(
-    pool, selected, current, existing, manager_scope=False, labels=None
+    pool,
+    selected,
+    current,
+    existing,
+    manager_scope=False,
+    labels=None,
+    *,
+    explicit=False,
 ):
     """Mark candidates separately from the complete, currently valid selection."""
     roles = {t["key"]: t["role"] for t in current.targets} if current else {}
@@ -289,7 +335,7 @@ def _recipient_choices(
 
     rows = list(by_address.values())
     marked = [row for row in rows if row["preferred"]]
-    if len(marked) == 1 and not existing:
+    if len(marked) == 1 and not existing and not explicit:
         marked[0]["role"] = "to"
     # Preserve the stored order, including the first general recipient.
     order = {key: n for n, key in enumerate(roles)}
@@ -298,6 +344,7 @@ def _recipient_choices(
 
 
 def route_context(ctx, params, user_id):
+    from . import directions, request_pairs
     from .route_catalog import catalog, contact_rules, _query
     from .route_state import (
         checked_saved,
@@ -330,6 +377,7 @@ def route_context(ctx, params, user_id):
         "payment",
         "contact",
         "manager",
+        "direction",
     ):
         if len(params.getlist(field)) > 1:
             raise Http404
@@ -339,12 +387,21 @@ def route_context(ctx, params, user_id):
         or editing
         or any(
             k in params
-            for k in ("purpose", "insurer", "branch", "manager", "payment", "contact")
+            for k in (
+                "purpose",
+                "insurer",
+                "branch",
+                "manager",
+                "payment",
+                "contact",
+                "direction",
+            )
         )
     )
     selection = {}
     for key, mapping in (
         ("purpose", PURPOSES),
+        ("direction", dict(directions.CHOICES)),
         ("insurer", ctx["companies"]),
         ("branch", ctx["offices"]),
     ):
@@ -354,7 +411,11 @@ def route_context(ctx, params, user_id):
         field = back if exact else browse
         if len(params.getlist(field)) > 1:
             raise Http404
-        value = params.get(field) if key == "purpose" else number(params.get(field))
+        value = (
+            params.get(field)
+            if key in ("purpose", "direction")
+            else number(params.get(field))
+        )
         if value is not None:
             if value not in mapping:
                 raise Http404
@@ -365,6 +426,7 @@ def route_context(ctx, params, user_id):
             selection.get("filter_insurer"),
             selection.get("filter_branch"),
             selection.get("filter_purpose"),
+            selection.get("filter_direction"),
         )
         return
     ctx["catalog_query"] = urlencode({"tab": "route", **selection})
@@ -377,6 +439,35 @@ def route_context(ctx, params, user_id):
     )
     if purpose not in PURPOSES:
         raise Http404
+    split_ids = directions.split_ids() if purpose == "request" else set()
+    split = insurer in split_ids
+    direction = params.get("direction", "")
+    if direction and (not split or not directions.known(direction)):
+        raise Http404
+    policy_snapshot = None
+    if split and payment:
+        from apps.policies.models import PaymentSchedule
+
+        item = (
+            PaymentSchedule.objects.select_related("policy__insurance_type")
+            .filter(pk=payment)
+            .first()
+        )
+        if item:
+            policy_snapshot = (item.policy_id, item.policy.insurance_type_id)
+            actual = directions.for_policy(item.policy, split_ids=split_ids)
+            if actual == directions.UNKNOWN:
+                ctx["unknown_direction"] = True
+            # Old payment links did not carry a direction. Always check an explicit one.
+            if not direction and directions.known(actual):
+                direction = actual
+    ctx.update(
+        direction=direction,
+        direction_label=directions.label(direction) if direction else "",
+        split_ids=split_ids,
+        direction_choices=directions.CHOICES if split_ids else [],
+        requires_direction=split,
+    )
     ctx["task_title"] = PURPOSES[purpose]
     ctx["reset_query"] = _query(
         purpose=purpose, new=1 if creating else None, **ctx["catalog_back"]
@@ -387,6 +478,7 @@ def route_context(ctx, params, user_id):
         branch_id=branch,
         manager_id=manager,
         payment_id=payment,
+        direction=direction,
     )
     selected = None
     if ctx.get("contact_id"):
@@ -396,8 +488,20 @@ def route_context(ctx, params, user_id):
         )
     answer = suggest(**args)
     ctx.update(answer=answer, route_choices=list(_route_choices(ctx)))
-    if payment and not matches_payment(payment, insurer, branch, manager):
+    if payment and not matches_payment(
+        payment,
+        insurer,
+        branch,
+        manager,
+        direction=direction if purpose == "request" else None,
+    ):
         ctx["invalid_payment"] = True
+        return
+    if split and not direction:
+        # Legacy branch links can still lead to the picker, never a writable scope.
+        ctx["editing"] = False
+        if ctx["confirm"]:
+            ctx["route_contact"] = selected
         return
     current = None
     if answer["ready"]:
@@ -426,7 +530,7 @@ def route_context(ctx, params, user_id):
         if editing:
             raise Http404
         return
-    key = f"{purpose}:{insurer}:{branch}:{payment}"
+    key = directions.scope(f"{purpose}:{insurer}:{branch}:{payment}", direction)
     legacy = "legacy_branch" in params
     if legacy:
         previous = saved_revision(Route.objects.filter(scope=key).order_by("-version"))
@@ -479,6 +583,7 @@ def route_context(ctx, params, user_id):
             branch=branch,
             payment=payment,
             manager=edit_manager,
+            direction=direction or None,
             edit=1,
             legacy_branch=1
             if edit_manager
@@ -498,6 +603,8 @@ def route_context(ctx, params, user_id):
             signature=token(
                 [
                     "route-delete",
+                    policy_snapshot,
+                    params.get("direction"),
                     user_id,
                     key,
                     args,
@@ -509,7 +616,7 @@ def route_context(ctx, params, user_id):
             ),
         )
         return
-    pool = options(purpose, insurer, branch, manager)
+    pool = options(purpose, insurer, branch, manager, direction=direction)
     existing = bool(latest or answer["rule_id"])
     can_enable = bool(disabled and not expired and checked_saved(saved, pool))
     if can_enable and saved.targets[0]["key"].startswith("history:"):
@@ -527,17 +634,30 @@ def route_context(ctx, params, user_id):
         selected_rule = saved
     labels = None
     if ctx.get("request_window") and purpose == "request" and branch and not payment:
-        from .request_pairs import matching
-
-        labels = matching(pool, insurer, branch)
+        labels = request_pairs.matching(pool, insurer, branch)
+    if direction and (
+        creating
+        or "requests" in params
+        or (current and current.scope != key and not disabled)
+    ):
+        selected_rule = None
     rows, preferred = _recipient_choices(
-        pool, selected, selected_rule, existing, manager_scope, labels
+        pool,
+        selected,
+        selected_rule,
+        existing,
+        manager_scope,
+        labels,
+        explicit=bool(direction),
     )
     if labels is not None:
-        from .request_pairs import mark_changes
-
-        mark_changes(rows, latest)
+        request_pairs.mark_changes(rows, latest)
     if "requests" in params:
+        if direction and ctx.get("request_window") and branch and not payment:
+            # Bind the simplified form to the exact payments and types shown.
+            ctx["request_group"] = request_pairs.current_group(
+                ctx, ctx["request_window"]
+            )
         # Preserve even stale or inherited multi-recipient rules for manual review.
         previous = saved or current
         if not previous and answer.get("rule_id"):
@@ -552,6 +672,7 @@ def route_context(ctx, params, user_id):
                 purpose="request",
                 insurer=insurer,
                 branch=branch,
+                direction=direction or None,
                 **({"edit": 1} if latest else {"new": 1}),
             )
         else:
@@ -570,6 +691,9 @@ def route_context(ctx, params, user_id):
         signature=token(
             [
                 "route-single" if "requests" in params else "route-v2",
+                policy_snapshot,
+                params.get("direction"),
+                ctx.get("request_group", {}).get("members"),
                 user_id,
                 mode,
                 key,
@@ -637,6 +761,7 @@ def decide_route(request, ctx):
                 "payment",
                 "insurer",
                 "legacy_branch",
+                "direction",
             )
         )
     ):
@@ -745,6 +870,7 @@ def decide_route(request, ctx):
                     branch_id=ctx["branch_id"],
                     manager_id=ctx["manager_id"],
                     payment_id=ctx["payment_id"],
+                    direction=ctx["direction"],
                 )
                 if not check["ready"] or check["rule_id"] != written.pk:
                     transaction.set_rollback(True)
@@ -1048,6 +1174,15 @@ def index(request):
                 return page(request, **ctx)
         route_context(ctx, params, request.user.pk)
         if "requests" in params:
+            if ctx.get("request_group") == {} or (
+                ctx.get("requires_direction")
+                and not ctx.get("direction")
+                and ctx["branch_id"]
+                and not ctx["payment_id"]
+            ):
+                if request.method == "POST":
+                    return stale()
+                return home(tab="route", requests=ctx["request_window"]["selected"])
             if not (
                 ctx.get("scope")
                 and ctx["purpose"] == "request"
@@ -1105,7 +1240,11 @@ def snapshot(c):
     if not c.pk:
         return {}
     return dict(
-        contact=model_to_dict(c, exclude=["branches"]),
+        # An empty direction list is the original profile. Keep existing editor
+        # signatures and audit comparisons valid across the additive migration.
+        contact=model_to_dict(
+            c, exclude=["branches"] + ([] if c.directions else ["directions"])
+        ),
         branches=sorted(c.branches.values_list("pk", flat=True)),
         channels=list(
             c.channels.order_by("pk").values(

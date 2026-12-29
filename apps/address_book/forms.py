@@ -2,6 +2,7 @@ from django import forms
 from django.core.validators import validate_email
 from django.forms import inlineformset_factory
 from apps.insurers.models import Branch, Insurer
+from . import directions as lines
 from .contact_profile import (
     ALLIANCE,
     NO_INSURER,
@@ -36,6 +37,12 @@ class ContactForm(forms.ModelForm):
     )
     insurer = forms.ChoiceField(label="Организация", required=False)
     position = forms.CharField(label="Должность и функции", required=False)
+    directions = forms.MultipleChoiceField(
+        label="Направления",
+        choices=lines.CHOICES,
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
     branches = forms.MultipleChoiceField(
         label="Обслуживаемые филиалы",
         required=False,
@@ -61,6 +68,11 @@ class ContactForm(forms.ModelForm):
         if not card.pk:
             companies.insert(0, ("", "Выберите организацию"))
         self.fields["insurer"].choices = companies
+        self.split_companies = {str(pk) for pk in lines.split_ids()}
+        if self.split_companies:
+            self.initial["directions"] = card.directions or []
+        else:
+            self.fields.pop("directions")
         self.fields["branches"].choices = [
             ("all", "Все филиалы"),
             *((str(b.pk), str(b)) for b in Branch.objects.all()),
@@ -81,6 +93,14 @@ class ContactForm(forms.ModelForm):
         elif self.initial.get("branch"):
             # A forward request from history already knows its home branch.
             self.initial["branches"] = [str(self.initial["branch"])]
+
+    @property
+    def show_directions(self):
+        return str(self["insurer"].value()) in self.split_companies
+
+    def clean_directions(self):
+        values = self.cleaned_data["directions"]
+        return [code for code, _ in lines.CHOICES if code in values]
 
     def clean_insurer(self):
         value = self.cleaned_data["insurer"]
@@ -103,6 +123,10 @@ class ContactForm(forms.ModelForm):
                 card.organization = ALLIANCE if choice == "alliance" else NO_INSURER
             elif choice:
                 card.insurer_id = int(choice)
+        if str(card.insurer_id) in self.split_companies:
+            card.directions = self.cleaned_data["directions"]
+        else:
+            card.directions = []
         if "note" in self.changed_data and self.add_prefix("note") in self.data:
             card.note = self.cleaned_data["note"]
             card.topics = ""

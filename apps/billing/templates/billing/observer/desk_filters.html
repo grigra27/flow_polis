@@ -12,6 +12,12 @@
             <option value="">Все</option>
             {% for id,name in insurers %}<option value="{{ id }}" {% if request.GET.insurer == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
         </select></label>
+        {% if directions %}
+        <label>Направление запроса<select name="direction">
+            <option value="">Все</option>
+            {% for id,name in directions %}<option value="{{ id }}" {% if request.GET.direction == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select></label>
+        {% endif %}
         <label>Филиал<select name="branch">
             <option value="">Все</option>
             {% for id,name in branches %}<option value="{{ id }}" {% if request.GET.branch == id %}selected{% endif %}>{{ name }}</option>{% endfor %}

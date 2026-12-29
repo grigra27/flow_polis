@@ -18,7 +18,7 @@ from django.views.decorators.http import require_POST
 
 from apps.policies.services.policy_template import can_create_from_policy
 
-from . import views
+from . import directions, views
 from .contact_profile import serves_all
 from .directory import profile_fields
 from .models import Channel, Contact, SourceRecord
@@ -274,6 +274,8 @@ def prepare(request, ctx, c):
         .values_list("pk", flat=True)
         .first()
     )
+    if directions.split(c.insurer_id):
+        ctx["check_directions"] = directions.CHOICES
     state = [[s.pk, s.key, s.status, s.flags, s.data, s.raw] for s in c.imports]
     ctx.update(
         check=c,
@@ -300,11 +302,13 @@ def return_url(params, contact_id=None):
     return reverse("address_book:index") + "?" + urlencode(values)
 
 
-def activate(record, now):
+def activate(record, now, *, fields=()):
     record.status = "active"
     record.version += 1
     record.verified_at = now
-    record.save(update_fields=["status", "version", "verified_at", "updated_at"])
+    record.save(
+        update_fields=["status", "version", "verified_at", "updated_at", *fields]
+    )
 
 
 @never_cache
@@ -350,7 +354,16 @@ def decide(request, pk):
             return HttpResponse("Сначала проверьте отмеченные сведения.", status=400)
         before = views.snapshot(c)
         now = timezone.now()
-        activate(c, now)
+        fields = []
+        if "directions" in request.POST or "choose_directions" in request.POST:
+            chosen = request.POST.getlist("directions")
+            if not ctx.get("check_directions") or not all(
+                directions.known(k) for k in chosen
+            ):
+                return HttpResponse("Проверьте направления контакта.", status=400)
+            c.directions = [code for code, _ in directions.CHOICES if code in chosen]
+            fields.append("directions")
+        activate(c, now, fields=fields)
         changed = []
         for channel in c.eligible:
             if channel.status == "review" or not channel.verified_at:

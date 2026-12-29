@@ -384,14 +384,14 @@
                         <div class="task-email-send-row">
                             <div>
                                 <label for="insurerRecipientEmail" class="task-letter-label">Email получателя</label>
-                                <input type="text" inputmode="email" autocomplete="email" id="insurerRecipientEmail" name="recipient_email" class="task-letter-subject-input" placeholder="addr1@example.com, addr2@example.com" data-email-recipient-input required>
+                                <input type="text" inputmode="email" autocomplete="{% if split_request %}off{% else %}email{% endif %}" id="insurerRecipientEmail" name="recipient_email" class="task-letter-subject-input" placeholder="addr1@example.com, addr2@example.com" data-email-recipient-input required>
                             </div>
                             <button type="submit" class="btn-pl-apply" data-email-send-btn>
                                 <i class="bi bi-send"></i> Отправить в СК
                             </button>
                         </div>
                         {% with insurer_emails=policy.insurer.emails %}
-                        {% if insurer_emails %}
+                        {% if insurer_emails and not split_request %}
                         <div class="task-email-suggest-row" data-email-suggest-target="insurerRecipientEmail">
                             <span class="task-email-suggest-label">Адреса СК:</span>
                             {% for address in insurer_emails %}

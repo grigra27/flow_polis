@@ -6,6 +6,18 @@
     {% if check.needs_branch %}<div class="book-alert">При импорте не удалось точно определить филиал. Сверьте источник и выберите обслуживаемые филиалы в редакторе.</div>{% endif %}
     {% if check.blocked %}<div class="book-alert">{{ check.blocked }}</div>
     {% else %}
+    {% if check_directions %}
+    <fieldset class="rv-directions">
+        <legend>Направления</legend>
+        <input type="hidden" name="choose_directions" value="1">
+        <div>
+            {% for code, name in check_directions %}
+            <label><input type="checkbox" name="directions" value="{{ code }}" {% if code in check.directions %}checked{% endif %}> {{ name }}</label>
+            {% endfor %}
+        </div>
+        <small>Если пока не знаете, можно подтвердить контакт без направления.</small>
+    </fieldset>
+    {% endif %}
     <div class="rv-effect">
         {% if people %}
         <strong>{% if check.imports %}Сверьте данные из телефонной книги.{% else %}Контакт ещё не проверяли.{% endif %}</strong>

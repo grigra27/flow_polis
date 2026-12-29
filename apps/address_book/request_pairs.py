@@ -9,6 +9,7 @@ from apps.billing.models import BillingPeriod, BillyAddressDecision
 from apps.billing.observer import addresses, book_rules, daily, recipient_review
 from apps.billing.observer.service import observe_month
 from apps.billing.services import add_months, visible_period_months
+from . import directions
 from .contact_profile import serves_all
 from .models import Contact, Route
 from .route_catalog import _query
@@ -72,33 +73,50 @@ def gaps(months, pair=None):
     live = Route.objects.filter(~Exists(newer), purpose="request").exclude(
         status="deleted"
     )
-    excluded = set(
-        live.filter(payment_id__in=pending).values_list("payment_id", flat=True)
-    )
+    # A payment may have moved to a different department since its exception.
+    # Manual decisions still require review, even after a policy change.
+    excluded = {
+        pk
+        for pk, scope in live.filter(payment_id__in=pending).values_list(
+            "payment_id", "scope"
+        )
+        if not pending[pk].direction
+        or directions.from_scope(scope) == pending[pk].direction
+    }
     payments = {pk: r.payment for pk, r in pending.items() if pk not in excluded}
     pairs = {}
     for pk, rule in book_rules.request_rules(payments):
         if rule["ready"]:
             continue
         policy = payments[pk].policy
-        key = policy.insurer_id, policy.branch_id
+        code = pending[pk].direction
+        key = policy.insurer_id, policy.branch_id, code
         group = pairs.setdefault(
             key,
             dict(
                 insurer=policy.insurer.insurer_name,
                 branch=policy.branch.branch_name,
+                direction=code,
+                direction_label=directions.label(code) if code else "",
+                members=[],
                 deadlines=[],
             ),
         )
+        group["members"].append((pk, policy.pk, policy.insurance_type_id))
         group["deadlines"].append(pending[pk].deadline)
     for group in pairs.values():
         group["deadlines"].sort()
+        group["members"].sort()
     return pairs
 
 
 def listing(period):
     pairs = gaps(period["months"])
-    scopes = {f"request:{i}:{b}:None": (i, b) for i, b in pairs}
+    scopes = {
+        directions.scope(f"request:{i}:{b}:None", code): (i, b, code)
+        for i, b, code in pairs
+        if code != directions.UNKNOWN
+    }
     statuses = {}
     for scope, status in (
         Route.objects.filter(scope__in=scopes)
@@ -106,18 +124,27 @@ def listing(period):
         .values_list("scope", "status")
     ):
         statuses.setdefault(scopes[scope], status)
-    for (i, b), group in pairs.items():
-        mode = "new" if statuses.get((i, b)) in (None, "deleted") else "edit"
+    for (i, b, code), group in pairs.items():
+        if code == directions.UNKNOWN:
+            continue
+        mode = "new" if statuses.get((i, b, code)) in (None, "deleted") else "edit"
         group["query"] = _query(
             purpose="request",
             insurer=i,
             branch=b,
+            direction=code or None,
             requests=period["selected"],
             **{mode: 1},
         )
     period.update(
         pairs=sorted(
-            pairs.values(), key=lambda g: (g["deadlines"][0], g["insurer"], g["branch"])
+            pairs.values(),
+            key=lambda g: (
+                g["deadlines"][0],
+                g["insurer"],
+                g["branch"],
+                g["direction_label"],
+            ),
         ),
         total=sum(len(g["deadlines"]) for g in pairs.values()),
     )
@@ -152,10 +179,10 @@ def mark_changes(rows, latest):
             continue
         row = visible.get(target["key"])
         old = target.get("stamp")
-        if not row or not isinstance(old, list) or len(old) != 6:
+        if not row or not isinstance(old, list) or len(old) not in (6, 7):
             continue
         new = row["stamp"]
-        if old[0] != new[0] or old[2:5] != new[2:5]:
+        if old[0] != new[0] or old[2:5] != new[2:5] or old[6:] != new[6:]:
             continue
         changed = []
         if old[5] != new[5]:
@@ -168,15 +195,30 @@ def mark_changes(rows, latest):
             )
 
 
+def current_group(ctx, period):
+    pair = ctx["insurer_id"], ctx["branch_id"]
+    return gaps(period["months"], pair).get((*pair, ctx["direction"]), {})
+
+
 def preview(ctx, period, labels):
     pair = ctx["insurer_id"], ctx["branch_id"]
-    group = dict(insurer=ctx["insurer"].insurer_name, branch=ctx["branch"].branch_name)
+    code = ctx["direction"]
+    if code:
+        pair = (*pair, code)
+    group = dict(
+        insurer=ctx["insurer"].insurer_name,
+        branch=ctx["branch"].branch_name,
+        direction=code,
+    )
     rows = ctx["route_rows"]
     for row in rows:
         row["coverage"] = labels.get(row["key"])
     note = recipient_review.history_notes({pair: group}, visible_rows=rows)[pair]
+    gap = ctx.get("request_group")
+    if gap is None:
+        gap = current_group(ctx, period)
     period.update(
-        deadlines=gaps(period["months"], pair).get(pair, {}).get("deadlines", []),
+        deadlines=gap.get("deadlines", []),
         note=note,
         candidates=sum(bool(row["coverage"]) for row in rows),
     )

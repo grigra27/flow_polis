@@ -5,6 +5,7 @@ from django.core import signing
 from django.core.exceptions import ValidationError
 from django.utils.crypto import constant_time_compare
 
+from apps.address_book import directions
 from apps.communications.models import OutboundEmail
 from .contact_history import KINDS, fingerprint
 from .models import BillingPeriod, BillingTask
@@ -15,13 +16,54 @@ SALT = "billing.contact_pick.v1"
 def scope(task, purpose):
     p = task.payment_schedule
     policy = p.policy
-    return dict(
+    params = dict(
         purpose=purpose,
         insurer_id=policy.insurer_id,
         branch_id=policy.branch_id,
         manager_id=policy.leasing_manager_id,
         payment_id=p.pk,
     )
+    if purpose == "request":
+        direction = directions.for_policy(policy)
+        if direction:
+            params.update(direction=direction)
+    return params
+
+
+def binding(task, params):
+    if not params.get("direction"):
+        return {}
+    policy = task.payment_schedule.policy
+    return dict(policy_id=policy.pk, insurance_type_id=policy.insurance_type_id)
+
+
+def check_retry(task, email):
+    """A retry reuses frozen recipients. Never silently address a changed policy."""
+    if KINDS.get(email.kind) != "request":
+        return
+    saved = (email.metadata or {}).get("address_book")
+    if not isinstance(saved, dict):
+        saved = {}
+    params = scope(task, "request")
+    if not params.get("direction") and not saved.get("direction"):
+        return
+    unchanged = (
+        all(saved.get(k) == v for k, v in {**params, **binding(task, params)}.items())
+        and saved.get("task") == task.pk
+        and saved.get("to") == email.to_addresses
+        and saved.get("cc") == email.cc_addresses
+    )
+    if unchanged and saved.get("mode") == "book":
+        from apps.address_book.services import suggest
+
+        rule = suggest(**params)
+        unchanged = rule["ready"] and all(
+            rule[k] == saved.get(k) for k in ("rule_id", "version", "to", "cc")
+        )
+    if not unchanged or saved.get("mode") not in ("manual", "book"):
+        raise ValidationError(
+            "Перепроверьте полис и адреса. Подготовьте запрос заново."
+        )
 
 
 def blocker(task, purpose, user, pick):
@@ -73,7 +115,13 @@ def blocker(task, purpose, user, pick):
 def lookup(task, purpose, user):
     from apps.address_book.services import suggest
 
-    result = dict(suggest(**scope(task, purpose)))
+    params = scope(task, purpose)
+    result = dict(suggest(**params))
+    if params.get("direction"):
+        result.update(
+            direction=params["direction"],
+            direction_label=directions.label(params["direction"]),
+        )
     if result["ready"]:
         result["warning"] = blocker(task, purpose, user, result)
         if not result["warning"]:
@@ -83,7 +131,7 @@ def lookup(task, purpose, user):
                         user.pk,
                         task.pk,
                         str(task.updated_at),
-                        scope(task, purpose),
+                        {**params, **binding(task, params)},
                         result["rule_id"],
                         result["version"],
                         result["to"],
@@ -99,8 +147,10 @@ def snapshot(request, task, payload):
     purpose = KINDS.get(payload["kind"])
     if not purpose:
         return
+    params = scope(task, purpose)
     data = dict(
-        **scope(task, purpose),
+        **params,
+        **binding(task, params),
         task=task.pk,
         mode="manual",
         to=list(payload["to"]),
@@ -111,6 +161,18 @@ def snapshot(request, task, payload):
     ticket = request.POST.get("address_pick")
     if ticket:
         try:
+            if (
+                params.get("direction")
+                and not BillingTask.objects.filter(
+                    pk=task.pk,
+                    payment_schedule_id=params["payment_id"],
+                    payment_schedule__policy_id=data["policy_id"],
+                    payment_schedule__policy__insurance_type_id=data[
+                        "insurance_type_id"
+                    ],
+                ).exists()
+            ):
+                raise ValueError()
             current = lookup(task, purpose, request.user)
             checked = signing.loads(ticket, salt=SALT, max_age=3600)
             if (

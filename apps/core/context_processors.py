@@ -56,12 +56,16 @@ def _collect_status():
         "upcoming_count": unpaid_active.filter(
             due_date__range=(today, today + timedelta(days=30))
         ).count(),
-        "mail_queued": OutboundEmail.objects.filter(
-            status=OutboundEmail.STATUS_QUEUED
-        ).count(),
-        "mail_failed": OutboundEmail.objects.filter(
-            status=OutboundEmail.STATUS_FAILED
-        ).count(),
+        "mail_queued": OutboundEmail.objects.exclude(
+            kind=OutboundEmail.KIND_INSFLOW_QUOTE
+        )
+        .filter(status=OutboundEmail.STATUS_QUEUED)
+        .count(),
+        "mail_failed": OutboundEmail.objects.exclude(
+            kind=OutboundEmail.KIND_INSFLOW_QUOTE
+        )
+        .filter(status=OutboundEmail.STATUS_FAILED)
+        .count(),
         "digest": None,
         "beat_label": None,
         "beat_stale": False,

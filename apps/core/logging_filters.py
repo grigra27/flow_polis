@@ -68,6 +68,14 @@ class SensitiveDataFilter(logging.Filter):
         """
         # All configured sinks (including forwarded errors) get only a fixed event.
         path = getattr(getattr(record, "request", None), "path", "")
+        if isinstance(path, str) and path.startswith("/internal/mail/v1/"):
+            # Never forward a request object, query parameters or exception
+            # details from the private mail API to console, files or alerts.
+            record.msg = "Flow Mail API request failed"
+            record.args = ()
+            record.request = None
+            record.exc_info = record.exc_text = record.stack_info = None
+            return True
         if (
             isinstance(path, str)
             and path.startswith("/digital-employees/billy/")
@@ -158,6 +166,11 @@ class SQLQueryFilter(logging.Filter):
         Returns:
             True to allow the record to be logged
         """
+        # A mail query may contain full MIME inputs or a bytea attachment.
+        # Drop the record before formatting, including Django's raw params.
+        sql = getattr(record, "sql", None)
+        if isinstance(sql, str) and "flow_mail_" in sql:
+            return False
         # Filter SQL queries
         if hasattr(record, "sql"):
             record.sql = SQLLogFilter.filter_sql(record.sql)

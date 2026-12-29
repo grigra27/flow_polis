@@ -89,6 +89,8 @@ def create_outbound_email(
     attachments=None,
     metadata=None,
 ):
+    if kind == OutboundEmail.KIND_INSFLOW_QUOTE:
+        raise CommunicationsQueueError("Для писем ЗС используется отдельная очередь")
     to_addresses = _normalize_recipient_list(to)
     if not to_addresses:
         raise CommunicationsQueueError("Укажите хотя бы одного получателя")
@@ -187,6 +189,8 @@ def _get_default_bcc_addresses():
 
 
 def attach_uploaded_file(outbound_email, uploaded_file):
+    if outbound_email.kind == OutboundEmail.KIND_INSFLOW_QUOTE:
+        raise CommunicationsQueueError("Вложения ЗС закреплены за версией письма")
     validation = validate_outbound_attachment(uploaded_file)
     attachment = OutboundEmailAttachment(
         email=outbound_email,
@@ -218,6 +222,10 @@ def queue_outbound_email(outbound_email, user=None):
         }:
             raise CommunicationsQueueError(
                 "Письмо уже поставлено в очередь или отправлено"
+            )
+        if email.kind == OutboundEmail.KIND_INSFLOW_QUOTE:
+            raise CommunicationsQueueError(
+                "Для писем ЗС используется отдельная очередь"
             )
         if not email.recipients.filter(
             recipient_type=OutboundEmailRecipient.TYPE_TO
@@ -268,6 +276,10 @@ def retry_outbound_email(outbound_email, user=None):
         if email.status != OutboundEmail.STATUS_FAILED:
             raise CommunicationsQueueError(
                 "Повторная отправка возможна только для писем со статусом «Ошибка»"
+            )
+        if email.kind == OutboundEmail.KIND_INSFLOW_QUOTE:
+            raise CommunicationsQueueError(
+                "Для писем ЗС используется отдельная очередь"
             )
         if not email.recipients.filter(
             recipient_type=OutboundEmailRecipient.TYPE_TO
@@ -342,6 +354,8 @@ def send_outbound_email_now(email_id):
                 .prefetch_related("recipients", "attachments")
                 .get(pk=email_id)
             )
+            if email.kind == OutboundEmail.KIND_INSFLOW_QUOTE:
+                return f"skipped external email {email.id}"
             if email.status != OutboundEmail.STATUS_QUEUED:
                 return f"skipped email {email.id} with status {email.status}"
 

@@ -121,6 +121,11 @@ class OutboundEmailAdmin(admin.ModelAdmin):
     ]
     actions = ["retry_failed_emails"]
 
+    def get_queryset(self, request):
+        return (
+            super().get_queryset(request).exclude(kind=OutboundEmail.KIND_INSFLOW_QUOTE)
+        )
+
     def has_add_permission(self, request):
         return False
 
@@ -145,8 +150,19 @@ class OutboundEmailAdmin(admin.ModelAdmin):
             )
 
 
+class LegacyEmailChildAdmin(admin.ModelAdmin):
+    """Never expose Flow Mail through child searches or direct object URLs."""
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .exclude(email__kind=OutboundEmail.KIND_INSFLOW_QUOTE)
+        )
+
+
 @admin.register(OutboundEmailRecipient)
-class OutboundEmailRecipientAdmin(admin.ModelAdmin):
+class OutboundEmailRecipientAdmin(LegacyEmailChildAdmin):
     list_display = ["email", "recipient_type", "address", "name"]
     list_filter = ["recipient_type"]
     search_fields = ["address", "name", "email__subject"]
@@ -161,7 +177,7 @@ class OutboundEmailRecipientAdmin(admin.ModelAdmin):
 
 
 @admin.register(OutboundEmailAttachment)
-class OutboundEmailAttachmentAdmin(admin.ModelAdmin):
+class OutboundEmailAttachmentAdmin(LegacyEmailChildAdmin):
     list_display = ["email", "original_filename", "content_type", "size", "checksum"]
     search_fields = ["original_filename", "checksum", "email__subject"]
     raw_id_fields = ["email"]
@@ -175,7 +191,7 @@ class OutboundEmailAttachmentAdmin(admin.ModelAdmin):
 
 
 @admin.register(EmailDeliveryAttempt)
-class EmailDeliveryAttemptAdmin(admin.ModelAdmin):
+class EmailDeliveryAttemptAdmin(LegacyEmailChildAdmin):
     list_display = ["email", "attempt_number", "status", "started_at", "finished_at"]
     list_filter = ["status", "created_at"]
     search_fields = ["email__subject", "error_message", "provider_response"]

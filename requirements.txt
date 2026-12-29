@@ -51,3 +51,7 @@ sentry-sdk[django]==2.19.2
 
 # System monitoring for Telegram error notifications
 psutil==6.1.0
+
+# Flow Mail: binary Office containers and protected XML parsing
+olefile==0.47
+defusedxml==0.7.1

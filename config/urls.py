@@ -9,6 +9,7 @@ from django.conf.urls.static import static
 from apps.policies import flow_views
 
 urlpatterns = [
+    path("internal/mail/v1/", include("apps.flow_mail.urls")),
     path("internal/flow/v1/link-operations/<uuid:operation>/settle/", settle_link),
     path(
         "internal/flow/v1/summaries/links/",

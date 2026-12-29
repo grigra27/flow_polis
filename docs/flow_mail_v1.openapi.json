@@ -1,0 +1,1632 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Flow Mail",
+    "version": "1.0.0",
+    "description": "ТЗ 1.1. Только межсерверные запросы HTTPS. checkReminder выполняется на сервере ЗС и использует собственный ключ."
+  },
+  "servers": [
+    {
+      "url": "/internal/mail/v1"
+    }
+  ],
+  "paths": {
+    "/resolve": {
+      "post": {
+        "operationId": "resolve",
+        "tags": [
+          "onlinepolis"
+        ],
+        "security": [
+          {
+            "executor": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Resolve"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Route"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Отказ в действии",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/uploads": {
+      "post": {
+        "operationId": "upload",
+        "tags": [
+          "onlinepolis"
+        ],
+        "security": [
+          {
+            "executor": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Upload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Отказ в действии",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/drafts": {
+      "post": {
+        "operationId": "prepare",
+        "tags": [
+          "onlinepolis"
+        ],
+        "security": [
+          {
+            "executor": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Draft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Отказ в действии",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/drafts/{group}": {
+      "get": {
+        "operationId": "preview",
+        "tags": [
+          "onlinepolis"
+        ],
+        "security": [
+          {
+            "executor": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Отказ в действии",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/drafts/{group}/confirm": {
+      "post": {
+        "operationId": "confirm",
+        "tags": [
+          "onlinepolis"
+        ],
+        "security": [
+          {
+            "executor": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Confirmation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Confirmation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Отказ в действии",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/drafts/{group}/cancel": {
+      "post": {
+        "operationId": "cancelDraft",
+        "tags": [
+          "onlinepolis"
+        ],
+        "security": [
+          {
+            "executor": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Actor"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancellation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cancellation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Отказ в действии",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/operations/{operation}": {
+      "get": {
+        "operationId": "status",
+        "tags": [
+          "onlinepolis"
+        ],
+        "security": [
+          {
+            "executor": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "operation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Отказ в действии",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/operations/{operation}/cancel": {
+      "post": {
+        "operationId": "cancelOperation",
+        "tags": [
+          "onlinepolis"
+        ],
+        "security": [
+          {
+            "executor": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "operation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Actor"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancellation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cancellation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Отказ в действии",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/files/{upload_id}": {
+      "get": {
+        "operationId": "download",
+        "tags": [
+          "onlinepolis"
+        ],
+        "security": [
+          {
+            "executor": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "bytes",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Отказ в действии",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reminders/{operation}/check": {
+      "post": {
+        "operationId": "checkReminder",
+        "tags": [
+          "onlineservice"
+        ],
+        "security": [
+          {
+            "reminder": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "operation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderCheck"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Permission"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Отказ в действии",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "executor": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "reminder": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Resolve": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "insurer_ref": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "branch_ref": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "mapping_version": {
+            "type": "string"
+          },
+          "purpose": {
+            "const": "quote"
+          }
+        },
+        "required": [
+          "insurer_ref",
+          "branch_ref",
+          "mapping_version",
+          "purpose"
+        ],
+        "examples": [
+          {
+            "insurer_ref": 3,
+            "branch_ref": 8,
+            "mapping_version": "map-r4",
+            "purpose": "quote"
+          }
+        ]
+      },
+      "Route": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "routing_state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "no_rule",
+              "blocked"
+            ]
+          },
+          "route_revision": {
+            "type": "string"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            },
+            "minItems": 0
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            },
+            "minItems": 0
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            },
+            "minItems": 0
+          },
+          "reason_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "routing_state",
+          "route_revision",
+          "to",
+          "cc",
+          "contacts",
+          "reason_code"
+        ],
+        "examples": [
+          {
+            "routing_state": "ready",
+            "route_revision": "route-r7",
+            "to": [
+              "quote@example.invalid"
+            ],
+            "cc": [],
+            "contacts": [
+              "quote@example.invalid"
+            ],
+            "reason_code": ""
+          }
+        ]
+      },
+      "Upload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary"
+          }
+        },
+        "required": [
+          "actor_id",
+          "group_id",
+          "file"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "upload_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 15728640
+          }
+        },
+        "required": [
+          "upload_id",
+          "filename",
+          "media_type",
+          "sha256",
+          "size_bytes"
+        ],
+        "examples": [
+          {
+            "upload_id": "00000000-0000-4000-8000-000000000003",
+            "filename": "request.pdf",
+            "media_type": "application/pdf",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "size_bytes": 36745
+          }
+        ]
+      },
+      "Item": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "request_revision": {
+            "type": "string"
+          },
+          "terms_revision": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "summary_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "request_id",
+          "request_revision",
+          "terms_revision",
+          "position",
+          "summary_id"
+        ]
+      },
+      "FileRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "upload_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "xlsx",
+              "extra"
+            ]
+          },
+          "request_refs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "upload_id",
+          "role",
+          "request_refs"
+        ]
+      },
+      "Operation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "quote",
+              "retry",
+              "resend",
+              "update",
+              "reminder"
+            ]
+          },
+          "insurer_ref": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "branch_ref": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "mapping_version": {
+            "type": "string"
+          },
+          "route_revision": {
+            "type": "string"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            },
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            },
+            "minItems": 0,
+            "maxItems": 10
+          },
+          "override_reason": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileRef"
+            },
+            "minItems": 0
+          },
+          "previous_operation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_event_id": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "",
+              "rejected",
+              "overdue",
+              "terms_changed",
+              "requested_by_insurer",
+              "address_correction",
+              "not_received",
+              "other"
+            ]
+          },
+          "reason_text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "kind",
+          "insurer_ref",
+          "branch_ref",
+          "mapping_version",
+          "route_revision",
+          "to",
+          "cc",
+          "override_reason",
+          "subject",
+          "body",
+          "items",
+          "files",
+          "previous_operation_id",
+          "previous_event_id",
+          "reason_code",
+          "reason_text"
+        ]
+      },
+      "Draft": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "single",
+              "batch_common",
+              "batch_separate"
+            ]
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "group_id",
+          "actor_id",
+          "mode",
+          "operations"
+        ],
+        "examples": [
+          {
+            "group_id": "00000000-0000-4000-8000-000000000001",
+            "actor_id": 7,
+            "mode": "single",
+            "operations": [
+              {
+                "operation_id": "00000000-0000-4000-8000-000000000002",
+                "insurer_ref": 3,
+                "branch_ref": 8,
+                "mapping_version": "map-r4",
+                "kind": "quote",
+                "route_revision": "route-r7",
+                "to": [
+                  "quote@example.invalid"
+                ],
+                "cc": [],
+                "override_reason": "",
+                "subject": "Предложение по заявке №5",
+                "body": "Добрый день! Просим подготовить расчёт.",
+                "items": [
+                  {
+                    "request_id": 5,
+                    "request_revision": "r2",
+                    "terms_revision": "t1",
+                    "position": 1,
+                    "summary_id": null
+                  }
+                ],
+                "files": [
+                  {
+                    "upload_id": "00000000-0000-4000-8000-000000000003",
+                    "role": "pdf",
+                    "request_refs": [
+                      5
+                    ]
+                  },
+                  {
+                    "upload_id": "00000000-0000-4000-8000-000000000004",
+                    "role": "xlsx",
+                    "request_refs": [
+                      5
+                    ]
+                  }
+                ],
+                "previous_operation_id": null,
+                "previous_event_id": "",
+                "reason_code": "",
+                "reason_text": ""
+              }
+            ]
+          }
+        ]
+      },
+      "Totals": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "letters": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "objects": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "insurers": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "bcc": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "letters",
+          "objects",
+          "insurers",
+          "bcc"
+        ]
+      },
+      "PreviewOperation": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "quote",
+              "retry",
+              "resend",
+              "update",
+              "reminder"
+            ]
+          },
+          "insurer_ref": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "branch_ref": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "mapping_version": {
+            "type": "string"
+          },
+          "route_revision": {
+            "type": "string"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            },
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            },
+            "minItems": 0,
+            "maxItems": 10
+          },
+          "override_reason": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "body": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "upload_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "pdf",
+                    "xlsx",
+                    "extra"
+                  ]
+                },
+                "request_refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "minItems": 1
+                },
+                "filename": {
+                  "type": "string"
+                },
+                "media_type": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "size_bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 15728640
+                }
+              },
+              "required": [
+                "upload_id",
+                "role",
+                "request_refs",
+                "filename",
+                "media_type",
+                "sha256",
+                "size_bytes"
+              ]
+            },
+            "minItems": 0
+          },
+          "previous_operation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_event_id": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "",
+              "rejected",
+              "overdue",
+              "terms_changed",
+              "requested_by_insurer",
+              "address_correction",
+              "not_received",
+              "other"
+            ]
+          },
+          "reason_text": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "queued",
+              "sending",
+              "accepted",
+              "partial",
+              "failed",
+              "cancelled",
+              "expired",
+              "unknown"
+            ]
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "mime_size_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 23068672
+          },
+          "bcc_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "kind",
+          "insurer_ref",
+          "branch_ref",
+          "mapping_version",
+          "route_revision",
+          "to",
+          "cc",
+          "override_reason",
+          "subject",
+          "body",
+          "items",
+          "files",
+          "previous_operation_id",
+          "previous_event_id",
+          "reason_code",
+          "reason_text",
+          "state",
+          "message_id",
+          "mime_size_bytes",
+          "bcc_count"
+        ]
+      },
+      "Preview": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "preview_token": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sender": {
+            "type": "string",
+            "format": "email"
+          },
+          "sender_name": {
+            "type": "string"
+          },
+          "reply_to": {
+            "type": "string",
+            "format": "email"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewOperation"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "group_id",
+          "revision",
+          "preview_token",
+          "expires_at",
+          "sender",
+          "sender_name",
+          "reply_to",
+          "totals",
+          "operations"
+        ],
+        "examples": [
+          {
+            "group_id": "00000000-0000-4000-8000-000000000001",
+            "revision": 1,
+            "preview_token": "example-seal",
+            "expires_at": "2026-12-29T12:30:00Z",
+            "sender": "mail@example.invalid",
+            "reply_to": "desk@example.invalid",
+            "sender_name": "Тест",
+            "totals": {
+              "insurers": 1,
+              "objects": 1,
+              "bcc": 1,
+              "letters": 1
+            },
+            "operations": [
+              {
+                "operation_id": "00000000-0000-4000-8000-000000000002",
+                "insurer_ref": 3,
+                "branch_ref": 8,
+                "mapping_version": "map-r4",
+                "kind": "quote",
+                "route_revision": "route-r7",
+                "to": [
+                  "quote@example.invalid"
+                ],
+                "cc": [],
+                "override_reason": "",
+                "subject": "Предложение по заявке №5",
+                "body": "Добрый день! Просим подготовить расчёт.\n\nС уважением, Ассистент\n\nКод запроса: ZS-00000000-0000-4000-8000-000000000002",
+                "items": [
+                  {
+                    "request_id": 5,
+                    "request_revision": "r2",
+                    "terms_revision": "t1",
+                    "position": 1,
+                    "summary_id": null
+                  }
+                ],
+                "files": [
+                  {
+                    "upload_id": "00000000-0000-4000-8000-000000000003",
+                    "filename": "request.pdf",
+                    "media_type": "application/pdf",
+                    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "size_bytes": 36745,
+                    "role": "pdf",
+                    "request_refs": [
+                      5
+                    ]
+                  },
+                  {
+                    "upload_id": "00000000-0000-4000-8000-000000000004",
+                    "filename": "answer.xlsx",
+                    "media_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size_bytes": 36745,
+                    "role": "xlsx",
+                    "request_refs": [
+                      5
+                    ]
+                  }
+                ],
+                "previous_operation_id": null,
+                "previous_event_id": "",
+                "reason_code": "",
+                "reason_text": "",
+                "state": "draft",
+                "message_id": "<zs.00000000-0000-4000-8000-000000000002@example.invalid>",
+                "mime_size_bytes": 111376,
+                "bcc_count": 1
+              }
+            ]
+          }
+        ]
+      },
+      "Confirm": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "preview_token": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "acknowledged_totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Totals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "actor_id",
+          "revision",
+          "preview_token",
+          "idempotency_key",
+          "acknowledged_totals"
+        ],
+        "examples": [
+          {
+            "actor_id": 7,
+            "revision": 1,
+            "preview_token": "example-seal",
+            "idempotency_key": "00000000-0000-4000-8000-000000000005",
+            "acknowledged_totals": null
+          }
+        ]
+      },
+      "Confirmation": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued"
+            ]
+          }
+        },
+        "required": [
+          "group_id",
+          "state"
+        ],
+        "examples": [
+          {
+            "group_id": "00000000-0000-4000-8000-000000000001",
+            "state": "queued"
+          }
+        ]
+      },
+      "Actor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "actor_id"
+        ],
+        "examples": [
+          {
+            "actor_id": 7
+          }
+        ]
+      },
+      "Cancellation": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "examples": [
+          {
+            "state": "cancelled"
+          }
+        ]
+      },
+      "Result": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "queued",
+              "sending",
+              "accepted",
+              "partial",
+              "failed",
+              "cancelled",
+              "expired",
+              "unknown"
+            ]
+          },
+          "change_seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "format": "email"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "to",
+                    "cc"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "accepted",
+                    "rejected",
+                    "unknown",
+                    "not_sent"
+                  ]
+                },
+                "code": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "address",
+                "role",
+                "state",
+                "code"
+              ]
+            },
+            "minItems": 0
+          },
+          "copy_status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "state",
+          "change_seq",
+          "changed_at",
+          "message_id",
+          "reason_code",
+          "recipients",
+          "copy_status"
+        ],
+        "examples": [
+          {
+            "operation_id": "00000000-0000-4000-8000-000000000002",
+            "state": "accepted",
+            "change_seq": 4,
+            "changed_at": "2026-12-29T12:02:07Z",
+            "message_id": "<zs.00000000-0000-4000-8000-000000000002@example.invalid>",
+            "reason_code": "",
+            "recipients": [
+              {
+                "role": "to",
+                "address": "quote@example.invalid",
+                "state": "accepted",
+                "code": 250
+              }
+            ],
+            "copy_status": "accepted"
+          }
+        ]
+      },
+      "ReminderCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "actor_id",
+          "operation_id"
+        ],
+        "examples": [
+          {
+            "actor_id": 7,
+            "operation_id": "00000000-0000-4000-8000-000000000002"
+          }
+        ]
+      },
+      "Permission": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowed"
+        ],
+        "examples": [
+          {
+            "allowed": false
+          }
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "examples": [
+          {
+            "code": "rule_unavailable"
+          }
+        ]
+      }
+    }
+  }
+}

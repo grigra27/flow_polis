@@ -61,6 +61,8 @@ def _one_reply_event(event, hint):
     path = getattr(getattr(record, "request", None), "path", "")
     return any(
         ("/digital-employees/billy/" in value and "/one-reply/" in value)
+        or "/internal/mail/" in value
+        or "apps.flow_mail." in value
         or "/address-book/" in value
         or "apps.address_book." in value
         for value in (request.get("url"), event.get("transaction"), path)
@@ -202,6 +204,7 @@ INSTALLED_APPS = [
     "apps.address_book",
     "apps.policies",
     "apps.communications",
+    "apps.flow_mail",
     "apps.reports",
     "apps.analytics",
     "apps.billing",
@@ -593,3 +596,30 @@ DIGITAL_EMPLOYEES = {
         "avatar": "billing/observer/billy.svg",
     },
 }
+
+# Flow Mail v1: independent gates. Reading old results never enables a send.
+FLOW_MAIL_API_ENABLED = config("FLOW_MAIL_API_ENABLED", default=False, cast=bool)
+FLOW_MAIL_CONFIRM_ENABLED = config(
+    "FLOW_MAIL_CONFIRM_ENABLED", default=False, cast=bool
+)
+FLOW_MAIL_SEND_ENABLED = config("FLOW_MAIL_SEND_ENABLED", default=False, cast=bool)
+FLOW_MAIL_API_TOKEN = get_runtime_config("FLOW_MAIL_API_TOKEN")
+FLOW_MAIL_CHECK_TOKEN = get_runtime_config("FLOW_MAIL_CHECK_TOKEN")
+FLOW_MAIL_ALLOWED_BCC = get_runtime_config("FLOW_MAIL_ALLOWED_BCC")
+FLOW_MAIL_CHECK_BASE_URL = config("FLOW_MAIL_CHECK_BASE_URL", default=FLOW_ZS_BASE_URL)
+FLOW_MAIL_SCOPE_TOKENS = {
+    scope: get_runtime_config("FLOW_MAIL_" + scope.upper() + "_TOKEN")
+    for scope in ("resolve", "upload", "prepare", "confirm", "read", "cancel")
+}
+FLOW_MAIL_REQUESTS_PER_MINUTE = config(
+    "FLOW_MAIL_REQUESTS_PER_MINUTE", default=3000, cast=int
+)
+if FLOW_MAIL_API_ENABLED:
+    CELERY_BEAT_SCHEDULE = {
+        **globals().get("CELERY_BEAT_SCHEDULE", {}),
+        "flow-mail-recover": {
+            "task": "apps.flow_mail.tasks.recover",
+            "schedule": 60.0,
+            "options": {"queue": "flow_mail", "expires": 60},
+        },
+    }

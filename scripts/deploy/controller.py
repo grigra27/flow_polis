@@ -889,7 +889,81 @@ class Controller:
             with contextlib.suppress(Exception):
                 self.docker("rm", "-f", name)
 
-    def switch(self, override=None):
+    def managed_proxy(self):
+        """Preserve a separately provisioned listener during application-only releases."""
+        approval = self.paths.control / "preserve-nginx.json"
+        if not approval.exists() and not approval.is_symlink():
+            proxy = self.container("nginx", missing_ok=True) or {}
+            networks = proxy.get("NetworkSettings", {}).get("Networks") or {}
+            require(
+                "flow-lite-gateway-edge" not in networks,
+                "Missing managed proxy approval",
+            )
+            return None
+        expected = self.read_json(approval)
+        proxy = self.container("nginx")
+        labels = proxy["Config"].get("Labels") or {}
+        networks = proxy["NetworkSettings"]["Networks"]
+        edge = networks.get("flow-lite-gateway-edge") or {}
+        frontend = networks.get("insurance_broker_frontend") or {}
+        require(
+            proxy["State"]["Status"] == "running"
+            and proxy["State"].get("Health", {}).get("Status") == "healthy"
+            and labels.get("com.docker.compose.project") == "insurance_broker"
+            and labels.get("com.docker.compose.service") == "nginx"
+            and set(networks) == {"insurance_broker_frontend", "flow-lite-gateway-edge"}
+            and edge.get("NetworkID")
+            and edge.get("IPAddress")
+            and frontend.get("NetworkID"),
+            "Managed proxy topology changed",
+        )
+        # Run only fixed commands against the approved proxy, never inside a new app.
+        actual = {
+            "container": proxy["Id"],
+            "image": proxy["Image"],
+            "edge": edge["NetworkID"],
+            "address": edge["IPAddress"],
+            "frontend": frontend["NetworkID"],
+            "sources": self.source_hashes(),
+        }
+        require(
+            isinstance(expected, dict)
+            and set(expected) == set(actual) | {"listener"}
+            and isinstance(expected.get("listener"), str)
+            and all(expected.get(k) == v for k, v in actual.items())
+            and self.image(proxy["Config"]["Image"])["Id"] == proxy["Image"],
+            "Managed proxy identity changed",
+        )
+        files = (
+            "/etc/nginx/nginx.conf",
+            "/etc/nginx/conf.d/default.conf",
+            "/etc/nginx/conf.d/flow-lite.conf",
+        )
+        sums = (
+            self.docker(
+                "exec", proxy["Id"], "sha256sum", *files, capture=True, timeout=15
+            )
+            .decode("ascii")
+            .splitlines()
+        )
+        wanted = [
+            actual["sources"]["nginx/nginx.conf"],
+            actual["sources"]["nginx/default.conf"],
+            expected["listener"],
+        ]
+        require(
+            len(sums) == len(files)
+            and all(
+                row.split() == [digest, name]
+                for row, digest, name in zip(sums, wanted, files)
+            )
+            and re.fullmatch(r"[0-9a-f]{64}", wanted[-1]),
+            "Managed proxy configuration changed",
+        )
+        return proxy["Id"]
+
+    def switch(self, override=None, *, proxy=None):
+        require(self.managed_proxy() == proxy, "Proxy changed before switch")
         self.compose(
             "up",
             "-d",
@@ -904,24 +978,29 @@ class Controller:
             *APP_SERVICES,
             override=override,
         )
-        self.compose(
-            "up",
-            "-d",
-            "--no-deps",
-            "--no-build",
-            "--pull",
-            "never",
-            "--force-recreate",
-            "--wait",
-            "--wait-timeout",
-            "90",
-            "nginx",
-            override=override,
-        )
+        if proxy is None:
+            self.compose(
+                "up",
+                "-d",
+                "--no-deps",
+                "--no-build",
+                "--pull",
+                "never",
+                "--force-recreate",
+                "--wait",
+                "--wait-timeout",
+                "90",
+                "nginx",
+                override=override,
+            )
+        else:
+            require(self.managed_proxy() == proxy, "Proxy changed during switch")
         self.compose("exec", "-T", "--interactive=false", "nginx", "nginx", "-t")
         self.compose(
             "exec", "-T", "--interactive=false", "nginx", "nginx", "-s", "reload"
         )
+        if proxy is not None:
+            require(self.managed_proxy() == proxy, "Proxy changed during reload")
 
     def verify_services(self, images):
         states = {}
@@ -1004,6 +1083,7 @@ class Controller:
                 or current["Image"] in (old_id, state.get("new_image_id")),
                 "Refusing to change an unrelated release",
             )
+        proxy = self.managed_proxy() if state.get("activated") else None
         for service, old_id in snapshot["images"].items():
             self.docker("image", "tag", old_id, f"insurance_broker_{service}:latest")
         if state.get("activated"):
@@ -1017,7 +1097,7 @@ class Controller:
                     }
                 },
             )
-            self.switch(override)
+            self.switch(override, proxy=proxy)
             self.verify_services(snapshot["images"])
         self.write_json(release / "state.json", {"status": "rolled_back"})
         return {
@@ -1042,6 +1122,9 @@ class Controller:
             sha256(release / "image.tar") == metadata["sanitized_sha256"],
             "Stored image checksum mismatch",
         )
+        proxy = self.managed_proxy()
+        if proxy is not None:
+            self.docker("exec", proxy, "nginx", "-t", timeout=15)
         self.snapshot(release, run_id)
         try:
             self.docker(
@@ -1065,7 +1148,7 @@ class Controller:
             )
             state.update(status="activating", activated=True)
             self.write_json(release / "state.json", state)
-            self.switch()
+            self.switch(proxy=proxy)
             services = self.verify_services(
                 {service: image_id for service in APP_SERVICES}
             )
@@ -1115,6 +1198,7 @@ class Controller:
                 "Revoke OneReply before changing releases",
             )
             if request.operation == "status":
+                self.managed_proxy()
                 return {
                     "ok": True,
                     "protocol": 1,

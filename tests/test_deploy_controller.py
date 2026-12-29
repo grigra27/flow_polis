@@ -512,3 +512,193 @@ def test_unknown_release_rollback_is_a_noop(setup):
         == "nothing_to_restore"
     )
     assert docker.images == docker.original
+
+
+def enable_managed_proxy(instance, docker):
+    """Synthetic, separately approved proxy. No running gateway is required."""
+    marker = instance.paths.control / "preserve-nginx.json"
+    policy = {
+        "container": "proxy-1",
+        "image": "infra-nginx",
+        "edge": "private-edge",
+        "address": "192.0.2.2",
+        "frontend": "staff-network",
+        "listener": hashlib.sha256(b"fixture listener").hexdigest(),
+        "sources": instance.source_hashes(),
+    }
+    marker.write_text(json.dumps(policy))
+    state = {
+        "Id": "proxy-1",
+        "Image": "infra-nginx",
+        "Config": {
+            "Image": "nginx:alpine",
+            "Labels": {
+                "com.docker.compose.service": "nginx",
+                "com.docker.compose.project": "insurance_broker",
+            },
+        },
+        "NetworkSettings": {
+            "Networks": {
+                "flow-lite-gateway-edge": {
+                    "NetworkID": "private-edge",
+                    "IPAddress": "192.0.2.2",
+                },
+                "insurance_broker_frontend": {"NetworkID": "staff-network"},
+            }
+        },
+        "State": {"Status": "running", "Health": {"Status": "healthy"}},
+    }
+    runtime = {"listener": policy["listener"], "tag": "infra-nginx", "proxy": state}
+
+    def runner(args, *, capture=False, timeout=240):
+        cmd = args[3:]
+        if cmd == ["inspect", "insurance_broker_nginx"]:
+            return json.dumps([state]).encode()
+        if cmd[:1] == ["ps"] and "name=^/insurance_broker_nginx$" in cmd:
+            return b"proxy-1"
+        if cmd == ["image", "inspect", "nginx:alpine"]:
+            return json.dumps([{"Id": runtime["tag"]}]).encode()
+        if cmd[:2] == ["exec", "proxy-1"]:
+            docker.calls.append(list(args))
+            if cmd[2:] == ["nginx", "-t"]:
+                docker.failure("proxy_preflight")
+                return b""
+            assert cmd[2:] == [
+                "sha256sum",
+                "/etc/nginx/nginx.conf",
+                "/etc/nginx/conf.d/default.conf",
+                "/etc/nginx/conf.d/flow-lite.conf",
+            ]
+            digests = [
+                policy["sources"]["nginx/nginx.conf"],
+                policy["sources"]["nginx/default.conf"],
+                runtime["listener"],
+            ]
+            return "".join(
+                f"{value}  {name}\n" for value, name in zip(digests, cmd[3:])
+            ).encode()
+        if cmd[:1] == ["compose"] and cmd[-2:] == ["-s", "reload"]:
+            docker.failure("reload")
+        return docker(args, capture=capture, timeout=timeout)
+
+    instance.runner = runner
+    return marker, runtime
+
+
+def test_managed_nginx_survives_activation_and_rollback(setup):
+    instance, docker, request, release = uploaded(setup)
+    marker, _ = enable_managed_proxy(instance, docker)
+    approved = marker.read_bytes()
+    assert "listener" not in json.dumps(
+        instance.execute(controller.parse_request(["status"]))
+    )
+    assert (
+        instance.execute(controller.parse_request(["activate", RUN]))["status"]
+        == "verified"
+    )
+    assert (
+        instance.execute(controller.parse_request(["rollback", RUN]))["status"]
+        == "rolled_back"
+    )
+    assert marker.read_bytes() == approved
+    ups = [call for call in docker.calls if "up" in call]
+    assert len(ups) == 2
+    assert all(call[-3:] == list(controller.APP_SERVICES) for call in ups)
+    assert sum(call[-2:] == ["-s", "reload"] for call in docker.calls) == 2
+    assert not any("network" in call or "down" in call for call in docker.calls)
+    assert docker.images == docker.original
+
+
+@pytest.mark.parametrize("failure", ["app_up", "reload", "http"])
+def test_managed_proxy_recovers_application_without_recreating_nginx(setup, failure):
+    instance, docker, request, release = uploaded(setup)
+    enable_managed_proxy(instance, docker)
+    docker.fail = failure
+    with pytest.raises(controller.DeploymentError, match="restored"):
+        instance.execute(controller.parse_request(["activate", RUN]))
+    assert docker.images == docker.original
+    assert instance.read_json(release / "state.json")["status"] == "rolled_back"
+    assert not any("up" in call and call[-1] == "nginx" for call in docker.calls)
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "marker",
+        "symlink",
+        "permissions",
+        "container",
+        "image",
+        "network",
+        "address",
+        "listener",
+        "tag",
+        "site",
+        "health",
+        "proxy_preflight",
+    ],
+)
+def test_changed_managed_proxy_stops_before_migrations(setup, problem):
+    instance, docker, request, release = uploaded(setup)
+    marker, live = enable_managed_proxy(instance, docker)
+    proxy = live["proxy"]
+    if problem == "marker":
+        marker.unlink()
+    elif problem == "symlink":
+        marker.rename(marker.with_suffix(".save"))
+        marker.symlink_to(marker.with_suffix(".save"))
+    elif problem == "permissions":
+        marker.chmod(0o666)
+    elif problem == "container":
+        proxy["Id"] = "new"
+    elif problem == "image":
+        proxy["Image"] = "unknown"
+    elif problem == "network":
+        del proxy["NetworkSettings"]["Networks"]["flow-lite-gateway-edge"]
+    elif problem == "address":
+        proxy["NetworkSettings"]["Networks"]["flow-lite-gateway-edge"][
+            "IPAddress"
+        ] = "192.0.2.3"
+    elif problem in ("listener", "tag"):
+        live[problem] = "changed"
+    elif problem == "site":
+        (instance.paths.project / "nginx/default.conf").write_text("different site")
+    elif problem == "health":
+        proxy["State"]["Health"]["Status"] = "unhealthy"
+    else:
+        docker.fail = problem
+    with pytest.raises(controller.DeploymentError):
+        instance.execute(controller.parse_request(["activate", RUN]))
+    assert not (release / "snapshot.json").exists()
+    assert docker.images == docker.original
+    assert not any(
+        "up" in call or "load" in call or "migrate" in call for call in docker.calls
+    )
+
+
+def test_managed_listener_change_during_switch_never_recreates_proxy(setup):
+    instance, docker, _, _ = setup
+    _, live = enable_managed_proxy(instance, docker)
+    runner = instance.runner
+
+    def changed_after_up(args, **kwargs):
+        data = runner(args, **kwargs)
+        if "up" in args:
+            live["listener"] = hashlib.sha256(b"unexpected replacement").hexdigest()
+        return data
+
+    instance.runner = changed_after_up
+    for service in controller.APP_SERVICES:
+        docker.tags[f"insurance_broker_{service}:latest"] = docker.original[service]
+    proxy = instance.managed_proxy()
+    with pytest.raises(controller.DeploymentError, match="configuration changed"):
+        instance.switch(proxy=proxy)
+    assert any("up" in call for call in docker.calls)
+    assert not any("up" in call and call[-1] == "nginx" for call in docker.calls)
+    assert not any(call[-2:] == ["-s", "reload"] for call in docker.calls)
+
+
+def test_normal_proxy_without_managed_listener_keeps_original_behavior(setup):
+    instance, docker, _, _ = uploaded(setup)
+    instance.execute(controller.parse_request(["activate", RUN]))
+    assert any("up" in call and call[-1] == "nginx" for call in docker.calls)

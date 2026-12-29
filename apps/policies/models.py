@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from .property_kinds import PropertyKind, compatible, original_dfa, seized_defaults
 from django.conf import settings
 from django.db import models
@@ -516,6 +518,24 @@ class Policy(TimeStampedModel):
             )
 
         return rates_by_year
+
+
+def invoice_deadline_for_due_date(due_date):
+    """Плановый срок запроса счёта для биллинга и чтения графика."""
+    return due_date - timedelta(weeks=2)
+
+
+def billing_eligible_q():
+    """Неоплаченный очередной взнос для операционного списка биллинга."""
+    return (
+        Q(
+            paid_date__isnull=True,
+            policy__policy_active=True,
+            policy__broker_participation=True,
+        )
+        & ~Q(year_number=1, installment_number=1)
+        & ~dfa_deactivated_payments_q()
+    )
 
 
 class PaymentScheduleQuerySet(models.QuerySet):

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -7,7 +7,12 @@ from django.db.models.functions import ExtractMonth, ExtractYear
 from django.utils import timezone
 
 from apps.insurers.models import Branch, Insurer
-from apps.policies.models import PaymentSchedule, dfa_deactivated_payments_q
+from apps.policies.models import (
+    PaymentSchedule,
+    billing_eligible_q,
+    dfa_deactivated_payments_q,
+    invoice_deadline_for_due_date,
+)
 
 from .models import (
     BillingPeriod,
@@ -86,10 +91,6 @@ def add_months(value, months):
     year = value.year + month_index // 12
     month = month_index % 12 + 1
     return date(year, month, 1)
-
-
-def invoice_deadline_for_due_date(due_date):
-    return due_date - timedelta(weeks=2)
 
 
 def parse_period_code(code):
@@ -178,15 +179,10 @@ def sync_period(year, month):
 
     payments = list(
         PaymentSchedule.objects.filter(
+            billing_eligible_q(),
             due_date__gte=period.starts_on,
             due_date__lte=period.ends_on,
-            paid_date__isnull=True,
-            policy__policy_active=True,
-            policy__broker_participation=True,
-        )
-        .exclude(FIRST_YEAR_FIRST_INSTALLMENT_FILTER)
-        .exclude(dfa_deactivated_payments_q())
-        .values("id", "due_date")
+        ).values("id", "due_date")
     )
     payment_ids = [payment["id"] for payment in payments]
 

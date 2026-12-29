@@ -10,6 +10,7 @@ from django.db.models import Min
 from django.conf import settings
 from django.utils import timezone
 
+from ...access import valid_config
 from ...models import Operation, Diagnostic
 from ...worker import reconcile, recover_jobs, reminder_endpoint
 from ...api import SCOPES, scope_token
@@ -42,7 +43,8 @@ class Command(BaseCommand):
             try:
                 profile()
                 ready = (
-                    all(scope_token(scope) for scope in SCOPES)
+                    valid_config()
+                    and all(scope_token(scope) for scope in SCOPES)
                     and reminder_endpoint()
                     and settings.FLOW_MAIL_REQUESTS_PER_MINUTE > 0
                     and settings.COMMUNICATIONS_SMTP_HOST

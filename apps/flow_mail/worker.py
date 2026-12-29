@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.db.models import F, Q
 import requests
 
-from . import files, routing, transport
+from . import access, files, routing, transport
 from .common import Problem, require, sha
 from .models import Diagnostic, Operation, Draft
 from .service import ordered, record, sealing, wire
@@ -40,7 +40,7 @@ def reminder_endpoint():
     return endpoint
 
 
-def check_reminder(op):
+def _check_permission(op, resource):
     endpoint = reminder_endpoint()
     if not endpoint:
         return False
@@ -49,7 +49,7 @@ def check_reminder(op):
         with requests.Session() as session:
             session.trust_env = False
             response = session.post(
-                f"{endpoint}/internal/mail/v1/reminders/{op.operation_id}/check",
+                f"{endpoint}/internal/mail/v1/{resource}/{op.operation_id}/check",
                 json={
                     "actor_id": op.draft.actor_id,
                     "operation_id": str(op.operation_id),
@@ -59,11 +59,24 @@ def check_reminder(op):
                 verify=True,
                 allow_redirects=False,
             )
+            if response.status_code != 200:
+                return False
+            data = response.json()
             return (
-                response.status_code == 200 and response.json().get("allowed") is True
+                isinstance(data, dict)
+                and set(data) == {"allowed"}
+                and data["allowed"] is True
             )
     except Exception:
         return False
+
+
+def check_reminder(op):
+    return _check_permission(op, "reminders")
+
+
+def check_operation(op):
+    return _check_permission(op, "operations")
 
 
 def locked(operation_id):
@@ -103,6 +116,9 @@ def claim(operation_id):
         alert(op)
         return None
     if not settings.FLOW_MAIL_SEND_ENABLED or not settings.FLOW_MAIL_API_ENABLED:
+        return None
+    if not access.can_send(op.draft.actor_id):
+        record(op, "cancelled", "owner_only")
         return None
     record(op, "sending")
     return op
@@ -232,6 +248,7 @@ def preflight(op):
         "profile_changed",
         409,
     )
+    access.check_recipients(op)
     routing.check_route(op.inputs)
     raw = wire(draft, op.preview, op.message_id, files.frozen_files(op))
     require(sha(raw) == op.wire_hash, "mime_changed", 409)
@@ -239,6 +256,10 @@ def preflight(op):
         allowed = check_reminder(op)
         op.checked_at = timezone.now()
         require(allowed, "reminder_not_allowed", 409)
+    elif settings.FLOW_MAIL_OWNER_ONLY:
+        allowed = check_operation(op)
+        op.checked_at = timezone.now()
+        require(allowed, "operation_not_allowed", 409)
     return raw
 
 
@@ -248,7 +269,18 @@ def process(operation_id):
         return "skipped"
     try:
         raw = preflight(op)
-        require(settings.FLOW_MAIL_SEND_ENABLED, "sending_disabled", 503)
+        require(
+            settings.FLOW_MAIL_API_ENABLED and settings.FLOW_MAIL_SEND_ENABLED,
+            "sending_disabled",
+            503,
+        )
+        require(access.can_send(op.draft.actor_id), "owner_only", 409)
+        require(op.draft.profile == routing.profile(), "profile_changed", 409)
+        bcc = (
+            [settings.COMMUNICATIONS_BCC_EMAILS.strip()]
+            if op.preview["bcc_count"]
+            else []
+        )
         # The checked instant must be the same one recorded for this attempt.
         started = timezone.now()
         require(started < op.start_by, "start_expired", 410)
@@ -267,19 +299,22 @@ def process(operation_id):
             return current.state
     # Commit the irreversible boundary before submitting even a single byte.
     if not Operation.objects.filter(
-        pk=op.pk, state="sending", smtp_started_at=None, start_by__gt=started
+        pk=op.pk,
+        draft__actor_id=op.draft.actor_id,
+        state="sending",
+        smtp_started_at=None,
+        start_by__gt=started,
     ).update(smtp_started_at=started, checked_at=op.checked_at):
         return "skipped"
     result = None
     try:
         result = transport.submit(
             raw,
+            actor_id=op.draft.actor_id,
             sender=op.draft.profile["sender"],
             to=op.preview["to"],
             cc=op.preview["cc"],
-            bcc=[settings.COMMUNICATIONS_BCC_EMAILS.strip()]
-            if op.preview["bcc_count"]
-            else [],
+            bcc=bcc,
         )
         return finish(operation_id, result)
     except Exception:
@@ -325,7 +360,9 @@ def recover_jobs(now=None):
                     record(op, "expired", "preview_expired")
     if settings.FLOW_MAIL_SEND_ENABLED and settings.FLOW_MAIL_API_ENABLED:
         keys = list(
-            Operation.objects.filter(state="queued", start_by__gt=now)
+            access.publishable(
+                Operation.objects.filter(state="queued", start_by__gt=now)
+            )
             .filter(
                 Q(published_at=None) | Q(published_at__lt=now - timedelta(minutes=1))
             )

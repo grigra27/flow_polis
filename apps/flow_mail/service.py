@@ -10,7 +10,7 @@ from django.db import transaction, IntegrityError
 from django.utils import timezone
 
 from apps.communications.models import MailAccount, OutboundEmail
-from . import history, files, routing
+from . import access, history, files, routing
 from .common import Problem, digest, exact, ident, number, require, sha, sign
 from .models import Draft, Enclosure, Event, Item, Operation
 
@@ -405,6 +405,7 @@ def confirm(group, data):
         .first()
     )
     require(draft, "not_found", 404)
+    require(access.can_send(draft.actor_id), "owner_only", 409)
     fingerprint = digest(data)
     response = {"group_id": str(draft.pk), "state": "queued"}
     if draft.confirmed_at:
@@ -433,6 +434,8 @@ def confirm(group, data):
     )
     require(draft.seal == sealing(draft, operations), "preview_changed", 409)
     require(draft.profile == routing.profile(), "profile_changed", 409)
+    for op in operations:
+        access.check_recipients(op)
     pairs = history.lock_pairs(history.pairs([o.inputs for o in operations]))
     history.check_history(operations, pairs)
     checks = _GroupChecks()

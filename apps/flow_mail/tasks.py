@@ -7,6 +7,7 @@ from celery import shared_task
 from django.conf import settings
 from django.utils import timezone
 
+from .access import publishable
 from .models import Operation, Diagnostic
 
 logger = logging.getLogger(__name__)
@@ -18,8 +19,10 @@ def publish_group(keys):
         return
     published = []
     try:
-        queued = Operation.objects.filter(
-            operation_id__in=keys, state="queued", start_by__gt=timezone.now()
+        queued = publishable(
+            Operation.objects.filter(
+                operation_id__in=keys, state="queued", start_by__gt=timezone.now()
+            )
         )
         available = set(map(str, queued.values_list("operation_id", flat=True)))
         # A delayed broker should not incur 100 sequential waits. The minute

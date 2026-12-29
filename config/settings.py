@@ -603,6 +603,31 @@ FLOW_MAIL_CONFIRM_ENABLED = config(
     "FLOW_MAIL_CONFIRM_ENABLED", default=False, cast=bool
 )
 FLOW_MAIL_SEND_ENABLED = config("FLOW_MAIL_SEND_ENABLED", default=False, cast=bool)
+
+
+def _mail_owner_settings(flag, actor):
+    # A malformed pilot configuration must never grant unrestricted sending.
+    # Keep previews and the rest of the application available to employees.
+    if flag.lower() in ("false", "0", "off", "no"):
+        return False, None
+    if (
+        flag.lower() in ("true", "1", "on", "yes")
+        and 1 <= len(actor) <= 19
+        and actor.isascii()
+        and actor.isdecimal()
+        and not actor.startswith("0")
+        and int(actor) < 2**63
+    ):
+        return True, int(actor)
+    return True, None
+
+
+FLOW_MAIL_OWNER_ONLY, FLOW_MAIL_OWNER_ID = _mail_owner_settings(
+    get_runtime_config(
+        "FLOW_MAIL_OWNER_ONLY", "true" if FLOW_MAIL_SEND_ENABLED else "false"
+    ),
+    get_runtime_config("FLOW_MAIL_OWNER_ID"),
+)
 FLOW_MAIL_API_TOKEN = get_runtime_config("FLOW_MAIL_API_TOKEN")
 FLOW_MAIL_CHECK_TOKEN = get_runtime_config("FLOW_MAIL_CHECK_TOKEN")
 FLOW_MAIL_ALLOWED_BCC = get_runtime_config("FLOW_MAIL_ALLOWED_BCC")

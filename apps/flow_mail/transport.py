@@ -3,14 +3,18 @@ import hashlib
 import smtplib
 import ssl
 from datetime import datetime, timezone
+from email.charset import BASE64, Charset
 from email.message import EmailMessage
+from email.parser import BytesHeaderParser
 from email.policy import SMTP
 from email.utils import format_datetime, formataddr
+from itertools import repeat
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 
+from .access import can_send
 from .attachments import MAX_FILE_BYTES, validate_file
 
 MAX_MIME_BYTES = 22 * 1024 * 1024
@@ -28,6 +32,45 @@ def _check_addresses(addresses):
             validate_email(address)
         except ValidationError:
             raise ValueError("invalid_recipient") from None
+
+
+def _exact_subject(raw, subject):
+    """Repair RFC 2047 folding only if the serialized Subject changed."""
+    end = raw.find(b"\r\n\r\n")
+    if end < 0:
+        raise ValueError("invalid_header")
+
+    def decoded(header):
+        fields = BytesHeaderParser(policy=SMTP).parsebytes(header + b"\r\n\r\n")
+        values = fields.get_all("Subject", [])
+        if len(values) != 1:
+            raise ValueError("invalid_header")
+        return str(values[0])
+
+    header = raw[:end]
+    if decoded(header) == subject:
+        return raw
+
+    # A space before a folded encoded word can also occur inside that word.
+    # Encode every character, including spaces, on UTF-8 character boundaries.
+    # The first line is at most 9 + 64 bytes, each continuation at most 1 + 64.
+    charset = Charset("utf-8")
+    charset.header_encoding = BASE64
+    words = charset.header_encode_lines(subject, repeat(64))
+    lines = header.split(b"\r\n")
+    first = next(
+        (i for i, line in enumerate(lines) if line.startswith(b"Subject:")), None
+    )
+    if first is None:
+        raise ValueError("invalid_header")
+    stop = first + 1
+    while stop < len(lines) and lines[stop].startswith((b" ", b"\t")):
+        stop += 1
+    lines[first:stop] = [b"Subject: " + "\r\n ".join(words).encode("ascii")]
+    header = b"\r\n".join(lines)
+    if decoded(header) != subject:
+        raise ValueError("invalid_header")
+    return b"".join((header, memoryview(raw)[end:]))
 
 
 def build_message(
@@ -105,6 +148,8 @@ def build_message(
         raw = b"".join(parts)
     else:
         raw = msg.as_bytes()
+    if len(raw) <= MAX_MIME_BYTES:
+        raw = _exact_subject(raw, subject)
     if len(raw) > MAX_MIME_BYTES:
         raise ValueError("mime_too_large")
     return raw
@@ -138,7 +183,7 @@ def _connect():
         raise
 
 
-def submit(raw, *, sender, to, cc, bcc):
+def submit(raw, *, sender, to, cc, bcc, actor_id=None):
     """RCPT success becomes mail acceptance only after final positive DATA."""
     envelope = (("to", to), ("cc", cc), ("bcc", bcc))
     rows = [
@@ -167,6 +212,8 @@ def submit(raw, *, sender, to, cc, bcc):
 
     if not getattr(settings, "FLOW_MAIL_SEND_ENABLED", False):
         return result("failed", "sending_disabled")
+    if not can_send(actor_id):
+        return result("failed", "owner_only")
     if not raw or len(raw) > MAX_MIME_BYTES:
         return result("failed", "invalid_mime_size")
     if not to or len(to) > 10 or len(cc) > 10 or len(bcc) > 1:

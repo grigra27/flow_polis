@@ -73,6 +73,33 @@ class Checks(TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 validate_file(name, data)
 
+    def test_folded_subject_preserves_visible_spaces_and_other_parts(self):
+        original = pdf()
+        fields = dict(
+            sender="sender@example.invalid",
+            sender_name="Тест",
+            reply_to="sender@example.invalid",
+            to=["preview@example.invalid"],
+            cc=[],
+            subject="заявка TEST-101 - Ветка - Test 1 ХХ - 2 года",
+            body="Тело письма",
+            message_id="<synthetic@example.invalid>",
+            files=[("Тестовое вложение.pdf", original)],
+            date=datetime(2026, 7, 1, tzinfo=timezone.utc),
+        )
+        raw = transport.build_message(**fields)
+        msg = BytesParser(policy=policy.default).parsebytes(raw)
+        self.assertEqual(str(msg["Subject"]), fields["subject"])
+        self.assertEqual(str(msg["Message-ID"]), fields["message_id"])
+        self.assertIsNone(msg.get("Bcc"))
+        part = next(msg.iter_attachments())
+        self.assertEqual(part.get_filename(), fields["files"][0][0])
+        self.assertEqual(part.get_payload(decode=True), original)
+        self.assertEqual(transport.build_message(**fields), raw)
+        with patch.object(transport, "MAX_MIME_BYTES", len(raw) - 1):
+            with self.assertRaisesRegex(ValueError, "mime_too_large"):
+                transport.build_message(**fields)
+
     def test_mime_deterministic_and_no_blind_address(self):
         original = pdf()
         fields = dict(

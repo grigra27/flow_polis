@@ -11,7 +11,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from apps.accounts.context_processors import can_view_digital_employees
+from apps.accounts.context_processors import can_manage_digital_employees
 from apps.communications.services import _get_default_bcc_addresses
 from apps.core.date_utils import previous_business_day
 from ..mail_builders import build_alliance_forward_email_payload
@@ -185,7 +185,9 @@ def forward_letter(task):
 
 def project(cfg, kind, *, preflight=False):
     user = get_user_model().objects.get(pk=cfg["owner"])
-    need(can_view_digital_employees(user) and user.is_superuser and handover.enabled())
+    need(
+        can_manage_digital_employees(user) and user.is_superuser and handover.enabled()
+    )
     pk = cfg[kind]
     need(pk is not None)
     period, rows = observe_month(

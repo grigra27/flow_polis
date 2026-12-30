@@ -3,11 +3,13 @@ from django.conf import settings
 
 def can_view_digital_employees(user):
     return (
-        settings.DIGITAL_EMPLOYEES_ENABLED
-        and user.is_authenticated
-        and user.is_active
-        and (user.is_staff or user.is_superuser)
+        settings.DIGITAL_EMPLOYEES_ENABLED and user.is_authenticated and user.is_active
     )
+
+
+def can_manage_digital_employees(user):
+    """Рабочие действия и технические разделы сохраняют исходный допуск."""
+    return can_view_digital_employees(user) and (user.is_staff or user.is_superuser)
 
 
 def user_permissions(request):
@@ -24,6 +26,7 @@ def user_permissions(request):
     user = request.user
     return {
         "can_view_digital_employees": can_view_digital_employees(user),
+        "can_manage_digital_employees": can_manage_digital_employees(user),
         "is_admin": user.is_authenticated and user.is_staff,
         "is_regular_user": user.is_authenticated and not user.is_staff,
         "can_edit": user.is_authenticated and (user.is_staff or user.is_superuser),

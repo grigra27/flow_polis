@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="{% static 'billing/observer/decision.css' %}?v=20261230-70">
 {% if row %}<link rel="stylesheet" href="{% static 'billing/observer/mail.css' %}?v=20261227-56">{% endif %}
 {% endif %}
-{% if installments %}<link rel="stylesheet" href="{% static 'billing/observer/installments.css' %}?v=20261230-71">{% endif %}
+{% if installments %}<link rel="stylesheet" href="{% static 'billing/observer/installments.css' %}?v=20261230-77">{% endif %}
 {% if installments and row %}<link rel="stylesheet" href="{% static 'billing/observer/confirmation.css' %}?v=20261230-73">{% endif %}
 {% endblock %}
 {% block content %}
@@ -30,7 +30,7 @@
         </div>
         <nav class="bd-tools" aria-label="Другие разделы">
             <a class="bd-control" href="{% url 'digital_employees:index' %}?period={{ code }}">Рабочий стол Билли <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
-            <a class="bd-control" href="{% url 'policies:scheduled_payments' %}?period={{ code }}">Открыть легаси <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            <a class="bd-control" href="{% url 'policies:scheduled_payments' %}?period={{ code }}">Старый раздел <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
         </nav>
     </header>
     {% elif desk %}
@@ -39,10 +39,12 @@
             {% include "billing/observer/avatar.html" %}
             <div><h1>{{ employee.name }}</h1><span>{{ employee.position }}</span></div>
         </div>
+        {% if can_manage_digital_employees %}
         <nav aria-label="Инструменты {{ employee.name|default:"Билли" }}" class="bd-tools">
             <a class="bd-control" href="{% url 'digital_employees:readiness' %}{% querystring period=code %}"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Ближайшие запросы</a>
             {% if can_review_recipients %}<a class="bd-control" href="?period={{ code }}&amp;recipients=1"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Адресаты по сроку запроса</a>{% endif %}
         </nav>
+        {% endif %}
     </header>
     {% elif row or question %}
     <header class="dc-heading">

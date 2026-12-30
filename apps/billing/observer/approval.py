@@ -2,7 +2,7 @@
 
 import os
 
-from django.contrib.auth import get_user_model
+from .reviewers import valid_decisions
 
 from ..models import BillyLetterApproval
 from .one_contract import fingerprint
@@ -45,18 +45,6 @@ def latest(ids, kind):
     return result
 
 
-def authors(events):
-    return set(
-        get_user_model()
-        .objects.filter(
-            pk__in={event.author_id for event in events},
-            is_active=True,
-            is_superuser=True,
-        )
-        .values_list("pk", flat=True)
-    )
-
-
 def accepted(payment_id, kind, digest, *, rescheduled=False):
     event = latest([payment_id], kind).get(payment_id)
     return bool(
@@ -71,5 +59,5 @@ def accepted(payment_id, kind, digest, *, rescheduled=False):
         )
         and event.digest == digest
         and os.environ.get("BILLY_ADDRESS_REVIEW", "1") == "1"
-        and authors([event])
+        and valid_decisions([event])
     )

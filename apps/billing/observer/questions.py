@@ -16,7 +16,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
-from apps.accounts.context_processors import can_view_digital_employees
+from apps.accounts.context_processors import can_manage_digital_employees
 from apps.policies.models import PaymentSchedule
 from ..models import BillyQuestionEvent as Event
 from . import decisions, paid_questions
@@ -103,7 +103,7 @@ def filter_rows(request, month, selected, all_rows, today=None, archived=False):
         for pk, e in by_id.items()
         if pk not in current and visible(e, actor) and handler != "free"
     ]
-    return rows, departed
+    return rows, departed if can_manage_digital_employees(actor) else []
 
 
 def _reasons(row):
@@ -206,12 +206,18 @@ def _next_question_url(request, context, current, question):
 
 def card(request, context, row):
     pk = row.payment.pk
-    events = list(_events(pk))
+    manage = can_manage_digital_employees(request.user)
+    source = _events(pk)
+    events = list(source if manage else source.defer("result", "next_step")[:1])
     last = events[0] if events else None
     if last and visible(last, request.user):
         decisions.project(
             row, last, context["today"], request.user.pk, context["archived"]
         )
+    if not manage:
+        # Показываем состояние вопроса без комментариев и подписей действий.
+        row.question = state(request.user, last, row)
+        return
     row.question = q = _question(request, context["code"], pk, events, row)
     if q and (q.state in {"free", "mine"} or getattr(row, "wait_until", None)):
         decisions.configure(q, row, request, context["today"])
@@ -241,6 +247,8 @@ def card(request, context, row):
 
 
 def departed_card(request, context, payment_id):
+    if not can_manage_digital_employees(request.user):
+        return HttpResponseNotFound()
     events = list(_events(payment_id))
     if (
         not events
@@ -354,7 +362,7 @@ def respond(request, payment_id, *, installments=False):
 
     if not settings.DIGITAL_EMPLOYEES_ENABLED:
         return HttpResponseNotFound()
-    if not can_view_digital_employees(request.user):
+    if not can_manage_digital_employees(request.user):
         return HttpResponseForbidden()
     try:
         actor, pk, code, version, action, reason, *snapshot = signing.loads(

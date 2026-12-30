@@ -47,7 +47,7 @@ def test_shared_navigation(client, settings, enabled, staff):
         menu = (
             response.content.decode().split('id="navbarNav"', 1)[1].split("</ul>", 1)[0]
         )
-        assert ("Цифровые сотрудники" in menu) == (enabled and staff)
+        assert ("Цифровые сотрудники" in menu) == enabled
         menus.append(menu)
     assert menus[0] == menus[1] == menus[2]
 

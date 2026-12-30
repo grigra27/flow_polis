@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% load static currency_filters %}
+{% block title %}Взнос № {{ row.payment.installment_number }} · {{ row.payment.policy.policy_number }} · Флоу{% endblock %}
+{% block extra_css %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'billing/observer/installment_card.css' %}?v=20261230-77">
+{% endblock %}
+{% block content %}
+{% with payment=row.payment policy=row.payment.policy c=confirmation %}
+<article class="ic-card" id="billy-confirmation">
+    <nav aria-label="Навигация по взносу">
+        <a class="dc-back" href="{% url 'policies:installments' %}{% querystring period=code %}">← К списку взносов</a>
+        <span>{{ month|date:"F Y"|capfirst }}</span>
+    </nav>
+    <header class="ic-head">
+        <div>
+            <h1>{{ policy.client.client_name|default:"Клиент не указан" }}</h1>
+            <p>ДФА <strong>{{ policy.dfa_number|default:"без номера" }}</strong> · Полис <strong>{{ policy.policy_number|default:"без номера" }}</strong></p>
+        </div>
+        <div class="ic-amount">
+            <strong>{{ payment.amount|rub_compact }} ₽</strong>
+            <p>Взнос № {{ payment.installment_number }} · {{ payment.year_number }}-й год</p>
+        </div>
+    </header>
+
+    <div class="ic-layout">
+        <div>
+            <section class="ic-panel ic-step" aria-labelledby="ic-next">
+            {% if archived %}
+                <h2 id="ic-next">Месяц в архиве</h2>
+                <p>Согласование закрыто. Актуальные даты и оплату проверьте в графике полиса.</p>
+            {% elif "duplicate" in row.question_reasons %}
+                <h2 id="ic-next">Возможен повтор письма</h2>
+                <p>{{ row.guidance.why }} Сверьте переписку. Не отправляйте повторно.</p>
+            {% elif payment.alliance_paid %}
+                <h2 id="ic-next">Уточните дату оплаты</h2>
+                <p>Оплата отмечена без даты. Проверьте график полиса. Пока не запрашивайте счёт.</p>
+            {% elif not row.source_available or row.state == "unknown" or row.state == "conflict" %}
+                <h2 id="ic-next">Проверьте отправку</h2>
+                <p>Достоверных данных об отправке нет. Сначала сверьте переписку. Не отправляйте письмо повторно.</p>
+            {% elif can_confirm_installments and c %}
+                <h2 id="ic-next">
+                    {% if c.status == "new" or c.status == "changed" %}
+                        {% if c.kind == "forward" %}Проверьте передачу счёта в Альянс{% else %}Проверьте запрос счёта страховщику{% endif %}
+                    {% else %}
+                        {% if c.kind == "forward" %}Передача счёта{% else %}Запрос счёта{% endif %} · {{ c.label }}
+                    {% endif %}
+                </h2>
+                {% if c.status == "manual" %}
+                    <p>Сотрудник отметил ручную отправку. Билли пропустит этот шаг.</p>
+                {% elif c.status == "started" %}
+                    <p>Для директора подготовлен черновик. Об отправке уточните у директора. Не отправляйте повторно.</p>
+                {% elif c.status == "unknown" %}
+                    <p>Отправка не подтверждена. Не отправляйте письмо повторно.</p>
+                {% else %}
+                    {% if c.status == "approved" %}
+                        <p>{% if c.kind == "forward" %}Письмо согласовано. Осталось проверить оригинал счёта перед передачей.{% else %}Билли ещё раз проверит данные по расписанию{% if c.due > today %}, не раньше {{ c.due|date:"d.m.Y" }}{% endif %}. Отправка пока не подтверждена.{% endif %}</p>
+                    {% elif c.status == "changed" %}
+                        <p class="ic-warning">Данные изменились. Согласуйте письмо заново после проверки.</p>
+                    {% endif %}
+                    {% if c.rescheduled and c.token %}
+                        <p class="ic-warning">Платёж перенесён на {{ payment.due_date|date:"d.m.Y" }}. Сверьте переписку. Подтвердите запрос, только если ещё не писали страховщику.</p>
+                    {% endif %}
+                    <p class="ic-pilot"><strong>Проверка.</strong> Письмо уйдёт только директору, без копий. Получатели ниже указаны для сверки.</p>
+                    <dl class="ic-addresses">
+                        <dt>Кому по правилу</dt><dd>{{ c.rule.to|join:", " }}</dd>
+                        <dt>Копия</dt><dd>{{ c.rule.cc|join:", "|default:"Без копий" }}</dd>
+                        <dt>Тема</dt><dd>{{ c.subject }}</dd>
+                    </dl>
+                    <details class="ic-letter"><summary>Показать текст письма</summary><div class="ic-body">{{ c.body }}</div></details>
+                    {% if c.token and c.status == "new" or c.token and c.status == "changed" %}
+                        <div class="ic-decision">
+                            <p>{% if c.kind == "forward" %}Вы согласуете только письмо. Для передачи счёта нужна отдельная проверка оригинала PDF.{% else %}После согласования Билли проверит запрос по расписанию{% if c.due > today %}, не раньше {{ c.due|date:"d.m.Y" }}{% endif %}.{% endif %} Кнопка не отправляет письмо.</p>
+                            <form method="post" action="{% url 'policies:installment_confirm' payment.pk %}{% querystring period=code %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="token" value="{{ c.token }}">
+                                {% if c.rescheduled %}
+                                <button type="submit" class="btn btn-primary" name="decision" value="reviewed">Запроса не было · Подтвердить запрос</button>
+                                {% else %}
+                                <button type="submit" class="btn btn-primary" name="decision" value="approve">{% if c.kind == "forward" %}Подтвердить передачу{% else %}Подтвердить запрос{% endif %}</button>
+                                {% endif %}
+                            </form>
+                        </div>
+                        <details>
+                            <summary>Письмо уже отправили вне Flow</summary>
+                            <form method="post" action="{% url 'policies:installment_confirm' payment.pk %}{% querystring period=code %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="token" value="{{ c.token }}">
+                                <p>Отметьте, только если сами отправили это письмо. Билли пропустит этот шаг по взносу.</p>
+                                <button type="submit" class="btn btn-outline-primary" name="decision" value="manual">Отметить как отправленное вручную</button>
+                            </form>
+                        </details>
+                    {% endif %}
+                    {% if c.token %}<details><summary>Адрес или данные неверны</summary>
+                        <p>Не подтверждайте письмо. Сообщите администратору номер полиса и что исправить. После исправления откройте взнос заново.</p>
+                    </details>{% endif %}
+                    {% if can_manage_digital_employees %}
+                    <p>{% include "billing/observer/rule_link.html" with purpose=c.kind %}</p>
+                    {% endif %}
+                {% endif %}
+            {% elif row.wait_until %}
+                <h2 id="ic-next">Ждём счёт до {{ row.wait_until|date:"d.m.Y" }}</h2>
+                <p>В этот день Билли вернётся к проверке ответа.</p>
+            {% elif row.state == "forwarded" and not row.question_reasons %}
+                <h2 id="ic-next">Счёт передан в Альянс</h2>
+                <p>Повторно отправлять его не нужно. Оплату проверьте в графике полиса.</p>
+            {% else %}
+                <h2 id="ic-next">{{ row.guidance.question }}</h2>
+                {% if row.guidance.target == "request_rule" or row.guidance.target == "forward_rule" %}
+                    <p>Проверьте получателей с ответственным за адресную книгу.</p>
+                    {% if can_manage_digital_employees %}
+                    <p>{% if row.guidance.target == "request_rule" %}{% include "billing/observer/rule_link.html" with purpose="request" %}{% else %}{% include "billing/observer/rule_link.html" with purpose="forward" %}{% endif %}</p>
+                    {% endif %}
+                {% else %}
+                    <p>{{ row.guidance.action }}</p>
+                {% endif %}
+                {% if not can_confirm_installments and row.state == "pending" or not can_confirm_installments and row.state == "requested" %}
+                    <p>Письмо согласует ответственный за кластер{% if row.cluster %} № {{ row.cluster }}{% endif %}.</p>
+                {% endif %}
+            {% endif %}
+            </section>
+
+            {% if row.task.comment %}
+            <section class="ic-panel">
+                <h2>Комментарий по взносу</h2>
+                <p>{{ row.task.comment|linebreaksbr }}</p>
+            </section>
+            {% endif %}
+            {% if last_sent_letter %}
+            {% with mail=last_sent_letter.email %}
+            <section class="ic-panel" aria-labelledby="ic-sent">
+                <h2 id="ic-sent">Последняя отправка из Flow</h2>
+                <p>{{ mail.get_kind_display }} · <time datetime="{{ mail.sent_at|date:'c' }}">{{ mail.sent_at|date:"d.m.Y H:i" }}</time></p>
+                {% if can_confirm_installments and can_manage_digital_employees %}
+                <dl class="ic-addresses">
+                    <dt>Кому</dt><dd>{{ mail.to_addresses|join:", "|default:"Не указано" }}</dd>
+                    {% if show_cc %}<dt>Копия</dt><dd>{{ mail.cc_addresses|join:", "|default:"Без копий" }}</dd>{% endif %}
+                </dl>
+                {% endif %}
+            </section>
+            {% endwith %}
+            {% endif %}
+            {% if can_manage_digital_employees and not c and row.question_reasons %}
+                <p><a href="{% url 'digital_employees:payment' payment.pk %}?period={{ code }}">Открыть подробности у Билли →</a></p>
+            {% endif %}
+        </div>
+
+        <aside class="ic-panel" aria-labelledby="ic-reference">
+            <h2 id="ic-reference">Взнос по графику</h2>
+            <dl class="ic-dates">
+                <div><dt>Дата платежа</dt><dd>{{ payment.due_date|date:"d.m.Y" }}</dd></div>
+                <div><dt>Срок запроса</dt><dd>{{ row.deadline|date:"d.m.Y" }}</dd></div>
+            </dl>
+            <dl class="ic-policy">
+                <dt>Страховщик</dt><dd>{{ policy.insurer.insurer_name|default:"Не указан" }}</dd>
+                <dt>Страхователь</dt><dd>{% if policy.policyholder_id == policy.client_id %}Совпадает с клиентом{% else %}{{ policy.policyholder.client_name|default:"Не указан" }}{% endif %}</dd>
+                <dt>Филиал</dt><dd>{{ policy.branch.branch_name|default:"Не указан" }}</dd>
+                <dt>Менеджер ЛК</dt><dd>{% firstof policy.leasing_manager.full_name policy.leasing_manager.name "Не указан" %}</dd>
+                <dt>Страхование</dt><dd>{{ policy.insurance_type.name|default:"Вид не указан" }}</dd>
+                <dt>Срок полиса</dt><dd>{{ policy.start_date|date:"d.m.Y" }} — {{ policy.end_date|date:"d.m.Y" }}</dd>
+                <dt>Страховая сумма</dt><dd>{% if payment.insurance_sum is not None %}{{ payment.insurance_sum|rub_compact }} ₽{% else %}Не указана{% endif %}</dd>
+                <dt>Объект</dt><dd>{{ policy.property_description|default:"Не указан" }}</dd>
+            </dl>
+            <a href="{% url 'policies:detail' policy.pk %}?payment={{ payment.pk }}#installment-{{ payment.pk }}">Открыть полис и график →</a>
+        </aside>
+    </div>
+</article>
+{% endwith %}
+{% endblock %}

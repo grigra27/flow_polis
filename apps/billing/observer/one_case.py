@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.utils import timezone
 
-from apps.accounts.context_processors import can_view_digital_employees
+from apps.accounts.context_processors import can_manage_digital_employees
 from apps.communications.models import OutboundEmail
 from apps.communications.services import (
     append_technical_code_to_html,
@@ -42,7 +42,7 @@ def config():
 
 def owner(user, cfg):
     need(
-        can_view_digital_employees(user)
+        can_manage_digital_employees(user)
         and user.is_active
         and user.is_superuser
         and user.pk == cfg["owner"]

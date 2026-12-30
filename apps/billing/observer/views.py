@@ -15,7 +15,10 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from django.views.decorators.vary import vary_on_cookie
 
-from apps.accounts.context_processors import can_view_digital_employees
+from apps.accounts.context_processors import (
+    can_manage_digital_employees,
+    can_view_digital_employees,
+)
 from .delivery import PREPARATION, SMTP_ACCEPTED
 
 from ..models import BillingPeriod
@@ -109,6 +112,8 @@ def _installment_groups(request, context, selected, requested):
     eligible = None
     if context.get("can_confirm_installments"):
         eligible = [row for row in ordered if getattr(row, "confirmation_ready", False)]
+    if requested is None and eligible and context.get("assigned_cluster"):
+        return groups, "confirmation", eligible
     if requested == "confirmation" and eligible is not None:
         return groups, requested, eligible
     return groups, requested if requested in groups else "month_all", eligible
@@ -124,6 +129,7 @@ def _selection(
         not installments and not archived and requested in month_summary.LABELS
     )
     params = {} if month_scope else request.GET
+    branch_ids = [v for v in params.getlist("branch") if v] if installments else []
     directions = {}
     branches = {}
     insurers = {}
@@ -137,7 +143,13 @@ def _selection(
         insurers[str(policy.insurer_id)] = policy.insurer.insurer_name
         if params.get("direction") and row.direction != params["direction"]:
             continue
-        if params.get("branch") and str(policy.branch_id) != params["branch"]:
+        if branch_ids and str(policy.branch_id) not in branch_ids:
+            continue
+        if (
+            not installments
+            and params.get("branch")
+            and str(policy.branch_id) != params["branch"]
+        ):
             continue
         if params.get("insurer") and str(policy.insurer_id) != params["insurer"]:
             continue
@@ -161,6 +173,8 @@ def _selection(
             if installments:
                 fields += (
                     policy.dfa_number,
+                    policy.property_description,
+                    policy.policyholder.client_name if policy.policyholder else "",
                     policy.client.client_name if policy.client else "",
                 )
             if not any(
@@ -190,11 +204,14 @@ def _selection(
         visible_ids = {r.payment.pk for r in handled}
         selected = [r for r in selected if r.payment.pk in visible_ids]
     if installments:
+        for branch in branch_ids:
+            branches.setdefault(branch, "Нет в этом месяце")
         groups, scope, eligible = _installment_groups(
             request, installment_context, selected, requested
         )
         visible = eligible if scope == "confirmation" else groups[scope][1]
         return visible, {
+            "selected_branches": branch_ids,
             "confirmation_count": len(eligible) if eligible is not None else None,
             "desk": True,
             "scope": scope,
@@ -342,7 +359,8 @@ def read_card(request, context, payment_id, *, recheck=False):
     from .handover import advise, project, routes
     from .one_reply import panel
 
-    mail_access = request.user.has_perm("communications.view_outboundemail")
+    manage = can_manage_digital_employees(request.user)
+    mail_access = manage and request.user.has_perm("communications.view_outboundemail")
     show_cc = mail_access and request.user.has_perm(
         "communications.view_outboundemailrecipient"
     )
@@ -356,6 +374,7 @@ def read_card(request, context, payment_id, *, recheck=False):
         show_cc=show_cc,
         show_files=show_files,
         for_display=not recheck,
+        show_history=manage,
     )
     context.update(
         period=period,
@@ -367,20 +386,21 @@ def read_card(request, context, payment_id, *, recheck=False):
     annotate_waiting(rows, today)
     context.update(row=row, show_cc=show_cc, show_files=show_files)
     attach(request, context, rows)
-    receipt = panel(request, row, period)
+    receipt = panel(request, row, period) if manage else None
     if recheck:
         context["one_reply"] = receipt
         advise(row, receipt, month)
     else:
         context.update(
-            timeline=_timeline(row),
+            timeline=_timeline(row) if manage else [],
             one_reply=receipt,
             handover=project(request, row, receipt, month),
         )
     if receipt and receipt.get("invoice") and not receipt.get("ticket"):
         display_result(row, receipt)
     attention.classify(row, today, invoice_tone=getattr(row, "invoice_tone", None))
-    routes(context)
+    if manage:
+        routes(context)
     guidance.annotate(
         row, today, archived=context["archived"], viewer_id=request.user.pk
     )
@@ -415,7 +435,9 @@ def observer(request, payment_id=None, *, readiness_page=False, installments=Fal
                     + period
                 )
         return redirect_to_login(dest)
-    if not can_view_digital_employees(request.user):
+    if not can_view_digital_employees(request.user) or (
+        readiness_page and not can_manage_digital_employees(request.user)
+    ):
         return HttpResponseForbidden()
 
     today = timezone.localdate()
@@ -432,6 +454,22 @@ def observer(request, payment_id=None, *, readiness_page=False, installments=Fal
     }
     from .addresses import allowed, attach
 
+    if installments:
+        from .reviewers import assigned, first_month
+
+        context["assigned_cluster"] = assigned(request)
+        if payment_id is None and not request.GET and context["assigned_cluster"]:
+            from django.shortcuts import redirect
+
+            return redirect(
+                reverse(
+                    "policies:installments",
+                    query={
+                        "period": first_month(today, context["assigned_cluster"]),
+                        "cluster": context["assigned_cluster"],
+                    },
+                )
+            )
     if readiness_page:
         from .readiness import dashboard
 
@@ -440,7 +478,7 @@ def observer(request, payment_id=None, *, readiness_page=False, installments=Fal
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
     if not installments and payment_id is None and request.GET.get("recipients") == "1":
-        if not allowed(request):
+        if not can_manage_digital_employees(request.user) or not allowed(request):
             return HttpResponseForbidden()
         from .recipient_review import review
 
@@ -453,16 +491,43 @@ def observer(request, payment_id=None, *, readiness_page=False, installments=Fal
             return HttpResponseNotFound()
         row = read_card(request, context, payment_id)
         if row is None:
+            if installments:
+                from django.contrib import messages
+                from django.shortcuts import redirect
+
+                messages.info(
+                    request, "Этот взнос больше не требует проверки в выбранном месяце."
+                )
+                return redirect(reverse("policies:installments", query=request.GET))
             return questions.departed_card(request, context, payment_id)
         show_cc = context["show_cc"]
         questions.card(request, context, row)
         if installments:
             from . import confirmation
 
+            context["can_confirm_installments"] = not context[
+                "archived"
+            ] and confirmation.allowed(request, row.cluster)
+            context["last_sent_letter"] = max(
+                (
+                    letter
+                    for letter in row.letters
+                    if letter.accepted
+                    and not letter.uncertain
+                    and not letter.discrepancies
+                    and letter.email.sent_at
+                ),
+                key=lambda letter: letter.email.sent_at,
+                default=None,
+            )
             confirmation.attach(request, context, row)
-        template = "billing/observer/payment.html"
+            template = "billing/observer/installment_card.html"
+        else:
+            template = "billing/observer/payment.html"
     else:
-        context["can_review_recipients"] = allowed(request)
+        context["can_review_recipients"] = can_manage_digital_employees(
+            request.user
+        ) and allowed(request)
         period, rows = observe_month(month, for_display=True)
         annotate_waiting(rows, today)
         context.update(
@@ -507,7 +572,8 @@ def observer(request, payment_id=None, *, readiness_page=False, installments=Fal
         )
         from .handover import routes
 
-        routes(context)
+        if can_manage_digital_employees(request.user):
+            routes(context)
     if payment_id is not None:
         row = context["row"]
         row.is_card = True

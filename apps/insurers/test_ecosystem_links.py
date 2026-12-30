@@ -54,7 +54,7 @@ def test_hub_counts_navigation_and_private_search(session):
     page = client.get(reverse("insurers:ecosystem"))
     assert page.status_code == 200
     html = page.content.decode()
-    assert ("Цифровые сотрудники" in html) == editor
+    assert "Цифровые сотрудники" in html
     assert "<h1>Экосистема</h1>" in html
     assert html.count('class="ecosystem-hub-tile"') == 4
     counts = re.findall(r'class="ecosystem-hub-meta">(\d+)<', html)

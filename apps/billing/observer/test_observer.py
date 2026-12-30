@@ -532,7 +532,7 @@ def test_36_clusters_filters_and_counters(admin, monkeypatch):
     "user,enabled,expected",
     [
         pytest.param(None, True, 302, id="anonymous"),
-        pytest.param({}, True, 403, id="regular"),
+        pytest.param({}, True, 200, id="regular"),
         pytest.param({"is_staff": True}, True, 200, id="admin"),
         pytest.param(
             {"is_superuser": True, "is_staff": False}, True, 200, id="super-no-staff"

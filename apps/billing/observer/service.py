@@ -313,6 +313,7 @@ def observe_month(
     snapshot_ids=None,
     pending_only=False,
     for_display=False,
+    show_history=True,
 ):
     """Единственный источник строк — подходящие платежи, включая архив и пропуски."""
     period = BillingPeriod.objects.filter(year=month.year, month=month.month).first()
@@ -322,7 +323,16 @@ def observe_month(
     if for_display:
         relations.append("policy__client")
         fields.extend(("policy__dfa_number", "policy__client__client_name"))
-        if payment_id is not None:
+        if payment_id is None:
+            relations.append("policy__policyholder")
+            fields.extend(
+                (
+                    "policy__policyholder__client_name",
+                    "policy__property_description",
+                    "billing_task__comment",
+                )
+            )
+        else:
             relations.extend(("policy__policyholder", "policy__leasing_manager"))
             fields.extend(
                 (
@@ -387,7 +397,7 @@ def observe_month(
         # Rebuild the exact pending groups and their revisions without reading
         # any mail contents, recipients or author details for staff.
         payments = payments.filter(billing_task__status=BillingTask.STATUS_TO_REQUEST)
-    detail = payment_id is not None or snapshot_ids is not None
+    detail = snapshot_ids is not None or (payment_id is not None and show_history)
     if snapshot_ids is not None:
         counts = (
             PaymentSchedule.objects.filter(

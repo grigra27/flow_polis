@@ -49,7 +49,7 @@ Production использует **один `.env.prod`**. Compose передаё
 | `EMAIL_USE_TLS` | STARTTLS общей Django-почты | `True` | `bool` | [config/settings.py:351](../config/settings.py#L351) |
 | `EMAIL_HOST_USER` | Django SMTP login | `пусто` | `строка` | [config/settings.py:352](../config/settings.py#L352) |
 | `EMAIL_HOST_PASSWORD` | Django SMTP password | `пусто` | `строка` | [config/settings.py:353](../config/settings.py#L353) |
-| `DIGITAL_EMPLOYEES_ENABLED` | Раздел «Цифровые сотрудники» для активных администраторов и суперпользователей. Только наблюдение, без отправки | `False` | `bool` | [config/settings.py](../config/settings.py) |
+| `DIGITAL_EMPLOYEES_ENABLED` | Просмотр Билли и новых взносов для активных пользователей. [Права согласования по кластерам](BILLY.md) проверяются отдельно | `False` | `bool` | [config/settings.py](../config/settings.py) |
 | `COMMUNICATIONS_EMAIL_ENABLED` | Включить бизнес-отправку | `False` | `bool` | [config/settings.py:363](../config/settings.py#L363) |
 | `COMMUNICATIONS_DEFAULT_ACCOUNT` | Код основного MailAccount | `billing` | `строка` | [config/settings.py:366](../config/settings.py#L366) |
 | `COMMUNICATIONS_SMTP_HOST` | SMTP бизнес-писем | `пусто` | `строка` | [config/settings.py:368](../config/settings.py#L368) |

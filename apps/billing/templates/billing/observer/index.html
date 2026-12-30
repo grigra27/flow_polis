@@ -11,8 +11,10 @@
     </div>
     <nav class="bd-tabs" aria-label="Рабочий список">
         <a href="{% querystring scope='inbox' handler=None page=None period=code %}" {% if scope == 'inbox' and request.GET.handler != 'mine' and request.GET.handler != 'free' %}aria-current="page"{% endif %}>Вопросы {{ employee.name|default:"Билли" }}{% if scope != "inbox" and queue_count and not request.GET.handler %} · {{ queue_count }}{% endif %}</a>
+        {% if can_manage_digital_employees %}
         <a href="{% querystring scope='inbox' handler='mine' page=None period=code %}" {% if scope == 'inbox' and request.GET.handler == 'mine' %}aria-current="page"{% endif %}>У меня</a>
         <a href="{% querystring scope='inbox' handler='free' page=None period=code %}" {% if scope == 'inbox' and request.GET.handler == 'free' %}aria-current="page"{% endif %}>Свободные</a>
+        {% endif %}
         <a href="{% querystring scope='waiting' handler=None page=None period=code %}" {% if scope == 'waiting' %}aria-current="page"{% endif %}>Ждём ответа</a>
         <a href="{% querystring scope='all' handler=None page=None period=code %}" {% if scope == 'all' %}aria-current="page"{% endif %}>Все взносы</a>
     </nav>
@@ -98,7 +100,7 @@
                 <td class="bd-branch">{% branch_logo policy.branch size='small' %}</td>
                 <td class="bd-payment"><strong>{{ item.payment.amount|rub_compact }} ₽</strong><small>{{ item.payment.due_date|date:"d.m.Y" }}</small></td>
                 <td class="bd-go">
-                    <a class="bd-action{% if q.state == 'mine' %} bd-mine{% elif q.state != 'free' %} bd-view{% endif %}" href="{{ card_url }}{{ card_filters }}">{% if q.state == 'mine' %}Продолжить{% elif q.state == 'free' %}Разобрать{% else %}Открыть{% endif %}<span class="visually-hidden"> · Полис {{ policy.policy_number }}</span><i aria-hidden="true" class="bi bi-arrow-right"></i></a>
+                    <a class="bd-action{% if q.state == 'mine' %} bd-mine{% elif q.state != 'free' %} bd-view{% endif %}" href="{{ card_url }}{{ card_filters }}">{% if not can_manage_digital_employees %}Открыть{% elif q.state == 'mine' %}Продолжить{% elif q.state == 'free' %}Разобрать{% else %}Открыть{% endif %}<span class="visually-hidden"> · Полис {{ policy.policy_number }}</span><i aria-hidden="true" class="bi bi-arrow-right"></i></a>
                 </td>
             </tr>
             {% endwith %}

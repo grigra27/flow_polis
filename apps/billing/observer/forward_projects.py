@@ -179,6 +179,10 @@ def prepare(row, user, policy, source, owner_tag, *, save, duplicate=False):
         saved = book.read("result")
     _verify(book, saved, source, message)
     need(saved["gmail_sha256"] == policy["gmail_sha256"])
+    if save:
+        from .review_transfer import publish
+
+        publish(row, rule, entry.version if entry else 0, message, book.parent, source)
     return created
 
 

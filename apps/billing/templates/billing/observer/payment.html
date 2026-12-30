@@ -12,7 +12,7 @@
                     {% for issue in row.issues %}{% if issue != row.guidance.why and "Риск дубля" not in issue %}<li>{{ issue }}</li>{% endif %}{% endfor %}
                 </ul>
                 {% endif %}
-                {% if row.question %}
+                {% if can_manage_digital_employees and row.question %}
                     {% if not confirmation or confirmation.token or row.question.state != "free" %}
                         {% include "billing/observer/question.html" with question=row.question payment_id=payment.pk %}
                     {% endif %}
@@ -35,6 +35,7 @@
     {% if installments %}{% include "billing/observer/confirmation.html" %}{% endif %}
     {% include "billing/observer/card_reference.html" with policy=policy payment=payment question=row.question only %}
     <div class="decision-details">
+        {% if can_manage_digital_employees %}
         <div>
             {% if one_reply %}
             <section class="decision-block" aria-labelledby="one-reply-title">
@@ -71,6 +72,7 @@
             {% include "billing/observer/handover.html" %}
             {% include "billing/observer/addresses.html" %}
         </div>
+        {% endif %}
         <div>
             <details class="decision-fold" id="ob-progress">
                 <summary><span><i class="bi bi-list-check" aria-hidden="true"></i> Этапы работы {{ employee.name|default:"Билли" }}</span></summary>
@@ -90,6 +92,7 @@
                 <p class="ob-muted">{% if row.requests and not one_reply %}Результат проверки ответа здесь не показан. {% endif %}Отправка не подтверждает доставку. Письма из Outlook могут отсутствовать.</p>
                 {% if row.state == "pending" %}{% include "billing/observer/destinations.html" with item=row only %}{% endif %}
                 {% if row.can_request_rule and row.guidance.target != "request_rule" or row.can_forward_rule and row.guidance.target != "forward_rule" %}
+                {% if can_manage_digital_employees %}
                 <nav class="ob-links" aria-label="Правила переписки">
                     {% if row.can_request_rule and row.guidance.target != "request_rule" %}
                     {% include "billing/observer/rule_link.html" with purpose="request" %}
@@ -98,6 +101,7 @@
                     {% include "billing/observer/rule_link.html" with purpose="forward" %}
                     {% endif %}
                 </nav>
+                {% endif %}
                 {% endif %}
                 </div>
             </details>

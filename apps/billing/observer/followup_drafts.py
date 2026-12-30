@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 
-from apps.accounts.context_processors import can_view_digital_employees
+from apps.accounts.context_processors import can_manage_digital_employees
 from apps.communications.models import OutboundEmail
 from apps.policies.models import PaymentSchedule
 from ..mail_builders import build_insurer_request_email_payload
@@ -141,7 +141,7 @@ def _receipt(row, user):
 
 
 def _check(row, action, actor, today):
-    need(can_view_digital_employees(actor) and handover.enabled())
+    need(can_manage_digital_employees(actor) and handover.enabled())
     p, t = row.payment, row.task
     need(daily.in_scope(p.due_date.replace(day=1), today))
     need(t and t.is_actual and t.period.status == BillingPeriod.STATUS_ACTIVE)

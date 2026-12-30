@@ -18,7 +18,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from apps.accounts.context_processors import can_view_digital_employees
+from apps.accounts.context_processors import can_manage_digital_employees
 from apps.insurers.models import Branch, Insurer, LeasingManager
 from apps.policies.services.policy_template import can_create_from_policy
 from .directory import KINDS, directory
@@ -962,7 +962,7 @@ def index(request):
         ctx["contact_id"] = number(params.get("contact"))
         from . import request_pairs
 
-        ctx["can_see_requests"] = ctx["confirm"] and can_view_digital_employees(
+        ctx["can_see_requests"] = ctx["confirm"] and can_manage_digital_employees(
             request.user
         )
         if "requests" in params and not ctx["can_see_requests"]:

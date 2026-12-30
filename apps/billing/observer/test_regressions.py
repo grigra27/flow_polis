@@ -236,7 +236,7 @@ def test_cache_and_id_after_change_of_user(client, settings, monkeypatch):
     inactive = User.objects.create_user("off", is_active=False, is_staff=True)
     for user, status in [
         (first, 200),
-        (ordinary, 403),
+        (ordinary, 200),
         (inactive, 302),
         (None, 302),
         (first, 200),

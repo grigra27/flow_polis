@@ -1,81 +1,107 @@
 {% extends "billing/observer/base.html" %}
-{% load static currency_filters insurer_tags %}
+{% load static currency_filters insurer_tags installment_list %}
 {% block observation %}
 {% include "billing/observer/months.html" %}
 <section id="ob-worklist" class="bd-board installments" aria-label="Взносы за {{ month|date:'F Y' }}">
-    <form class="bd-controls" method="get" role="search">
-        <input type="hidden" name="period" value="{{ code }}">
-        <input type="hidden" name="scope" value="{{ scope }}">
-        <label>Поиск<input type="search" name="q" value="{{ search }}" placeholder="ДФА, полис или клиент" maxlength="150"></label>
-        <label>Страховщик<select name="insurer">
-            <option value="">Все</option>
-            {% for id,name in insurers %}<option value="{{ id }}"{% if request.GET.insurer == id %} selected{% endif %}>{{ name }}</option>{% endfor %}
-        </select></label>
-        <label>Филиал<select name="branch">
-            <option value="">Все</option>
-            {% for id,name in branches %}<option value="{{ id }}"{% if request.GET.branch == id %} selected{% endif %}>{{ name }}</option>{% endfor %}
-        </select></label>
-        <label>Статус<select name="state">
-            <option value="">Все</option>
-            {% for key,name in states %}<option value="{{ key }}"{% if request.GET.state == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
-        </select></label>
-        <label>Ответственный<select name="owner">
-            <option value="">Все</option>
-            <option value="mine"{% if request.GET.owner == "mine" %} selected{% endif %}>Я</option>
-            <option value="free"{% if request.GET.owner == "free" %} selected{% endif %}>Не назначен</option>
-        </select></label>
-        <button type="submit">Применить</button>
-        <a href="?period={{ code }}">Сбросить</a>
-    </form>
-    <nav class="bd-tabs" aria-label="Статус работы со взносом">
-        {% for key,label,count in month_summary %}
-        <a href="{% querystring period=code scope=key page=None %}"{% if scope == key %} aria-current="page"{% endif %}>{{ label }} · {{ count }}</a>
-        {% endfor %}
+    <nav class="bd-tabs" aria-label="Работа со взносами">
         {% if confirmation_count != None %}
         <a class="confirmation-filter" href="{% querystring period=code scope='confirmation' page=None %}"{% if scope == 'confirmation' %} aria-current="page"{% endif %}>
-            <i class="bi bi-envelope-check" aria-hidden="true"></i> На согласовании · {{ confirmation_count }}
+            <i class="bi bi-envelope-check" aria-hidden="true"></i> На согласовании <span>{{ confirmation_count }}</span>
         </a>
         {% endif %}
+        {% for key,label,count in month_summary %}
+        <a href="{% querystring period=code scope=key page=None %}"{% if scope == key %} aria-current="page"{% endif %}>{{ label }} <span>{{ count }}</span></a>
+        {% endfor %}
     </nav>
+    {% with cluster=request.GET.cluster %}
+    <form method="get" role="search" class="il-search" aria-label="Поиск взносов">
+        <input type="hidden" name="period" value="{{ code }}">
+        <input type="hidden" name="scope" value="{{ scope }}">
+        <input type="hidden" name="cluster" value="{{ cluster }}">
+        <div class="bd-controls">
+            <label>Поиск<input type="search" name="q" value="{{ search }}" placeholder="ДФА, полис, клиент, объект" maxlength="150"></label>
+            <label>Страховщик<select name="insurer">
+                <option value="">Все</option>
+                {% for id,name in insurers %}<option value="{{ id }}"{% if request.GET.insurer == id %} selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select></label>
+            <label>Статус письма<select name="state">
+                <option value="">Все</option>
+                {% for key,name in states %}<option value="{{ key }}"{% if request.GET.state == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select></label>
+            <button type="submit"><i class="bi bi-search" aria-hidden="true"></i> Найти</button>
+            <a href="?period={{ code }}&amp;cluster=">Сбросить</a>
+        </div>
+        <div class="il-scope">
+            <nav class="il-clusters" aria-label="Кластеры филиалов">
+                <a href="{% querystring period=code cluster='' branch=None page=None %}"{% if not cluster %} aria-current="page"{% endif %}>Все кластеры</a>
+                <a href="{% querystring period=code cluster='1' branch=None page=None %}"{% if cluster == "1" %} aria-current="page"{% endif %}>Кластер 1{% if assigned_cluster == 1 %} · мой{% endif %}</a>
+                <a href="{% querystring period=code cluster='2' branch=None page=None %}"{% if cluster == "2" %} aria-current="page"{% endif %}>Кластер 2{% if assigned_cluster == 2 %} · мой{% endif %}</a>
+            </nav>
+            {% if branches %}
+            <details class="il-branches">
+                <summary>Филиалы{% if selected_branches %} · {{ selected_branches|length }}{% endif %}</summary>
+                <div class="il-options">
+                    <fieldset>
+                        <legend class="visually-hidden">Выберите один или несколько филиалов</legend>
+                        {% for id,name in branches %}
+                        <label><input type="checkbox" name="branch" value="{{ id }}"{% if id in selected_branches %} checked{% endif %}> {{ name }}</label>
+                        {% endfor %}
+                    </fieldset>
+                    <button type="submit" class="bd-control">Применить</button>
+                    {% if selected_branches %}<a href="{% querystring period=code branch=None page=None %}">Все филиалы</a>{% endif %}
+                </div>
+            </details>
+            {% endif %}
+            <span class="il-count">Найдено <strong>{{ page.paginator.count }}</strong></span>
+        </div>
+        {% if selected_branches %}
+        <div class="il-selected">
+            {% for id,name in branches %}{% if id in selected_branches %}<span>{{ name }}</span>{% endif %}{% endfor %}
+            <a href="{% querystring period=code branch=None page=None %}">Снять выбор филиалов</a>
+        </div>
+        {% endif %}
+    </form>
+    {% endwith %}
     {% if page.object_list %}
-    <div class="bp-grid bp-labels" aria-hidden="true">
-        <span>Срок запроса</span><span>Следующий шаг и статус</span>
-        <span>ДФА и полис</span><span>Клиент</span>
-        <span>Страховщик</span><span>Филиал</span><span class="bp-sum">Взнос и дата</span>
+    <div class="il-grid il-head" aria-hidden="true">
+        <span>Статус и действие</span><span>Срок запроса</span><span>Дата платежа</span>
+        <span>Страховщик и филиал</span><span>ДФА и полис</span>
+        <span>Клиент и комментарий</span><span class="il-amount">Сумма взноса</span>
     </div>
     <ol class="bp-list" start="{{ page.start_index }}">
         {% for item in page %}
         {% with payment=item.payment policy=item.payment.policy %}
+        {% installment_caption item archived as caption %}
         <li>
-            <a class="bp-grid bp-entry" href="{% url 'policies:installment' payment.pk %}{% querystring period=code %}{% if item.confirmation_ready %}#billy-confirmation{% endif %}">
-                <time datetime="{{ item.deadline|date:'Y-m-d' }}">
-                    <span class="bp-key">Срок запроса</span>{{ item.deadline|date:"d.m.Y" }}
-                    {% if item.state == "pending" and item.deadline < today and item.proposal and not item.confirmation_label %}<small class="ob-alert">Срок прошёл</small>{% endif %}
-                </time>
-                <span class="bp-status">
-                    <strong{% if item.installment_group == "month_decision" %} class="needs-review"{% endif %}>
-                        {% if "Риск дубля" in item.issues.0 %}Риск дубля · Не отправляйте повторно
-                        {% elif item.held_by_other %}У коллеги в работе
-                        {% elif item.confirmation_ready and item.confirmation_kind == "forward" %}Проверить передачу счёта
-                        {% elif item.confirmation_ready and item.confirmation_rescheduled %}Сверить новую дату и переписку
-                        {% elif item.confirmation_ready %}Проверить проект запроса
-                        {% elif item.confirmation_status == "approved" and item.confirmation_kind == "forward" %}Проверить оригинал PDF
-                        {% elif item.confirmation_status == "approved" %}Ждём проверки Билли
-                        {% elif item.confirmation_status == "manual" or item.confirmation_status == "started" or item.confirmation_status == "unknown" %}Не отправляйте повторно
-                        {% elif item.installment_group == "month_sent" %}Счёт передан
-                        {% elif item.installment_group == "month_billy" and item.state == "pending" and item.deadline > today %}Запрос по графику
-                        {% else %}{{ item.guidance.question }}{% endif %}
-                    </strong>
-                    <small>{% if item.confirmation_label %}{{ item.confirmation_label }}{% else %}{{ item.label }}{% endif %}</small>
-                    {% if item.question.state == "mine" %}<small>Вопрос у вас в работе</small>
-                    {% elif item.question.state == "other" and item.question.holder %}<small>Разбирает {{ item.question.holder }}</small>
-                    {% elif item.wait_until %}<small>До {{ item.wait_until|date:"d.m.Y" }}</small>{% endif %}
+            <a class="il-grid il-entry" href="{% url 'policies:installment' payment.pk %}{% querystring period=code %}{% if item.confirmation_ready %}#billy-confirmation{% endif %}">
+                <span class="il-state il-{{ caption.tone }}">
+                    <strong>{{ caption.title }}</strong>
+                    {% if caption.detail %}<small>{{ caption.detail }}</small>{% endif %}
+                    {% if item.question.state == "mine" %}<small>У вас в работе</small>{% endif %}
                 </span>
-                <span class="bp-dfa"><span class="bp-key">Номер ДФА</span>{{ policy.dfa_number|default:"—" }}<small>Полис {{ policy.policy_number|default:"без номера" }}</small></span>
-                <span class="bp-client"><span class="bp-key">Клиент</span>{{ policy.client.client_name|default:"—" }}</span>
-                <span class="bp-to"><span class="bp-key">Страховщик</span>{% insurer_logo policy.insurer size='small' %}</span>
-                <span class="bp-branch"><span class="bp-key">Филиал</span>{% branch_logo policy.branch size='small' %}</span>
-                <span class="bp-sum"><strong><span class="visually-hidden">Взнос </span>{{ payment.amount|rub_compact }} ₽</strong><small>{{ payment.due_date|date:"d.m.Y" }} · № {{ payment.installment_number }}</small></span>
+                <span class="il-request">
+                    <span class="il-key">Срок запроса</span>
+                    <time datetime="{{ item.deadline|date:'Y-m-d' }}">{{ item.deadline|date:"d.m.Y" }}</time>
+                    {% if item.state == "pending" and item.deadline < today and item.proposal and not item.confirmation_label and not item.decision_applied %}<small class="ob-alert">Срок прошёл</small>{% endif %}
+                </span>
+                <span class="il-payment">
+                    <span class="il-key">Дата платежа</span>
+                    <time datetime="{{ payment.due_date|date:'Y-m-d' }}">{{ payment.due_date|date:"d.m.Y" }}</time>
+                </span>
+                <span class="il-company">
+                    <span class="il-key">Страховщик и филиал</span>
+                    {% insurer_logo policy.insurer size='small' %}
+                    <small>{% branch_logo policy.branch size='small' %}</small>
+                </span>
+                <span class="il-policy"><span class="il-key">ДФА</span>{{ policy.dfa_number|default:"—" }}<small>Полис {{ policy.policy_number|default:"без номера" }}</small></span>
+                <span class="il-client">
+                    <span class="il-key">Клиент</span>{{ policy.client.client_name|default:"—" }}
+                    {% if item.task.comment %}<small class="il-note"><i class="bi bi-chat-left-text" aria-hidden="true"></i> <span class="visually-hidden">Комментарий </span>{{ item.task.comment|truncatechars:90 }}</small>{% endif %}
+                </span>
+                <span class="il-amount">
+                    <strong><span class="visually-hidden">Сумма взноса </span>{{ payment.amount|rub_compact }} ₽</strong>
+                    <small>Год {{ payment.year_number }} · Взнос № {{ payment.installment_number }}</small>
+                </span>
                 <i class="bi bi-chevron-right" aria-hidden="true"></i>
             </a>
         </li>
@@ -85,10 +111,10 @@
     {% else %}
     <div class="bd-empty">
         {% if empty_month %}
-        <strong>В этом месяце нет подходящих взносов по графику</strong>
+        <strong>В этом месяце нет очередных взносов по графику</strong>
         {% else %}
-        <strong>{% if scope == "confirmation" %}Нет проектов на согласовании{% else %}Нет взносов по выбранным условиям{% endif %}</strong>
-        <a href="?period={{ code }}">Показать все взносы за месяц</a>
+        <strong>{% if scope == "confirmation" %}Нет писем на согласовании по этим условиям{% else %}Нет взносов по выбранным условиям{% endif %}</strong>
+        <a href="?period={{ code }}&amp;cluster=">Показать все взносы за месяц</a>
         {% endif %}
     </div>
     {% endif %}

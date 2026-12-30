@@ -13,8 +13,9 @@ from django.views.decorators.http import require_POST
 
 from apps.policies.models import PaymentSchedule
 from ..models import BillyLetterApproval, BillingTask
-from . import addresses, approval, decisions, forward_projects, handover
-from . import pilot_letters, scheduled_drafts
+from . import approval, decisions, forward_projects
+from .reviewers import allowed
+from . import pilot_letters, scheduled_drafts, review_transfer
 from .one_contract import Closed
 
 SALT = "billing.installments.approval.v1"
@@ -23,19 +24,9 @@ LABELS = {
     "changed": "Проверить изменения",
     "approved": "Согласовано",
     "manual": "Отправлено вне Flow",
-    "started": "Передано в Assistant",
-    "unknown": "Уточните результат в Assistant",
+    "started": "Черновик подготовлен",
+    "unknown": "Отправка не подтверждена",
 }
-
-
-def allowed(request):
-    from ..views import user_can_send_outbound_email
-
-    return (
-        addresses.allowed(request)
-        and user_can_send_outbound_email(request.user)
-        and handover.enabled()
-    )
 
 
 def _items(context):
@@ -106,7 +97,7 @@ def _status(letter, event, active):
         return "manual"
     if (
         event.digest == letter["digest"]
-        and event.author_id in active
+        and event.pk in active
         and event.decision == ("reviewed" if letter.get("rescheduled") else "approve")
     ):
         return "approved"
@@ -121,11 +112,15 @@ def annotate_page(request, context):
     items = _items(context)
     candidates = {}
     for row in context["page"]:
-        if getattr(row, "_delivery_blocked", False):
+        if getattr(row, "_delivery_blocked", False) or not allowed(
+            request, row.cluster
+        ):
             continue
         pk = row.payment.pk
         letter = _request(pk, items.get(pk))
-        if not letter and getattr(row, "invoice_tone", None) == "requested":
+        if not letter and not request.user.is_superuser and row.state == "requested":
+            letter = review_transfer.available(row)
+        elif not letter and getattr(row, "invoice_tone", None) == "requested":
             # Only a signed matching invoice can warrant loading its project.
             from .views import read_card
 
@@ -141,7 +136,7 @@ def annotate_page(request, context):
         if not selected:
             continue
         events = approval.latest(selected.keys(), kind)
-        active = approval.authors(events.values())
+        active = approval.valid_decisions(events.values())
         for pk, (row, letter) in selected.items():
             status = _status(letter, events.get(pk), active)
             row.confirmation_rescheduled = letter.get("rescheduled", False)
@@ -152,18 +147,20 @@ def annotate_page(request, context):
 
 
 def attach(request, context, row):
-    if not row or context.get("archived") or not allowed(request):
+    if not row or context.get("archived") or not allowed(request, row.cluster):
         return
     pk = row.payment.pk
     claim = forward_projects.claim(pk)
     if decisions.delivery_blocked(claim):
         return
     letter = _request(pk, _items(context).get(pk)) or _forward(context.get("handover"))
+    if not letter and not request.user.is_superuser and row.state == "requested":
+        letter = review_transfer.available(row)
     if not letter:
         return
     events = approval.latest([pk], letter["kind"])
     previous = events.get(pk)
-    status = _status(letter, previous, approval.authors(events.values()))
+    status = _status(letter, previous, approval.valid_decisions(events.values()))
     version = previous.version if previous else 0
     letter.update(
         status=status,
@@ -244,6 +241,8 @@ def confirm(request, payment_id):
             installments=True,
         )
         row = read_card(request, ctx, payment_id) if task else None
+        if row and not allowed(request, row.cluster):
+            return HttpResponseForbidden()
         letter = attach(request, ctx, row)
         if (
             not letter
@@ -270,7 +269,7 @@ def confirm(request, payment_id):
         )
     messages.success(
         request,
-        "Письмо согласовано."
+        "Письмо согласовано. Повторно подтверждать его не нужно."
         if decision in ("approve", "reviewed")
         else "Билли не будет повторять этот шаг.",
     )

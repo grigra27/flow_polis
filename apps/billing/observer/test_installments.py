@@ -48,7 +48,7 @@ def ids(response):
     "user, enabled, status",
     [
         (None, True, 302),
-        ({}, True, 403),
+        ({}, True, 200),
         ({"is_staff": True}, False, 404),
         ({"is_staff": True}, True, 200),
         ({"is_superuser": True}, True, 200),
@@ -119,7 +119,10 @@ def test_payment_month_read_only_same_groups_and_privacy(admin, monkeypatch):
         ):
             assert text in body
         assert not ids(admin.get(listing(), {"period": "2026-12"}))
-        assert admin.get(card(p), {"period": "2026-12"}).status_code == 404
+        assert (
+            admin.get(card(p), {"period": "2026-12"}).url
+            == listing() + "?period=2026-12"
+        )
         assert admin.get(listing(), {"period": "2027-14"}).status_code == 400
         assert admin.get(listing(), MONTH | {"recipients": "1"}).status_code == 200
         assert admin.post(listing()).status_code == 405
@@ -163,29 +166,21 @@ def test_search_filters_pagination_and_navigation(admin, monkeypatch):
         assert "confirmation" not in admin.get(detail(p), MONTH).context
 
 
-def test_return_from_question_preserves_new_route(admin, monkeypatch):
+def test_employee_card_shows_no_question_forms_and_paid_returns_to_list(
+    admin, monkeypatch
+):
     p = make_payment("ДЕМО-1")
-    make_payment("ПРОПУСТИТЬ")
-    second = make_payment("ДЕМО-2")
     params = MONTH | {"q": "ДФА-ДЕМО", "scope": "month_decision"}
     with read_only(monkeypatch):
         response = admin.get(card(p), params, secure=True)
-        token = response.context["row"].question.token
-        url = reverse("policies:installment_question", args=[p.pk], query=params)
-        assert url in unescape(response.content.decode())
-    response = admin.post(url, {"token": token, "action": "take"}, secure=True)
-    assert response.url == card(p) + "?" + urlencode(params) + "#question"
+        url = reverse("policies:installment_question", args=[p.pk])
+        assert url not in unescape(response.content.decode())
+        assert "Взять в работу" not in response.content.decode()
     p.paid_date = TODAY
     p.save(update_fields=["paid_date"])
     with read_only(monkeypatch):
         departed = admin.get(card(p), params, secure=True)
-        assert (
-            departed.context["next_question_url"]
-            == card(second) + "?" + urlencode(params) + "#question"
-        )
-        assert listing() + "?" + urlencode(params) in unescape(
-            departed.content.decode()
-        )
+        assert departed.url == listing() + "?" + urlencode(params)
 
 
 def test_missing_period_and_archive_dont_create_tasks(admin, monkeypatch):
@@ -316,3 +311,65 @@ def test_completed_decision_replaces_pending_hint(
             "Срок запроса ещё не наступил"
             in reviewer.get(detail(p), MONTH, secure=True).content.decode()
         )
+
+
+def test_legacy_fields_and_multiple_branches(admin, monkeypatch):
+    first = make_payment("СИНИЙ")
+    second = make_payment("БЕЛЫЙ", city="Архангельск")
+    third = make_payment("ЗЕЛЁНЫЙ", city="Тестовый филиал")
+    first.policy.property_description = "Экскаватор"
+    first.policy.policyholder = Client.objects.create(client_name="Страхователь-77")
+    first.policy.save(update_fields=["property_description", "policyholder"])
+    BillingTask.objects.filter(payment_schedule=first).update(
+        comment="Сверить <платёж> & номер"
+    )
+    selection = [str(p.policy.branch_id) for p in (first, second)]
+    params = MONTH | {"branch": selection, "cluster": ""}
+    with read_only(monkeypatch):
+        response = admin.get(listing(), params)
+        assert set(ids(response)) == {first.pk, second.pk}
+        body = response.content.decode()
+        assert "Сверить &lt;платёж&gt; &amp; номер" in body
+        assert "Срок запроса" in body and "Дата платежа" in body
+        assert "Год 1 · Взнос № 2" in body
+        for value in selection:
+            assert f'name="branch" value="{value}" checked' in body
+        assert card(first) + "?" + urlencode(params, doseq=True) in unescape(body)
+        for q in ("ЭКСКАВАТОР", "страхователь-77"):
+            assert ids(admin.get(listing(), MONTH | {"q": q})) == [first.pk]
+        assert ids(admin.get(listing(), MONTH | {"cluster": 1})) == [first.pk]
+        assert set(ids(admin.get(listing(), MONTH | {"cluster": 2}))) == {
+            second.pk,
+            third.pk,
+        }
+        switched = admin.get(listing(), params | {"period": "2027-02"})
+        assert switched.content.decode().count(" checked") >= 2
+
+
+def test_list_keeps_duplicate_warning_and_hides_closed_questions(admin, monkeypatch):
+    from .test_attention import forward
+
+    risky = forward("ПОВТОР", date(2027, 1, 8), duplicate=True)
+    opened(risky, private=True)
+    resolved = sent("ПЕРЕДАН")
+    history = opened(resolved, result="Личный ответ")
+    history.open = False
+    history.title = "Старый вопрос"
+    history.save(update_fields=["open", "title"])
+    with read_only(monkeypatch):
+        response = admin.get(listing(), MONTH)
+        assert ids(response) == [risky.pk, resolved.pk]
+        body = response.content.decode().split('<ol class="bp-list"', 1)[1]
+        warning, done = body.split("</li>")[:2]
+        assert "Возможен повтор" in warning and "Не отправляйте повторно" in warning
+        assert "Счёт передан" in done
+        for hidden in (
+            "Учебный сотрудник",
+            "Старый вопрос",
+            "Личный ответ",
+            "hidden-body",
+            "SMTP",
+            "mailto:",
+            'method="post"',
+        ):
+            assert hidden not in body

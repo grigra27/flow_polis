@@ -1,35 +1,138 @@
 /* В «Платежах» над календарём и карточкой закреплено дополнительное меню. */
 .observer.bd-card .decision-page [id] { scroll-margin-top: 150px; }
 .decision-card + .bc-letter { margin-top: 14px; }
+
+.installments { --edge: clamp(14px, 1.6vw, 24px); }
+.installments .bd-tabs { padding-inline: var(--edge); flex-wrap: wrap; row-gap: 0; }
+.installments .bd-tabs span {
+    display: inline-block;
+    margin-left: 3px;
+    padding: 2px 7px;
+    border-radius: 9px;
+    background: var(--soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.installments .bd-tabs [aria-current] span { background: var(--accent); color: white; }
+.il-search { padding: 14px var(--edge); }
 .installments .bd-controls {
-    padding: 16px 24px 4px;
-    grid-template-columns: minmax(200px, 1.6fr) repeat(4, minmax(115px, 1fr)) auto auto;
+    grid-template-columns: minmax(225px, 1.5fr) 1fr 1.2fr auto auto;
 }
-.installments .bd-tabs { padding-right: 20px; }
-.installments .confirmation-filter { margin-left: auto; }
-.installments .bp-entry { padding-block: 13px; line-height: 1.35; }
-.installments .bp-status .needs-review, .installments time .ob-alert { color: #9b4516; }
-.installments .bp-entry small { font-weight: 400; }
-.installments .bp-sum { font-variant-numeric: tabular-nums; }
-@media (min-width: 1200px) {
-    .installments .bp-grid {
-        grid-template-columns: 92px 1.8fr 1.12fr 1.18fr 1.1fr 1fr minmax(118px, 1fr) 14px;
+.installments .bd-controls > * { min-width: 0; }
+.il-scope, .il-clusters, .il-selected { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.il-scope, .il-selected { margin-top: 12px; font-size: 13px; }
+.il-clusters { gap: 3px; }
+.observer.bd-desk .il-clusters a, .il-branches summary {
+    padding: 7px 10px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-weight: 600;
+}
+.observer.bd-desk .il-clusters a:hover, .il-branches summary:hover {
+    background: var(--soft);
+    color: var(--accent);
+    text-decoration: none;
+}
+.observer.bd-desk .il-clusters a[aria-current] { background: var(--soft); color: var(--accent); box-shadow: inset 0 0 0 1px #bbd5fb; }
+.il-count { color: var(--muted); margin-left: auto; }
+.il-count strong { color: var(--deep); }
+.il-branches[open] { flex: 1 0 100%; }
+.il-branches summary { width: fit-content; color: var(--accent); cursor: pointer; }
+.il-options { background: var(--app-color-surface-muted); padding: 12px; border-radius: 10px; }
+.il-options fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%, 190px),1fr));
+    gap: 8px;
+    max-height: 230px;
+    overflow: auto;
+    padding: 4px;
+    margin-bottom: 10px;
+}
+.il-options label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.il-options input { flex: none; width: 17px; height: 17px; }
+.il-options button { margin-right: 12px; }
+.il-selected span { padding: 3px 8px; border-radius: 6px; background: var(--soft); }
+.il-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) 98px 98px 1.08fr 1.15fr 1.35fr minmax(130px, .95fr) 14px;
+    gap: clamp(10px, 1vw, 18px);
+    align-items: center;
+    padding: 13px var(--edge);
+    line-height: 1.35;
+}
+.il-grid > * { min-width: 0; overflow-wrap: anywhere; }
+.il-head {
+    background: var(--app-color-surface-muted);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    padding-block: 10px;
+    border-block: 1px solid var(--border);
+}
+.observer.bd-desk .installments a.il-entry {
+    color: var(--deep);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+}
+.il-entry:is(:hover,:focus-visible) { background: var(--app-color-row-hover); }
+.il-entry:focus-visible { outline-offset: -3px; }
+.il-entry small { font-size: 13px; }
+.il-key { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.il-state { border-left: 3px solid var(--accent); padding-left: 10px; color: var(--accent); }
+.il-state strong, .il-policy { font-weight: 650; }
+.il-state.il-review { border-color: #e69a32; color: #8a470c; }
+.il-state.il-risk { border-color: #c62c34; color: #a62126; }
+.il-state.il-risk small { color: inherit; }
+.il-state.il-sent { border-color: #2f926b; color: var(--success); }
+.il-entry :is(time,.il-amount) { font-variant-numeric: tabular-nums; }
+.il-entry time { white-space: nowrap; }
+.il-entry .il-payment { font-weight: 600; }
+.il-amount { text-align: right; }
+.il-note i { margin-right: 3px; }
+.il-entry > i { color: var(--accent); }
+
+@media (max-width: 1099px) {
+    .installments .bd-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .installments .bd-controls label:first-child { grid-column: 1 / -1; }
+    .il-head { display: none; }
+    .il-grid.il-entry {
+        grid-template-columns: repeat(4,minmax(0,1fr)) 14px;
+        grid-template-areas:
+            "state state amount amount arrow"
+            "request payment company company arrow"
+            "policy policy client client arrow";
+        align-items: start;
     }
-}
-@media (max-width: 1119px) {
-    .installments .bd-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 15px 16px 4px; }
-    .installments .bd-controls label:first-of-type { grid-column: span 2; }
-}
-@media (max-width: 680px) {
-    .installments .bd-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .il-key { display: block; position: static; clip-path: none; width: auto; height: auto; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
+    .il-state { grid-area: state; }
+    .il-request { grid-area: request; }
+    .il-payment { grid-area: payment; }
+    .il-policy { grid-area: policy; }
+    .il-client { grid-area: client; }
+    .il-company { grid-area: company; }
+    .il-amount { grid-area: amount; }
+    .il-entry > i { grid-area: arrow; align-self: center; }
 }
 @media (max-width: 760px) {
     .bd-track { grid-template-columns: repeat(6, calc((100% - 8px) / 3)); }
-    .installments .bd-tabs { flex-wrap: wrap; row-gap: 0; }
+    .installments .bd-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .installments .bd-controls > a { text-align: center; }
+    .il-grid.il-entry {
+        grid-template-columns: repeat(2, minmax(0,1fr)) 12px;
+        grid-template-areas:
+            "state state arrow"
+            "request payment payment"
+            "policy amount amount"
+            "company client client";
+    }
+    .il-clusters { width: 100%; }
+    .observer.bd-desk .il-clusters a { padding: 8px 6px; }
 }
 @media (max-width: 430px) {
     .ecosystem-strip .ecosystem-strip-link { padding-inline: 8px; }
     .bd-track { grid-template-columns: 1fr; }
     .observer.bd-desk .bd-months .bd-track .bd-month:not([aria-current]) { display: none; }
-    .observer.bd-desk .bd-months .bd-month[aria-current] { flex-direction: row; gap: 5px; }
+    .observer.bd-desk .bd-months .bd-track .bd-month[aria-current] { flex-direction: row; gap: 5px; }
 }

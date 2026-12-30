@@ -17,6 +17,7 @@
         {% include "billing/observer/status.html" with item=row card=True only %}
     </div>
     <p>{{ guide.why }}</p>
+    {% if can_manage_digital_employees %}
     {% if guide.action and guide.action != guide.why %}<p class="decision-action">{{ guide.action }}</p>{% endif %}
     {% if row.question.mode == "request_rule" or row.question.mode == "forward_rule" %}
     <p>{% if request.user.is_staff and perms.policies.add_policy and perms.policies.add_paymentschedule %}Сохраните адреса в правиле. Билли проверит их автоматически.{% else %}Если адресов нет или они устарели, попросите администратора изменить правило.{% endif %}</p>
@@ -28,6 +29,7 @@
     {% if row.response_note %}<small>{{ row.response_note }}</small>{% endif %}
     {% if row.state == "forwarded" and row.visible_forward_copy and not row.issues or row.visible_forward_copy and row.address_info_only %}<small>Подтверждать получение копии не требуется.</small>{% endif %}
     {% if row.question.mode == "duplicate" or row.question.mode == "amount" or row.question.state != "free" and not row.question.mode %}{% include "billing/observer/decision_link.html" %}{% endif %}
+    {% endif %}
     {% endif %}
 </section>
 {% endwith %}

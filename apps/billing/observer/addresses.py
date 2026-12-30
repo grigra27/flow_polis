@@ -14,7 +14,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 
-from apps.accounts.context_processors import can_view_digital_employees
+from apps.accounts.context_processors import can_manage_digital_employees
 from apps.address_book import services
 from apps.communications.services import _normalize_recipient_list
 from ..mail_builders import build_insurer_request_email_payload
@@ -32,7 +32,7 @@ def allowed(request):
     return (
         os.environ.get("BILLY_ADDRESS_REVIEW", "1") == "1"
         and request.is_secure()
-        and can_view_digital_employees(user)
+        and can_manage_digital_employees(user)
         and user.is_active
         and user.is_superuser
     )
@@ -356,7 +356,22 @@ def attach(request, context, rows, *, pending_only=False):
 
             annotate(card, current, request.user)
     elif any(r.state == "pending" for r in active):
-        current = _groups(context["month"], None, pk)
+        from . import reviewers
+
+        if context.get("installments") and reviewers.allowed(request):
+            current = groups(context["month"], request.user, pk)
+            # Only the matching project is available for approval. No address
+            # decisions, group tokens, unrelated drafts or past recipients.
+            mine = {
+                r.payment.pk for r in active if r.cluster == reviewers.assigned(request)
+            }
+            context["address_groups"] = [
+                {"purpose": "new", "items": [i for i in g["items"] if i["pk"] in mine]}
+                for g in current
+                if g["purpose"] == "new"
+            ]
+        else:
+            current = _groups(context["month"], None, pk)
     else:
         current = []
     requested = {

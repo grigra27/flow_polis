@@ -1,0 +1,45 @@
+{% load currency_filters insurer_tags %}
+<section class="decision-block dc-contract" aria-labelledby="ob-contract">
+    <header>
+        <h2 id="ob-contract"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Договор страхования · {{ policy.insurance_type.name }}</h2>
+        {% if not question.policy_url %}
+        <a class="mgr-section-head-link" href="{% url 'policies:detail' policy.pk %}" target="_blank" rel="noopener noreferrer">
+            Карточка полиса <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+        </a>
+        {% endif %}
+    </header>
+    <dl class="mgr-info-grid">
+        <div class="mgr-info-row">
+            <dt class="mgr-info-label">Страховщик</dt>
+            <dd class="mgr-info-value">{% insurer_logo policy.insurer size='small' %}</dd>
+        </div>
+        <div class="mgr-info-row">
+            <dt class="mgr-info-label">Филиал</dt>
+            <dd class="mgr-info-value">{% if policy.branch %}{% branch_logo policy.branch size='small' %}{% else %}Не указан{% endif %}</dd>
+        </div>
+        <div class="mgr-info-row">
+            <dt class="mgr-info-label">Менеджер ЛК</dt>
+            <dd class="mgr-info-value">{% firstof policy.leasing_manager.full_name policy.leasing_manager.name "Не указан" %}</dd>
+        </div>
+        <div class="mgr-info-row">
+            <dt class="mgr-info-label">Страхователь</dt>
+            <dd class="mgr-info-value">{% if policy.policyholder_id == policy.client_id %}Совпадает с клиентом{% else %}{{ policy.policyholder.client_name|default:"Не указан" }}{% endif %}</dd>
+        </div>
+        <div class="mgr-info-row">
+            <dt class="mgr-info-label">Период договора · {{ payment.year_number }}-й год</dt>
+            <dd class="mgr-info-value task-daterange">
+                {{ policy.start_date|date:"d.m.Y" }}
+                <span class="arr"><i class="bi bi-arrow-right" aria-hidden="true"></i><span class="visually-hidden">по</span></span>
+                {{ policy.end_date|date:"d.m.Y" }}
+            </dd>
+        </div>
+        <div class="mgr-info-row">
+            <dt class="mgr-info-label">Страховая сумма</dt>
+            <dd class="mgr-info-value">{% if payment.insurance_sum is not None %}{{ payment.insurance_sum|rub_compact }} ₽{% else %}—{% endif %}</dd>
+        </div>
+    </dl>
+    <div class="task-prose-block">
+        <div class="task-prose-label"><i class="bi bi-box-seam" aria-hidden="true"></i> Объект страхования</div>
+        <div class="task-prose-value">{{ policy.property_description|default:"Не указан" }}</div>
+    </div>
+</section>

@@ -280,7 +280,11 @@ def read_card(request, context, payment_id, *, recheck=False):
     )
     month, today = context["month"], context["today"]
     period, rows = observe_month(
-        month, payment_id=payment_id, show_cc=show_cc, show_files=show_files
+        month,
+        payment_id=payment_id,
+        show_cc=show_cc,
+        show_files=show_files,
+        for_display=not recheck,
     )
     context.update(
         period=period,
@@ -380,7 +384,7 @@ def observer(request, payment_id=None, *, readiness_page=False):
         template = "billing/observer/payment.html"
     else:
         context["can_review_recipients"] = allowed(request)
-        period, rows = observe_month(month)
+        period, rows = observe_month(month, for_display=True)
         annotate_waiting(rows, today)
         context.update(
             period=period,

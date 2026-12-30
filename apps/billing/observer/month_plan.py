@@ -71,7 +71,7 @@ def attach(request, context, rows, select):
             status=BillingPeriod.STATUS_ACTIVE,
         ).exists()
     ):
-        period, other = observe_month(following)
+        period, other = observe_month(following, for_display=True)
         early = [r for r in other if month <= r.deadline < following]
         if early and period and period.status == BillingPeriod.STATUS_ACTIVE:
             extra = dict(month=following, period=period, archived=False)

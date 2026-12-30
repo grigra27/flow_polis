@@ -12,7 +12,7 @@
     gap: 12px;
 }
 .dc-heading { margin: 2px 0 18px; gap: 16px; }
-.dc-heading-main { min-width: 0; flex: 1; }
+.dc-heading-main { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .dc-heading h1 { font-size: clamp(19px, 1.65vw, 24px); font-weight: 700; color: var(--heading); margin: 0; }
 .dc-heading h1 span { font-weight: 500; white-space: nowrap; }
 .dc-back {
@@ -27,8 +27,8 @@
     color: var(--heading);
 }
 .dc-back:hover { background: var(--soft); color: var(--accent); }
-.dc-parties { font-size: 14px; flex-wrap: wrap; gap: 5px 18px; margin-top: 6px; }
-.dc-parties > span:last-child { color: var(--muted); font-size: 13px; }
+.dc-parties { color: var(--muted); font-size: 14px; flex-wrap: wrap; gap: 5px 18px; margin-top: 6px; }
+.dc-parties strong { color: var(--heading); font-weight: 600; }
 .dc-profile { gap: 10px; }
 .dc-profile strong { color: var(--heading); }
 .dc-profile .ob-avatar { width: 42px; }
@@ -138,6 +138,16 @@
 .decision-details > div { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
 .decision-asof { margin-top: 10px; }
 .decision-block { padding: var(--pad); gap: 14px; }
+.dc-contract { margin-top: 14px; gap: 10px; }
+.dc-contract header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.dc-contract h2 { color: var(--heading); font-size: 16px; }
+.dc-contract h2 i, .dc-contract .task-prose-label i { color: var(--accent); margin-right: 4px; }
+.dc-contract .mgr-info-grid { margin: 0; gap: 4px 24px; }
+.dc-contract dd, .dc-contract .task-prose-block { margin: 0; }
+.dc-contract .task-prose-block { background: var(--soft); border: none; }
+@media (min-width: 961px) {
+    .dc-contract .mgr-info-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .decision-fold > summary {
     display: flex;
     align-items: center;

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static insurer_tags %}
+{% load static %}
 {% block title %}{{ employee.name }} · {% if readiness_page %}Ближайшие запросы{% elif question %}Вопрос по взносу{% elif row %}{{ row.payment.policy.policy_number|default:"Взнос" }}{% elif request.GET.recipients == "1" %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %} · Флоу{% endblock %}
 {% block extra_css %}
 {{ block.super }}
@@ -10,9 +10,9 @@
 {% endif %}
 <link rel="stylesheet" href="{% static 'billing/observer/observer.css' %}?v=20261227-56">
 {% if desk %}
-<link rel="stylesheet" href="{% static 'billing/observer/desk.css' %}?v=20261228-60">
+<link rel="stylesheet" href="{% static 'billing/observer/desk.css' %}?v=20261230-70">
 {% elif row or question %}
-<link rel="stylesheet" href="{% static 'billing/observer/decision.css' %}?v=20261227-56">
+<link rel="stylesheet" href="{% static 'billing/observer/decision.css' %}?v=20261230-70">
 {% if row %}<link rel="stylesheet" href="{% static 'billing/observer/mail.css' %}?v=20261227-56">{% endif %}
 {% endif %}
 {% endblock %}
@@ -39,8 +39,8 @@
             {% with policy=row.payment.policy %}
             <h1>Полис {{ policy.policy_number|default:"без номера" }} <span>· Взнос № {{ row.payment.installment_number }}</span></h1>
             <div class="dc-parties">
-                {% insurer_logo policy.insurer size='small' %}
-                {% branch_logo policy.branch size='small' %}
+                <span>Номер ДФА <strong>{{ policy.dfa_number|default:"не указан" }}</strong></span>
+                <span>Клиент <strong>{{ policy.client.client_name|default:"не указан" }}</strong></span>
                 <span>{{ month|date:"F Y"|capfirst }}</span>
             </div>
             {% endwith %}

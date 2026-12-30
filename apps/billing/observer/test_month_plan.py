@@ -7,6 +7,8 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from apps.clients.models import Client
+
 from ..models import BillingPeriod
 from . import one_case, one_invoice
 from .test_addresses import group, reviewer
@@ -36,6 +38,33 @@ def ready(p):
     pair(p)
     route(p, "email_primary")
     forward_rule(p)
+
+
+def test_plan_shows_dfa_and_lessee_for_each_payment(admin, monkeypatch):
+    current = make_payment("ПОЛИС-85", due=date(2026, 12, 31))
+    following = make_payment("ПОЛИС-94")
+    ready(current)
+    policy = current.policy
+    policy.dfa_number = "0317/Л-26"
+    policy.client = Client.objects.create(
+        client_name="Лизингополучатель <Демо>", alternative_name="Другой псевдоним"
+    )
+    policy.policyholder = Client.objects.create(client_name="Отдельный страхователь")
+    policy.save(update_fields=["dfa_number", "client", "policyholder"])
+    following.policy.dfa_number = ""
+    following.policy.save(update_fields=["dfa_number"])
+
+    with read_only(monkeypatch):
+        html = admin.get(index(), DEC, secure=True).content.decode()
+    plan = html.split('id="bd-plan"', 1)[1].split("</section>", 1)[0]
+    header, first, second = plan.split("<li>")
+    assert "<span>Номер ДФА</span>" in header and "<span>Клиент</span>" in header
+    assert detail(current) + "?period=2026-12" in first and "Полис ПОЛИС-85" in first
+    assert "Номер ДФА</span> 0317/Л-26" in first
+    assert "Клиент</span> Лизингополучатель &lt;Демо&gt;" in first
+    assert "Отдельный страхователь" not in plan and "Другой псевдоним" not in plan
+    assert detail(following) + "?period=2027-01" in second
+    assert "Номер ДФА</span> —" in second and "Клиент</span> Учебная компания" in second
 
 
 def test_by_deadline_and_cross_year_with_no_address_leak(admin, monkeypatch):
@@ -166,8 +195,9 @@ def test_no_work_on_archived_or_filtered_lists(admin):
         assert not admin.get(index(), {"period": code}).context["month_plan"]
 
 
-def test_same_queries_for_one_or_many_payments_in_next_month(admin, monkeypatch):
-    ready(make_payment("FIRST"))
+@pytest.mark.parametrize("due", [date(2026, 12, 31), date(2027, 1, 10)])
+def test_same_queries_for_one_or_many_payments_in_plan(admin, monkeypatch, due):
+    ready(make_payment("FIRST", due=due))
 
     def measure(count):
         with read_only(monkeypatch), CaptureQueriesContext(connection) as queries:
@@ -178,7 +208,7 @@ def test_same_queries_for_one_or_many_payments_in_next_month(admin, monkeypatch)
     measure(1)
     before = measure(1)
     for n in range(26):
-        make_payment(f"P-{n}")
+        make_payment(f"P-{n}", due=due)
     assert measure(27) == before
 
 

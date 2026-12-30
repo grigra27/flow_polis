@@ -41,7 +41,7 @@ def test_month_links_keep_filters_and_open_only_selected_period(admin, monkeypat
     }
     with read_only(monkeypatch):
         response = admin.get(index(), dict(filters, period="2027-01", page="3"))
-    observe.assert_called_once_with(JAN)
+    observe.assert_called_once_with(JAN, for_display=True)
     text = response.content.decode()
     strip = text.split('aria-label="Месяц платежа">', 1)[1].split("</nav>", 1)[0]
     assert "Декабрь" in strip and "Январь" in strip

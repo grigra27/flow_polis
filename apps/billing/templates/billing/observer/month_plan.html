@@ -14,22 +14,26 @@
     {% endif %}
     {% if month_plan %}
     <div class="bp-grid bp-labels" aria-hidden="true">
-        <span>Срок запроса</span><span>Статус</span><span>Страховщик</span><span>Филиал</span><span class="bp-sum">Взнос и дата</span>
+        <span>Срок запроса</span><span>Статус</span>
+        <span>Номер ДФА</span><span>Клиент</span>
+        <span>Страховщик</span><span>Филиал</span><span class="bp-sum">Взнос и дата</span>
     </div>
     <ol class="bp-list">
         {% for item in month_plan %}
         {% with payment=item.row.payment policy=item.row.payment.policy %}
         <li>
             <a class="bp-grid bp-entry" href="{% url 'digital_employees:payment' payment.pk %}?period={{ item.code }}">
-                <time datetime="{{ item.date|date:'Y-m-d' }}"><span class="visually-hidden">Срок запроса </span>{{ item.date|date:"d M"|lower }}</time>
+                <time datetime="{{ item.date|date:'Y-m-d' }}"><span class="bp-key">Срок запроса</span> {{ item.date|date:"d M"|lower }}</time>
                 <span class="bp-status">
                     <strong><i aria-hidden="true" class="bi {% if item.stage == 'waiting' %}bi-hourglass-split{% elif item.stage == 'received' %}bi-file-earmark-check{% elif item.stage == 'queued' %}bi-envelope{% elif item.stage == 'today' %}bi-calendar-event{% else %}bi-calendar3{% endif %}"></i>{{ item.status }}</strong>
                     {% if item.note %}<small>{{ item.note|capfirst }}</small>{% endif %}
                     <small>Полис {{ policy.policy_number|default:"без номера" }}{% if item.row.direction_label %} · {{ item.row.direction_label }}{% endif %}</small>
                 </span>
-                <span class="bp-to">{% insurer_logo policy.insurer size='small' %}{% if can_review_recipients and item.address %}<small>{{ item.address }}</small>{% if item.cc %}<small>Копия · {{ item.cc|join:", " }}</small>{% endif %}{% endif %}</span>
-                <span class="bp-branch">{% branch_logo policy.branch size='small' %}</span>
-                <span class="bp-sum"><strong>{{ payment.amount|rub_compact }} ₽</strong><small>до {{ payment.due_date|date:"d.m.Y" }}</small></span>
+                <span class="bp-dfa"><span class="bp-key">Номер ДФА</span> {{ policy.dfa_number|default:"—" }}</span>
+                <span class="bp-client"><span class="bp-key">Клиент</span> {{ policy.client.client_name|default:"—" }}</span>
+                <span class="bp-to"><span class="bp-key">Страховщик</span>{% insurer_logo policy.insurer size='small' %}{% if can_review_recipients and item.address %}<small>{{ item.address }}</small>{% if item.cc %}<small>Копия · {{ item.cc|join:", " }}</small>{% endif %}{% endif %}</span>
+                <span class="bp-branch"><span class="bp-key">Филиал</span>{% branch_logo policy.branch size='small' %}</span>
+                <span class="bp-sum"><strong><span class="visually-hidden">Взнос </span>{{ payment.amount|rub_compact }} ₽</strong><small>до {{ payment.due_date|date:"d.m.Y" }}</small></span>
                 <i class="bi bi-chevron-right" aria-hidden="true"></i>
             </a>
         </li>

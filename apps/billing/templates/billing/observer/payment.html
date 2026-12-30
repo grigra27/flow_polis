@@ -28,6 +28,7 @@
             </aside>
         </div>
     </article>
+    {% include "billing/observer/card_reference.html" with policy=policy payment=payment question=row.question only %}
     <div class="decision-details">
         <div>
             {% if one_reply %}
@@ -112,7 +113,7 @@
                         <br>Отметка в задаче не подтверждает отправку.
                     </div>
                     {% else %}Для этого взноса задача не найдена.{% endif %}
-                <small class="decision-asof">По данным Flow на {{ today|date:"d.m.Y" }} · Год {{ payment.year_number }} · Кластер {{ row.cluster }}<br>Полис действует с участием брокера · ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · Дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %}</small>
+                <small class="decision-asof">По данным Flow на {{ today|date:"d.m.Y" }} · Кластер {{ row.cluster }}<br>Полис действует с участием брокера · ДФА {% if policy.dfa_active %}активен{% else %}закрыт{% endif %}{% if policy.dfa_deactivation_date %} · Дата закрытия {{ policy.dfa_deactivation_date|date:"d.m.Y" }}{% endif %}</small>
                 </div>
             </details>
         </div>

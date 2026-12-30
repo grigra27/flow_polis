@@ -312,9 +312,29 @@ def observe_month(
     show_files=False,
     snapshot_ids=None,
     pending_only=False,
+    for_display=False,
 ):
     """Единственный источник строк — подходящие платежи, включая архив и пропуски."""
     period = BillingPeriod.objects.filter(year=month.year, month=month.month).first()
+    # Load reference data in the page query, never once per row. Background
+    # checks and signed snapshots keep their existing projections.
+    relations, fields = [], []
+    if for_display:
+        relations.append("policy__client")
+        fields.extend(("policy__dfa_number", "policy__client__client_name"))
+        if payment_id is not None:
+            relations.extend(("policy__policyholder", "policy__leasing_manager"))
+            fields.extend(
+                (
+                    "policy__policyholder__client_name",
+                    "policy__leasing_manager__name",
+                    "policy__leasing_manager__full_name",
+                    "policy__start_date",
+                    "policy__end_date",
+                    "policy__property_description",
+                    "insurance_sum",
+                )
+            )
     payments = (
         PaymentSchedule.objects.filter(
             due_date__range=(
@@ -332,6 +352,7 @@ def observe_month(
             "policy__insurer",
             "policy__insurance_type",
             "billing_task__period",
+            *relations,
         )
         .only(
             "year_number",
@@ -358,6 +379,7 @@ def observe_month(
             "billing_task__requested_at",
             "billing_task__sent_to_leasing_at",
             "billing_task__invoice_request_deadline",
+            *fields,
         )
         .order_by("due_date", "pk")
     )

@@ -19,7 +19,7 @@ from apps.address_book import services
 from apps.communications.services import _normalize_recipient_list
 from ..mail_builders import build_insurer_request_email_payload
 from ..models import BillyAddressDecision as Decision, BillingPeriod, BillingTask
-from .book_rules import MULTIPLE, forward_ready, request_rule, request_rules
+from .book_rules import MULTIPLE, forward_ready, hold, request_rule, request_rules
 from .one_contract import fingerprint
 from .service import observe_month
 
@@ -225,18 +225,30 @@ def _groups(month, user, payment_id, *, pending_only=False):
                 item["address"] = latest.address
             if g["purpose"] == "new":
                 pk = item["pk"]
-                item["rule"] = request_rule(
+                recipient = request_rule(
                     payments[pk], item, previous.get(pk), g.get("decision"), rules[pk]
                 )
-                item["project"]["to"] = list(item["rule"]["to"])
-                # one_case.snapshot requires an exact match in the insurer profile.
-                # This notice does not change routing or permission to read mail.
-                rule = item["rule"]
-                item["manual_reply"] = (
+                # A payment marked as paid without a date still needs attention.
+                # Keep its draft blocked without asking for a valid address again.
+                item["address_ready"] = recipient["ready"] and (
+                    not item["issues"] or payments[pk].alliance_paid
+                )
+                rule = (
+                    hold(recipient, item["issues"][0]) if item["issues"] else recipient
+                )
+                item["rule"] = rule
+                # The business preview keeps both roles. The owner-only transport
+                # builds a separate envelope and never uses these addresses.
+                item["project"]["to"] = list(rule["to"])
+                item["project"]["cc"] = list(rule["cc"])
+                # Automatic matching of a real reply still requires one To
+                # in the insurer profile and no copies (one_case._to_rows).
+                item["manual_reply"] = bool(
                     rule["ready"]
-                    and len(rule["to"]) == 1
-                    and not rule["cc"]
-                    and rule["to"][0] not in payments[pk].policy.insurer.emails
+                    and (
+                        rule["cc"]
+                        or rule["to"][0] not in payments[pk].policy.insurer.emails
+                    )
                 )
         if preview:
             # Never issue review credentials, drafts or addresses to a reader.
@@ -246,6 +258,7 @@ def _groups(month, user, payment_id, *, pending_only=False):
                         {
                             "pk": i["pk"],
                             "rule": {"ready": i["rule"]["ready"]},
+                            "address_ready": i["address_ready"],
                             "manual_reply": i["manual_reply"],
                         }
                         for i in g["items"]
@@ -324,7 +337,7 @@ def attach(request, context, rows, *, pending_only=False):
         item = requested.get(r.payment.pk) if r.state == "pending" else None
         r.manual_reply = bool(item and item["manual_reply"])
         r.destinations = dict(
-            request=bool(item and item["rule"]["ready"])
+            request=bool(item and item["address_ready"])
             if r.state == "pending"
             else None,
             forward=forwards[r.payment.pk],

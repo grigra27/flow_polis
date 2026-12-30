@@ -60,7 +60,7 @@ def _month(request, today, month):
         if r.payment.pk in forwards:
             candidate = rules.get(r.payment.pk)
             r.destinations = {
-                "request": bool(candidate and candidate["rule"]["ready"])
+                "request": bool(candidate and candidate["address_ready"])
                 if r.state == "pending"
                 else None,
                 "forward": forwards[r.payment.pk],

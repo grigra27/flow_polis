@@ -116,9 +116,8 @@ def _receipt(row, item, user, today, *, save=False, collect=None):
         and not item["issues"]
         and rule["ready"]
         and len(rule["to"]) == 1
-        and not rule["cc"]
         and draft["to"] == rule["to"]
-        and not draft.get("cc")
+        and draft.get("cc", []) == rule["cc"]
         and not draft.get("bcc")
         and draft["subject"].strip()
         and draft["body_text"].strip()
@@ -170,7 +169,9 @@ def _receipt(row, item, user, today, *, save=False, collect=None):
         and record["signature"] == invoice.signature(dict(project=key, at=record["at"]))
     )
     if collect is not None:
-        collect[p.pk] = (key, draft)
+        # Bind the entire rule above, pass only content to the pilot queue.
+        content = {k: draft[k] for k in ("subject", "body_text", "body_html")}
+        collect[p.pk] = (key, content)
     return created
 
 

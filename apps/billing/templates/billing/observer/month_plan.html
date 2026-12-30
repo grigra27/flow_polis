@@ -27,7 +27,7 @@
                     {% if item.note %}<small>{{ item.note|capfirst }}</small>{% endif %}
                     <small>Полис {{ policy.policy_number|default:"без номера" }}{% if item.row.direction_label %} · {{ item.row.direction_label }}{% endif %}</small>
                 </span>
-                <span class="bp-to">{% insurer_logo policy.insurer size='small' %}{% if can_review_recipients and item.address %}<small>{{ item.address }}</small>{% endif %}</span>
+                <span class="bp-to">{% insurer_logo policy.insurer size='small' %}{% if can_review_recipients and item.address %}<small>{{ item.address }}</small>{% if item.cc %}<small>Копия · {{ item.cc|join:", " }}</small>{% endif %}{% endif %}</span>
                 <span class="bp-branch">{% branch_logo policy.branch size='small' %}</span>
                 <span class="bp-sum"><strong>{{ payment.amount|rub_compact }} ₽</strong><small>до {{ payment.due_date|date:"d.m.Y" }}</small></span>
                 <i class="bi bi-chevron-right" aria-hidden="true"></i>

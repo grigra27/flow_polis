@@ -82,6 +82,7 @@ def test_only_current_reviewers_see_validated_request_targets(reviewer, monkeypa
     p = make_payment("A", due=date(2026, 12, 31))
     q = make_payment("B")
     ready(p)
+    route(p, "email_primary", "email_secondary", version=2)
     route(q, "email_secondary", payment=q.pk)
     for secure, enabled, expected in [
         (True, "1", ["one@example.org", "two@example.org"]),
@@ -93,6 +94,9 @@ def test_only_current_reviewers_see_validated_request_targets(reviewer, monkeypa
             page = reviewer.get(index(), DEC, secure=secure)
             assert [x["address"] for x in page.context["month_plan"]] == expected
             html = page.content.decode()
+            copies = [x["cc"] for x in page.context["month_plan"]]
+            assert copies == ([["two@example.org"], []] if expected[0] else [[], []])
+            assert ("Копия · two@example.org" in html) == bool(expected[0])
             for address in ("one@example.org", "two@example.org"):
                 assert (address in html) == (address in expected)
 

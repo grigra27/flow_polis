@@ -104,3 +104,22 @@ def test_recipient_pin_and_prior_pilot(queue, tmp_path):
     with pytest.raises(Closed):
         q.run("draft_list")
     assert not list(tmp_path.glob("*.owner_draft_*"))
+
+
+def test_request_with_copy_binds_rule_but_does_not_export_addresses(queue):
+    q = queue
+    route(q.a, "email_primary", "email_secondary", version=2)
+    assert q.save()["created"] == 2
+    first, second = q.run("draft_list")["ready"]
+    data = q.run("draft_reserve", first)
+    assert set(data) == {"case", "subject", "body", "body_html"}
+    assert "@" not in str(data)
+    assert q.run("draft_reserve", first) == {}
+    route(q.a, "email_primary", version=3)
+    assert q.run("draft_reserve", second) == {}
+    q.save()
+    ready = q.run("draft_list")
+    assert ready["held"] == 1
+    assert [r["payment"] for r in ready["ready"]] == [second["payment"]]
+    assert ready["ready"][0]["revision"] != second["revision"]
+    assert not OutboundEmail.objects.exists()

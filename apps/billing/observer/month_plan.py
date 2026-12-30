@@ -23,9 +23,9 @@ def _stage(row, today):
 
 
 def _items(context, rows, month, today):
-    # Only the authorised address reviewer has groups with live, validated To.
+    # Only the authorised address reviewer has groups with live, validated To/Cc.
     recipients = {
-        item["pk"]: item["rule"]["to"][0]
+        item["pk"]: item["rule"]
         for group in context.get("address_groups", ())
         if group["purpose"] == "new"
         for item in group["items"]
@@ -45,6 +45,7 @@ def _items(context, rows, month, today):
         stage = _stage(row, today)
         if stage:
             key, status, note = stage
+            rule = recipients.get(row.payment.pk)
             yield dict(
                 row=row,
                 code=context["period"].code,
@@ -52,7 +53,8 @@ def _items(context, rows, month, today):
                 stage=key,
                 status=status,
                 note=note,
-                address=recipients.get(row.payment.pk, ""),
+                address=rule["to"][0] if rule else "",
+                cc=rule["cc"] if rule else [],
             )
 
 

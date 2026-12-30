@@ -34,11 +34,6 @@ def _preview(rule, purpose):
             return hold(
                 rule, "В правиле несколько получателей. Уточните один адрес запроса."
             )
-        if rule["cc"]:
-            return hold(
-                rule,
-                "В правиле есть копия. Сверьте состав вручную, копию исключать нельзя.",
-            )
     return rule
 
 
@@ -112,8 +107,6 @@ def forward_ready(payments):
 
 def request_rule(payment, item, previous, decision, rule):
     item["book"] = rule
-    if item["issues"]:
-        return hold(rule, item["issues"][0])
     if not payment.policy.dfa_active:
         return hold(rule, "Договор закрыт. Сверьте актуальность взноса.")
     if previous and previous != decision:

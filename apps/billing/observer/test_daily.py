@@ -56,13 +56,21 @@ def test_project_due_once_and_visible_only_while_current(tmp_path, monkeypatch, 
     assert list(tmp_path.iterdir()) == [receipt]
 
 
-def test_exclusions(monkeypatch):
+def test_exclusions(monkeypatch, tmp_path):
+    tmp_path.chmod(0o700)
+    monkeypatch.setattr(one_invoice, "LEDGER", str(tmp_path))
     user = User.objects.create_superuser("owner")
     monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 1, 5, 9, tzinfo=UTC))
     p = make_payment("a")
     pair(p)
     assert daily.projects(date(2027, 1, 5), user, save=True)["exceptions"] == 1
-    route(p, "email_primary", "email_secondary")
+    request = route(p, "email_primary", "email_secondary")
+    request.targets[1]["role"] = "to"
+    request.save(update_fields=["targets"])
     assert daily.projects(date(2027, 1, 5), user, save=True)["exceptions"] == 1
+    assert not list(tmp_path.iterdir())
+    route(p, "email_primary", "email_secondary", version=2)
+    assert daily.projects(date(2027, 1, 5), user, save=True)["created"] == 1
+    assert not OutboundEmail.objects.exists()
     make_email(p, OutboundEmail.STATUS_DRAFT)
     assert daily.projects(date(2027, 1, 5), user, save=True)["ready"] == 0

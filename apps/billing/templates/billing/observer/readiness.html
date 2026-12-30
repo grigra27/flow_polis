@@ -79,7 +79,7 @@
                         {% elif c.missing %}<strong class="ob-alert">Уточните адрес запроса</strong>
                         {% elif c.requested %}Запрос отправлен
                         {% else %}Адрес запроса выбран{% endif %}
-                        {% if c.manual %}<small class="ob-alert">Адрес из правила отсутствует в карточке страховщика. Проверьте ответ вручную, без повторного запроса.</small>{% endif %}
+                        {% if c.manual %}<small class="ob-alert">Адрес выбран. Проверьте ответ вручную, без повторного запроса.</small>{% endif %}
                         {% if c.future %}<small><a href="{{ book }}?tab=route&amp;purpose=forward&amp;payment={{ c.pk }}&amp;insurer={{ c.insurer.pk }}&amp;branch={{ c.branch.pk }}&amp;manager={{ c.manager|default:'' }}">На будущее · Правило передачи в Альянс</a></small>{% endif %}
                     </div>
                 </div>

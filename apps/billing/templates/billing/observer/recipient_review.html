@@ -41,7 +41,7 @@
                     {% if g.mixed or forloop.first %}
                     <div class="text-break">
                         {% if g.mixed %}{{ c.number|default:"Взнос" }} · {% endif %}
-                        {% if c.address %}<strong>{{ c.address }}</strong> · {% endif %}
+                        {% if c.address %}<strong>{{ c.address }}</strong> · {% if c.cc %}Копия · {{ c.cc|join:", " }} · {% endif %}{% endif %}
                         {% if c.reason == "Нет подтверждённого правила для этого назначения." %}
                         Уточните, кому отправить запрос. В адресной книге пока нет подтверждённого правила.
                         {% else %}{{ c.reason }}{% endif %}

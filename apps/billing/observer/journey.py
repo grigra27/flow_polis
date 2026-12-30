@@ -23,11 +23,11 @@ def annotate(row, draft=None):
     steps = [_sent("Запрос страховщику", row.requests, row.source_available)]
     row.journey_summary = ""
     if row.state == "pending" and getattr(row, "manual_reply", False):
-        row.journey_summary = "Адрес из правила не указан в карточке страховщика. Ответ проверьте вручную."
+        row.journey_summary = "Адрес выбран. Ответ проверьте вручную."
         steps.append(
             Step(
                 "Ответ страховщика",
-                "Адрес из правила отсутствует в карточке страховщика. Если запрос ушёл на этот адрес, проверьте ответ вручную. Не повторяйте запрос.",
+                "Если запрос уже отправили, проверьте ответ вручную. Не повторяйте запрос.",
                 "attention",
             )
         )

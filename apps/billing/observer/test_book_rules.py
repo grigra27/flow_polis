@@ -67,7 +67,35 @@ def test_list_card_overrides_and_copy(reviewer, monkeypatch):
         assert "Без отправки писем" in card and "вне Flow" in card
     route(p, "email_primary", "email_secondary", version=2)
     pending = next(x for x in group(reviewer)["items"] if x["pk"] == p.pk)
-    assert not pending["project"]["to"] and "копия" in pending["rule"]["reason"]
+    assert pending["rule"]["ready"] and pending["manual_reply"]
+    assert pending["project"]["to"] == [i.email_primary]
+    assert pending["project"]["cc"] == [i.email_secondary]
+    card = reviewer.get(detail(p), MONTH, secure=True)
+    assert card.context["row"].destinations["request"]
+    assert "Копия · two@example.org" in card.content.decode()
+    assert "request_rule" not in card.context["row"].question_reasons
+    assert not OutboundEmail.objects.exists()
+
+
+def test_missing_payment_date_does_not_require_another_address(reviewer, monkeypatch):
+    p = make_payment()
+    pair(p)
+    route(p, "email_primary", "email_secondary")
+    PaymentSchedule.objects.filter(pk=p.pk).update(alliance_paid=True)
+    with read_only(monkeypatch):
+        for enabled in ("1", "0"):
+            monkeypatch.setenv("BILLY_ADDRESS_REVIEW", enabled)
+            card = reviewer.get(detail(p), MONTH, secure=True)
+            row = card.context["row"]
+            assert row.destinations["request"]
+            assert "payment" in row.question_reasons
+            assert "request_rule" not in row.question_reasons
+            if enabled == "1":
+                item = card.context["address_groups"][0]["items"][0]
+                assert item["book"]["cc"] == ["two@example.org"]
+                assert not item["rule"]["ready"] and not item["project"]["to"]
+            else:
+                assert "two@example.org" not in card.content.decode()
     assert not OutboundEmail.objects.exists()
 
 

@@ -30,8 +30,9 @@ from .test_route_status import forward_rule
 pytestmark = pytest.mark.django_db
 
 
+@pytest.mark.parametrize("copy", [False, True])
 def test_real_rule_form_rechecks_only_selected_operation(
-    reviewer, django_capture_on_commit_callbacks
+    reviewer, django_capture_on_commit_callbacks, copy
 ):
     p, other, separate = (
         make_payment(),
@@ -52,7 +53,8 @@ def test_real_rule_form_rechecks_only_selected_operation(
         },
     )
     with django_capture_on_commit_callbacks(execute=True):
-        assert save(reviewer, url, to=["email_primary"]).status_code == 302
+        cc = ["email_secondary"] if copy else []
+        assert save(reviewer, url, to=["email_primary"], cc=cc).status_code == 302
         assert Event.objects.count() == 3
     current = Event.objects.get(version=2)
     assert current.payment_id == p.pk and current.private and not current.open
@@ -100,9 +102,7 @@ def test_request_exception_conflict_and_stale_scope(
     assert Event.objects.get(open=False).payment_id == p.pk
 
 
-@pytest.mark.parametrize(
-    "case", ["copy", "stale", "expired", "paid", "archived", "rollback"]
-)
+@pytest.mark.parametrize("case", ["stale", "expired", "paid", "archived", "rollback"])
 def test_request_must_be_current_unique_and_live(
     django_capture_on_commit_callbacks, case
 ):
@@ -113,14 +113,12 @@ def test_request_must_be_current_unique_and_live(
     opened(p, reason="request_rule")
     with django_capture_on_commit_callbacks(execute=True):
         with transaction.atomic():
-            keys = (
-                ["email_primary", "email_secondary"]
-                if case == "copy"
-                else ["email_primary"]
-            )
-            result = route(p, *keys)
+            result = route(p, "email_primary", "email_secondary")
             if case == "stale":
-                route(p, "email_secondary", "email_primary", version=2)
+                # Invalidate the selected copy before the deferred check runs.
+                type(p.policy.insurer).objects.filter(pk=p.policy.insurer_id).update(
+                    email_secondary="changed@example.org"
+                )
             if case == "expired":
                 Route.objects.filter(pk=result.pk).update(
                     until=TODAY - timedelta(days=1)

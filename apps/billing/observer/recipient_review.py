@@ -263,6 +263,7 @@ def review(month, today, user):
                     deadline=row.deadline,
                     timing=timing,
                     address=rule["to"][0] if valid else "",
+                    cc=tuple(rule["cc"]) if valid else (),
                     reason=rule["reason"]
                     if rule
                     else "Сверьте задачу и состав группы вручную.",
@@ -291,7 +292,9 @@ def review(month, today, user):
     for key, group in groups.items():
         group["history"] = notes.get(key)
         group["edit"] = key in existing
-        group["mixed"] = len({(c["address"], c["reason"]) for c in group["cases"]}) > 1
+        group["mixed"] = (
+            len({(c["address"], c["cc"], c["reason"]) for c in group["cases"]}) > 1
+        )
         group["cases"].sort(key=lambda c: (c["deadline"], c["pk"]))
     return dict(
         period=period,

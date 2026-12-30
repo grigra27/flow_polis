@@ -6,7 +6,7 @@ from django.core.validators import validate_email
 from django.db.models import Q
 
 from apps.address_book import services
-from apps.address_book.contact_profile import serves_all
+from apps.address_book.contact_profile import recipient_name, serves_all
 from apps.address_book.models import Channel, Route
 from apps.insurers.models import Branch, Insurer
 from .common import Problem, number, require, sign, string
@@ -84,7 +84,37 @@ def hidden():
     }
 
 
-def resolve(data):
+def _recipient_names(channels, stamps, targets, addresses):
+    """Decorate only permitted addresses, using the channels already loaded."""
+    chosen_keys = {target["key"] for target in targets}
+    selected = {}
+    candidates = defaultdict(dict)
+    for channel in channels:
+        key = f"channel:{channel.pk}"
+        stamp = stamps.get(key)
+        email = channel.value.strip().casefold()
+        if not stamp or stamp[0].casefold() != email or stamp[2] != channel.contact_id:
+            continue
+        contact = channel.contact
+        label = recipient_name(contact.name, contact.department)
+        candidates[email][contact.pk] = label
+        if key in chosen_keys:
+            selected[email] = label
+
+    names = {}
+    for address in addresses:
+        email = address.casefold()
+        label = selected.get(email)
+        # For a shared mailbox only a rule targeting a specific card can
+        # disambiguate it. An unnamed selected card must also stay unnamed.
+        if label is None and len(candidates[email]) == 1:
+            label = next(iter(candidates[email].values()))
+        if label:
+            names[address] = label
+    return names
+
+
+def resolve(data, *, include_names=False):
     insurer, branch = number(data["insurer_ref"]), number(data["branch_ref"])
     require(data["purpose"] == "quote", "invalid_purpose")
     mapping = string(data["mapping_version"])
@@ -185,13 +215,21 @@ def resolve(data):
         ],
     )
     contacts = list(dict.fromkeys(stamp[0] for stamp in stamps.values()))
-    return dict(
+    resolved = dict(
         **roles,
         routing_state="ready" if winners else "no_rule",
         contacts=contacts,
         route_revision=revision,
         reason_code="" if winners else "no_rule",
     )
+    if include_names:
+        resolved["recipient_names"] = _recipient_names(
+            channels,
+            stamps,
+            winners[0].targets if winners else (),
+            [*roles["to"], *roles["cc"], *contacts],
+        )
+    return resolved
 
 
 def check_route(op):

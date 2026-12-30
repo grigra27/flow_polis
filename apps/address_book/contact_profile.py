@@ -9,6 +9,11 @@ ALLIANCE = "Альянс Лизинг"
 NO_INSURER = "Без страховщика"
 
 
+def recipient_name(name: str, department: str) -> str:
+    """Use the contact or team name, never the insurer as a person's name."""
+    return name.strip() or department.strip()
+
+
 def job_text(contact) -> str:
     """Present imported fields together without changing their original values."""
     if contact is None:

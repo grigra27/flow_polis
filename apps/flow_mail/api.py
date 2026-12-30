@@ -117,7 +117,7 @@ def endpoint(scope, *, method="POST", success=200):
 @endpoint("resolve")
 def resolve(request, data):
     exact(data, "insurer_ref branch_ref purpose mapping_version")
-    return routing.resolve(data)
+    return routing.resolve(data, include_names=True)
 
 
 @endpoint("upload", success=201)

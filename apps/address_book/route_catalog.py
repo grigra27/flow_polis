@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from apps.policies.models import PaymentSchedule
 from . import directions
+from .contact_profile import recipient_name
 from .directory import directory
 from .models import Channel, Route
 from .services import (
@@ -63,7 +64,7 @@ def _label_recipients(ctx, entries):
         contact__private=False,
     ).values_list("pk", "value", "contact__name", "contact__department")
     names = {
-        (pk, value.strip().casefold()): name or department
+        (pk, value.strip().casefold()): recipient_name(name, department)
         for pk, value, name, department in channels
     }
     managers = {m.pk: m for m in ctx["managers"]}

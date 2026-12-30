@@ -57,6 +57,7 @@
                         {% if "Риск дубля" in item.issues.0 %}Риск дубля · Не отправляйте повторно
                         {% elif item.held_by_other %}У коллеги в работе
                         {% elif item.confirmation_ready and item.confirmation_kind == "forward" %}Проверить передачу счёта
+                        {% elif item.confirmation_ready and item.confirmation_rescheduled %}Сверить новую дату и переписку
                         {% elif item.confirmation_ready %}Проверить проект запроса
                         {% elif item.confirmation_status == "approved" and item.confirmation_kind == "forward" %}Проверить оригинал PDF
                         {% elif item.confirmation_status == "approved" %}Ждём проверки Билли

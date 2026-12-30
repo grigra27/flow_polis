@@ -25,6 +25,7 @@ def request_digest(payment, item):
             task.status,
             str(task.updated_at),
             str(task.invoice_request_deadline),
+            *([item["date_changes"]] if item.get("date_changes") else []),
             item.get("direction"),
             item.get("book"),
             item["rule"],
@@ -56,11 +57,18 @@ def authors(events):
     )
 
 
-def accepted(payment_id, kind, digest):
+def accepted(payment_id, kind, digest, *, rescheduled=False):
     event = latest([payment_id], kind).get(payment_id)
     return bool(
         event
-        and event.decision == "approve"
+        and (
+            event.decision == "reviewed"
+            if rescheduled
+            else (
+                event.decision == "approve"
+                or (kind == "request" and event.decision == "reviewed")
+            )
+        )
         and event.digest == digest
         and os.environ.get("BILLY_ADDRESS_REVIEW", "1") == "1"
         and authors([event])

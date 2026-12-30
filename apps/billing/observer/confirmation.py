@@ -74,6 +74,7 @@ def _request(payment_id, item):
         kind="request",
         rule=rule,
         digest=item["approval_digest"],
+        rescheduled=bool(item.get("date_changes")),
         stage=stage,
         **message
     )
@@ -106,7 +107,7 @@ def _status(letter, event, active):
     if (
         event.digest == letter["digest"]
         and event.author_id in active
-        and event.decision == "approve"
+        and event.decision == ("reviewed" if letter.get("rescheduled") else "approve")
     ):
         return "approved"
     return "changed"
@@ -143,6 +144,7 @@ def annotate_page(request, context):
         active = approval.authors(events.values())
         for pk, (row, letter) in selected.items():
             status = _status(letter, events.get(pk), active)
+            row.confirmation_rescheduled = letter.get("rescheduled", False)
             row.confirmation_status = status
             row.confirmation_label = LABELS[status]
             row.confirmation_ready = status in ("new", "changed")
@@ -195,7 +197,10 @@ def confirm(request, payment_id):
     if not allowed(request):
         return HttpResponseForbidden()
     decision = request.POST.get("decision")
-    if decision not in ("approve", "manual") or not 0 < payment_id < 2**63:
+    if (
+        decision not in ("approve", "manual", "reviewed")
+        or not 0 < payment_id < 2**63
+    ):
         return HttpResponseBadRequest()
     try:
         submitted = signing.loads(request.POST.get("token", ""), salt=SALT)
@@ -250,6 +255,10 @@ def confirm(request, payment_id):
                 "Данные или решение уже изменились. Проверьте карточку. Повторного действия не было.",
             )
             return redirect(back)
+        if decision != "manual":
+            expected = "reviewed" if letter.get("rescheduled") else "approve"
+            if decision != expected:
+                return HttpResponseBadRequest("Сверьте текущую дату и историю запроса.")
         BillyLetterApproval.objects.create(
             payment_id=payment_id,
             task_id=task.pk,
@@ -262,7 +271,7 @@ def confirm(request, payment_id):
     messages.success(
         request,
         "Письмо согласовано."
-        if decision == "approve"
+        if decision in ("approve", "reviewed")
         else "Билли не будет повторять этот шаг.",
     )
     return redirect(back)

@@ -46,6 +46,31 @@ def valid(address):
     return True
 
 
+def _request_project(task):
+    """Canonicalize only CRLF inside Billy's request body, before both signatures."""
+    project = build_insurer_request_email_payload(task, [])
+    raw = project["body_text"]
+    if "\r\n" not in raw:
+        return project
+    policy = task.policy
+    # A trailing bare CR in a field can meet a separator LF added by the
+    # template. Leave that unsafe input intact for staff_letter to reject.
+    fields = (
+        policy.policy_number,
+        policy.dfa_number,
+        policy.insurer.insurer_name,
+        policy.policyholder.client_name if policy.policyholder else "",
+        policy.client.client_name,
+        policy.property_description,
+    )
+    if any((value or "").endswith("\r") for value in fields):
+        return project
+    text = raw.replace("\r\n", "\n")
+    if "\r" not in text and project["body_html"] == task._wrap_letter_html(raw):
+        project.update(body_text=text, body_html=task._wrap_letter_html(text))
+    return project
+
+
 def groups(month, user, payment_id=None):
     # Rebuild the entire period, including on POST. Search and pagination must
     # never silently change the set being approved.
@@ -117,7 +142,7 @@ def _groups(month, user, payment_id, *, pending_only=False):
         ):
             purpose = "new"
             payments[p.pk] = p
-            project = build_insurer_request_email_payload(task, [])
+            project = _request_project(task)
         elif (
             not preview
             and row.state == "requested"
@@ -176,6 +201,7 @@ def _groups(month, user, payment_id, *, pending_only=False):
                 branch_id=policy.branch_id,
                 manager_id=policy.leasing_manager_id,
                 direction=row.direction,
+                date_changes=daily.date_changes(row),
                 eligible=bool(
                     not preview
                     and purpose == "new"

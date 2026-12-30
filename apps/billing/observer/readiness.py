@@ -21,7 +21,7 @@ def _request_status(row, today, duplicate):
         if row.payment.alliance_paid:
             return "Есть отметка Альянса без даты оплаты. Проверьте платёж."
         if any(e.event_type == BillingTaskEvent.EVENT_SYNCED for e in row.events):
-            return "Срок менялся. Сверьте дату с графиком и проверьте переписку. Если запроса не было, отправьте его из задачи вручную."
+            return "Срок менялся. Проверьте дату и решение по запросу в «Платежи → Очередные взносы». Не повторяйте отправку."
         if row.payment.due_date < today:
             return "Срок платежа прошёл. Проверьте оплату."
         if row.task and row.task.comment.strip():

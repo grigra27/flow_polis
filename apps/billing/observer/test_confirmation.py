@@ -118,3 +118,39 @@ def test_payment_already_handled_by_staff_blocks_confirmed_pilot(queue, client):
     assert q.run("draft_reserve", candidate) == {}
     assert not q.run("draft_list")["ready"]
     assert OutboundEmail.objects.count() == 1
+
+
+def test_rescheduled_requires_fresh_explicit_review(queue, client):
+    from datetime import timedelta
+
+    q = queue
+    client.force_login(q.owner)
+    approve(client, q.a)
+    q.save()
+    (first,) = q.run("draft_list")["ready"]
+    q.a.due_date += timedelta(days=1)
+    q.a.save(update_fields=["due_date"])
+    assert q.run("draft_reserve", first) == {}
+    assert q.save()["created"] == 0
+    page = client.get(url(q.a), secure=True)
+    letter = page.context["confirmation"]
+    assert letter["status"] == "changed" and letter["rescheduled"]
+    assert "Запроса не было" in page.content.decode()
+    old = letter["token"]
+    assert submit(client, q.a, old).status_code == 400
+    assert submit(client, q.a, old, "reviewed").status_code == 302
+    assert q.save()["created"] == 1
+    (second,) = q.run("draft_list")["ready"]
+    assert first != second
+    q.a.due_date -= timedelta(days=1)
+    q.a.save(update_fields=["due_date"])
+    assert submit(client, q.a, old, "reviewed").status_code == 302
+    assert q.run("draft_reserve", second) == {}
+    assert q.run("draft_list")["ready"] == []
+    assert Event.objects.count() == 2
+    approve(client, q.a, decision="reviewed")
+    assert q.save()["created"] == 1
+    (final,) = q.run("draft_list")["ready"]
+    assert q.run("draft_reserve", final)["subject"]
+    assert not q.run("draft_reserve", final)
+    assert not OutboundEmail.objects.exists()

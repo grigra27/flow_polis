@@ -57,7 +57,11 @@ def reply_open(row, cfg, today):
     )
 
 
-def request_plan(row, today, *, preview=False):
+def date_changes(row):
+    return [e.pk for e in row.events if e.event_type == BillingTaskEvent.EVENT_SYNCED]
+
+
+def request_plan(row, today, *, preview=False, reviewed=False):
     p, t = row.payment, row.task
     if (
         row.state != "pending"
@@ -87,7 +91,7 @@ def request_plan(row, today, *, preview=False):
         and p.due_date >= today
         and (preview or in_scope(p.due_date.replace(day=1), today))
         and not any(x != MULTIPLE for x in row.issues)
-        and not any(e.event_type == BillingTaskEvent.EVENT_SYNCED for e in row.events)
+        and (preview or reviewed or not date_changes(row))
     ):
         return "blocked"
     return "later" if row.deadline > today else "ready"
@@ -101,8 +105,18 @@ def _receipt(row, item, user, today, *, save=False, collect=None):
 
     p, t = row.payment, row.task
     rule, draft = item["rule"], item["project"]
+    changes = date_changes(row)
+    if changes != item.get("date_changes", []):
+        return None
+    if changes:
+        # No scheduling against a previous date. The employee must review the
+        # current dates and correspondence before this project can even be saved.
+        from .approval import accepted, request_digest
+
+        if not accepted(p.pk, "request", request_digest(p, item), rescheduled=True):
+            return None
     if not (
-        request_plan(row, today) == "ready"
+        request_plan(row, today, reviewed=bool(changes)) == "ready"
         and item["pk"] == p.pk
         and item.get("direction", "") == row.direction
         and (
@@ -146,6 +160,7 @@ def _receipt(row, item, user, today, *, save=False, collect=None):
                 else []
             ),
             str(row.deadline),
+            *([changes] if changes else []),
             rule,
             draft["subject"],
             draft["body_text"],

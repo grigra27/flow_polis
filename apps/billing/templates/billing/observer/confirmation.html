@@ -11,6 +11,9 @@
         <p>Повторная отправка остановлена. Проверьте результат в Assistant.</p>
     {% else %}
         {% if c.status == 'changed' %}<p>Прежнее согласование больше не действует. Сверьте обновлённое письмо.</p>{% endif %}
+        {% if c.rescheduled and c.token %}
+        <p class="decision-warning"><strong>Срок менялся.</strong> Сейчас платёж назначен на {{ payment.due_date|date:"d.m.Y" }}. Сверьте переписку. Если уже писали страховщику, отметьте это ниже.</p>
+        {% endif %}
         <div class="bc-sheet">
             <dl>
                 <dt>Кому по правилу</dt><dd>{{ c.rule.to|join:", " }}</dd>
@@ -32,7 +35,11 @@
             <form method="post" action="{% url 'policies:installment_confirm' payment.pk %}{% querystring period=code %}">
                 {% csrf_token %}
                 <input type="hidden" name="token" value="{{ c.token }}">
+                {% if c.rescheduled %}
+                <button type="submit" class="btn btn-primary" name="decision" value="reviewed">Запроса не было · Подтвердить запрос</button>
+                {% else %}
                 <button type="submit" class="btn btn-primary" name="decision" value="approve">{% if c.kind == 'request' %}Подтвердить запрос{% else %}Подтвердить передачу{% endif %}</button>
+                {% endif %}
             </form>
             {% endif %}
         </div>

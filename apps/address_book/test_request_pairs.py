@@ -185,7 +185,12 @@ def test_protect_existing_cc(manager):
     pair(p)
     route(p, "email_primary", "email_secondary")
     data = manager.get(LIST).context["request_list"]
-    url = URL + "?" + data["pairs"][0]["query"]
+    assert not data["pairs"] and data["total"] == 0
+    # An old gap-list link must still protect the copy after the rule is fixed.
+    url = (
+        LIST + f"&purpose=request&insurer={p.policy.insurer_id}"
+        f"&branch={p.policy.branch_id}&edit=1"
+    )
     editor = manager.get(url)
     html = editor.content.decode()
     assert "Открыть обычный редактор" in html and 'id="route-save"' not in html

@@ -24,7 +24,7 @@ from apps.policies.services.policy_template import can_create_from_policy
 from .directory import KINDS, directory
 from .forms import ContactForm, Channels
 from .models import Contact, Channel, SourceRecord, Route
-from .services import PURPOSES, options, suggest, matches_payment
+from .services import PURPOSES, backup_manager_scope, options, suggest, matches_payment
 
 
 def number(value):
@@ -623,6 +623,7 @@ def route_context(ctx, params, user_id):
         )
         return
     pool = options(purpose, insurer, branch, manager, direction=direction)
+    ctx["manager_is_backup"] = backup_manager_scope(key, branch, pool)
     existing = bool(latest or answer["rule_id"])
     can_enable = bool(disabled and not expired and checked_saved(saved, pool))
     if can_enable and saved.targets[0]["key"].startswith("history:"):
@@ -820,6 +821,8 @@ def decide_route(request, ctx):
         for role in ("to", "cc"):
             keys = recipients[role]
             if not keys and (role == "to" or ctx["purpose"] == "forward"):
+                if ctx["manager_is_backup"] and recipients["to"] == ["manager"]:
+                    continue
                 return HttpResponse(
                     "Заполните «Кому». Для передачи счёта в Альянс укажите куратора в поле «Копия».",
                     status=400,

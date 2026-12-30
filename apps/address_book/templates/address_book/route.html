@@ -183,7 +183,7 @@
                 {% if purpose == 'quote' %}
                 Для запроса предложения в СК адреса можно сверить здесь. В запрос счёта они не подставляются.
                 {% elif purpose == 'forward' %}
-                В <a href="{% url 'policies:scheduled_payments' %}">очередных взносах</a> нажмите «Подставить получателей», если «Кому» и «Копия» пусты. Проверьте копию куратору и отправьте письмо самостоятельно.
+                В <a href="{% url 'policies:scheduled_payments' %}">очередных взносах</a> нажмите «Подставить получателей», если «Кому» и «Копия» пусты. Проверьте, что куратор указан в «Кому» или «Копии», и отправьте письмо самостоятельно.
                 {% else %}
                 В <a href="{% url 'policies:scheduled_payments' %}">очередных взносах</a> для запроса без копии после проверки доступна кнопка «Подставить в пустое поле». С копией адреса можно только сверить.
                 {% endif %}
@@ -239,8 +239,8 @@
             <p class="book-alert">Срок действия истёк. Включить правило с прошедшей датой нельзя.</p>
             {% elif route_rows %}
             {% if disabled and not can_enable %}<p class="book-alert">Сохранённые адреса нельзя использовать без проверки. Выберите получателей заново.</p>{% endif %}
-            <script defer src="{% static 'address_book/route_roles.js' %}?v=66a"></script>
-            <form method="post" id="route-save"{% if single_request %} data-single="1"{% endif %} data-purpose="{{ purpose }}" autocomplete="off">
+            <script defer src="{% static 'address_book/route_roles.js' %}?v=75"></script>
+            <form method="post" id="route-save"{% if manager_is_backup %} data-manager-is-backup="1"{% endif %}{% if single_request %} data-single="1"{% endif %} data-purpose="{{ purpose }}" autocomplete="off">
                 {% csrf_token %}<input type="hidden" name="signature" value="{{ signature }}">
                 {% if inherited and not creating %}<input type="hidden" name="replace" value="yes">{% endif %}
                 <div id="route-selected" class="rules-list" aria-label="Выбранные получатели">
@@ -261,7 +261,7 @@
                     </div>
                     <small id="route-empty" hidden>Подходящих адресов нет.</small>
                 </details>
-                <small>{% if purpose == 'forward' %}Укажите получателя и куратора в копии.{% elif not request_preview %}Выберите хотя бы один адрес в «Кому». Копия по необходимости.{% endif %}</small>
+                <small>{% if manager_is_backup %}Менеджер сделки сам куратор. Если он единственный получатель в «Кому», копия не нужна.{% elif purpose == 'forward' %}Укажите получателя и куратора в копии.{% elif not request_preview %}Выберите хотя бы один адрес в «Кому». Копия по необходимости.{% endif %}</small>
                 <div class="rules-actions">
                     <a href="{{ book }}?{{ catalog_query }}">Отмена</a>
                     {% if can_enable and not single_request %}<button class="btn-mgr-edit" name="action" value="enable">Включить правило</button>{% endif %}

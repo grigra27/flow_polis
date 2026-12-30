@@ -341,6 +341,12 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
+CELERY_BEAT_SCHEDULE = {
+    "billing-backfill-missing": {
+        "task": "apps.billing.tasks.backfill_billing_tasks",
+        "schedule": 900.0,
+    },
+}
 # Явно: повторять подключение к брокеру при старте worker'а (Celery 6
 # перестанет выводить это из broker_connection_retry — H-17).
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True

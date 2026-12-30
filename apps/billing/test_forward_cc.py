@@ -16,7 +16,9 @@ from apps.communications.services import (
     create_outbound_email,
     send_outbound_email_now,
 )
+from apps.insurers.models import LeasingManager
 from .contact_book import lookup
+from .observer.book_rules import forward_ready, resolve
 from .observer.test_observer import make_payment, User
 
 pytestmark = pytest.mark.django_db
@@ -181,3 +183,123 @@ def test_cc_limited_to_forward_and_disjoint(forward):
                 cc=[copy],
             )
     assert not OutboundEmail.objects.exists()
+
+
+@pytest.mark.parametrize("primary", ["branch:0", "fixed", "manager", "same_mailbox"])
+def test_policy_manager_is_backup(client, forward, settings, primary):
+    task, user, rule, url = forward
+    payment = task.payment_schedule
+    manager = LeasingManager.objects.create(
+        branch_id=rule.branch_id, name="Куратор", email=CC
+    )
+    payment.policy.leasing_manager = manager
+    payment.policy.save()
+    settings.ALLIANCE_BACKUP_MANAGER_ID = manager.pk
+    settings.ALLIANCE_BRANCH_EXTRA_EMAILS = {rule.branch_id: [TO, CC.upper()]}
+    pool = options("forward", None, rule.branch_id, manager.pk)
+    key = {"fixed": f"fixed:{manager.pk}", "same_mailbox": "branch:1"}.get(
+        primary, primary
+    )
+    rule.targets = [
+        dict(role=role, key=k, stamp=pool[k]["stamp"])
+        for role, k in (("cc", "backup"), ("to", key))
+    ]
+    rule.save()
+    expected_cc = [CC] if primary == "branch:0" else []
+    answer = resolve(payment, "forward")
+    assert answer["ready"] and answer["to"] == [pool[key]["value"]]
+    assert answer["cc"] == expected_cc
+    assert forward_ready({payment.pk: payment}) == {payment.pk: True}
+    pick = lookup(task, "forward", user)
+    assert pick["ticket"] and pick["cc"] == expected_cc
+    html = client.get(task.get_absolute_url()).content.decode()
+    assert f'data-book-cc="{", ".join(expected_cc)}"' in html
+    assert Route.objects.get(pk=rule.pk).targets == rule.targets
+    manager.email = "changed@example.org"
+    manager.save()
+    assert not resolve(payment, "forward")["ready"]
+    assert "ticket" not in lookup(task, "forward", user)
+    assert not OutboundEmail.objects.exists()
+
+
+def test_backup_preserves_other_addresses_and_rejects_other_duplicates(
+    forward, settings
+):
+    task, user, rule, _ = forward
+    payment = task.payment_schedule
+    manager = LeasingManager.objects.create(
+        branch_id=rule.branch_id, name="Куратор", email=CC
+    )
+    payment.policy.leasing_manager = manager
+    payment.policy.save()
+    settings.ALLIANCE_BACKUP_MANAGER_ID = manager.pk
+    settings.ALLIANCE_BRANCH_EXTRA_EMAILS = {rule.branch_id: [TO, "team@example.org"]}
+    pool = options("forward", None, rule.branch_id, manager.pk)
+    rule.targets = [
+        dict(role=role, key=k, stamp=pool[k]["stamp"])
+        for role, k in (
+            ("to", "branch:0"),
+            ("to", "manager"),
+            ("cc", "backup"),
+            ("cc", "branch:1"),
+        )
+    ]
+    rule.save()
+    pick = lookup(task, "forward", user)
+    assert pick["to"] == [TO, CC] and pick["cc"] == ["team@example.org"]
+    for role, key in (("cc", "backup"), ("to", "manager"), ("cc", "branch:0")):
+        rule.targets.append(dict(role=role, key=key, stamp=pool[key]["stamp"]))
+        rule.save()
+        assert not resolve(payment, "forward")["ready"]
+        rule.targets.pop()
+    rule.targets[2]["stamp"][1] += 1
+    rule.save()
+    assert not resolve(payment, "forward")["ready"]
+
+
+def test_personal_backup_rule_editor_and_signed_pick(client, forward, settings):
+    task, user, branch_rule, url = forward
+    payment = task.payment_schedule
+    manager = LeasingManager.objects.create(
+        branch_id=branch_rule.branch_id, name="Куратор", email="manager@example.org"
+    )
+    other = LeasingManager.objects.create(
+        branch_id=branch_rule.branch_id, name="Другой", email=manager.email
+    )
+    payment.policy.leasing_manager = manager
+    payment.policy.save()
+    settings.ALLIANCE_BACKUP_MANAGER_ID = manager.pk
+    base = f"/address-book/?tab=route&purpose=forward&branch={branch_rule.branch_id}"
+    editor = f"{base}&manager={manager.pk}"
+
+    def submit(path, to=None, action="active"):
+        form = client.get(path).context
+        data = dict(signature=form["signature"], action=action, replace="yes")
+        if to:
+            data.update(to=to)
+        return client.post(path, data).status_code
+
+    assert submit(base, ["backup"]) == 400
+    assert submit(f"{base}&manager={other.pk}", ["manager"]) == 400
+    assert submit(editor, ["branch:0"]) == 400
+    assert submit(editor, ["manager", "branch:0"]) == 400
+    assert submit(editor, [f"fixed:{manager.pk}"]) == 400
+    assert 'data-manager-is-backup="1"' in client.get(editor).content.decode()
+    assert submit(editor, ["manager"]) == 302
+    assert submit(editor, action="blocked") == 302
+    assert not resolve(payment, "forward")["ready"]
+    assert submit(editor, action="enable") == 302
+    pick = lookup(task, "forward", user)
+    assert pick["to"] == [manager.email] and not pick["cc"] and pick["ticket"]
+    assert resolve(payment, "forward")["backup_in_to"]
+    assert post(client, url, manager.email, CC, pick["ticket"]).status_code == 302
+    assert not OutboundEmail.objects.exists()
+    settings.ALLIANCE_BACKUP_MANAGER_ID = other.pk
+    assert "ticket" not in lookup(task, "forward", user)
+    assert post(client, url, manager.email, "", pick["ticket"]).status_code == 302
+    assert not OutboundEmail.objects.exists()
+    settings.ALLIANCE_BACKUP_MANAGER_ID = manager.pk
+    assert post(client, url, manager.email, "", pick["ticket"]).status_code == 302
+    email = OutboundEmail.objects.get()
+    assert email.to_addresses == [manager.email] and not email.cc_addresses
+    assert email.metadata["address_book"]["mode"] == "book"

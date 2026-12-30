@@ -653,12 +653,12 @@
                         : 'Поле уже заполнено. Существующий выбор сохранён.';
                     return;
                 }
-                if (cc && !button.dataset.bookCc) return;
+                if (cc && !button.hasAttribute('data-book-cc')) return;
                 input.value = button.dataset.bookAddress;
                 if (cc) cc.value = button.dataset.bookCc;
                 fields.forEach(field => field.dispatchEvent(new Event('input', { bubbles: true })));
                 ticket.value = button.dataset.bookTicket;
-                note.textContent = cc
+                note.textContent = cc && cc.value
                     ? 'Проверьте получателей и копию перед отправкой.'
                     : 'Адрес подставлен. Проверьте письмо перед отправкой.';
             });

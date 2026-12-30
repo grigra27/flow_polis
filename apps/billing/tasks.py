@@ -2,7 +2,7 @@ import logging
 
 from celery import shared_task
 
-from .services import sync_period, visible_period_months
+from .services import create_missing_billing_tasks, sync_period, visible_period_months
 
 logger = logging.getLogger(__name__)
 
@@ -26,3 +26,9 @@ def sync_billing_periods():
                 "Failed to sync billing period %04d-%02d", month.year, month.month
             )
     return f"synced {synced}/{len(months)} periods"
+
+
+@shared_task
+def backfill_billing_tasks():
+    """Только недостающие задачи, без полной синхронизации и отправки писем."""
+    return create_missing_billing_tasks()

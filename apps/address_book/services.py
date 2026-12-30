@@ -273,6 +273,18 @@ def forward_manager_scope(branch_id, manager_id):
     return f"forward:None:{branch_id}:None:m:{manager_id}"
 
 
+def backup_manager_scope(scope, branch_id, pool):
+    """Only a personal rule can rely on the manager alone covering both roles."""
+    manager = pool.get("manager")
+    backup = pool.get("backup")
+    return bool(
+        manager
+        and backup
+        and manager["stamp"] == backup["stamp"]
+        and scope == forward_manager_scope(branch_id, manager["stamp"][1])
+    )
+
+
 def request_inherits(rule, previous):
     """Only disabling an actual branch exception can restore insurer coverage."""
     return (
@@ -449,18 +461,7 @@ def suggest(
         manager_id,
         direction=direction,
     )
-    if (
-        purpose == "forward"
-        and payment_id
-        and not rule.payment_id
-        and rule.scope != exact
-        and manager_id
-        and pool.get("backup")
-        and pool["backup"]["stamp"][1] == manager_id
-        and any(t["key"] == "backup" and t["role"] == "cc" for t in rule.targets)
-    ):
-        return stop("Менеджер полиса сам куратор. Сверьте адрес вручную.")
-    used = set()
+    used = {"to": {}, "cc": {}}
     output = {"to": [], "cc": []}
     for t in rule.targets:
         if t["key"].startswith("history:") and (
@@ -483,14 +484,41 @@ def suggest(
                 )
             return stop("Канал, контакт или менеджер изменился. Перепроверьте правило.")
         value = channel["value"]
-        if value.casefold() in used:
+        role = t["role"]
+        if value.casefold() in used[role]:
             return stop("Адрес повторяется. Уточните роли получателей.")
-        used.add(value.casefold())
-        output[t["role"]].append(value)
+        used[role][value.casefold()] = t["key"]
+        output[role].append(value)
+
+    # Check both saved targets before suppressing a copy, regardless of their order.
+    duplicates = used["to"].keys() & used["cc"].keys()
+    if duplicates:
+        backup = pool.get("backup")
+        address = backup["value"].casefold() if backup else None
+        if not (
+            purpose == "forward"
+            and payment_id
+            and not rule.payment_id
+            and rule.scope != exact
+            and backup
+            and backup["stamp"][1] == manager_id
+            and duplicates == {address}
+            and used["cc"][address] == "backup"
+            and used["to"][address] != "backup"
+        ):
+            return stop("Адрес повторяется. Уточните роли получателей.")
+        output["cc"].remove(backup["value"])
+        result["backup_in_to"] = True
     if not output["to"]:
         return stop("Не указан основной получатель.")
-    if purpose == "forward" and not output["cc"]:
-        return stop("Уточните копию куратору.")
+    if purpose == "forward" and not output["cc"] and not duplicates:
+        if (
+            len(rule.targets) != 1
+            or rule.targets[0]["key"] != "manager"
+            or not backup_manager_scope(rule.scope, branch_id, pool)
+        ):
+            return stop("Уточните копию куратору.")
+        result["backup_in_to"] = True
     reason = (
         "Исключение для взноса"
         if rule.payment_id
@@ -498,6 +526,8 @@ def suggest(
     )
     if rule.scope == exact:
         reason = "Правило филиала и менеджера"
+    if result.get("backup_in_to"):
+        reason += " · Куратор уже в «Кому»"
     if rule.targets[0]["key"].startswith("history:"):
         reason += " · По истории запросов счетов"
     return dict(

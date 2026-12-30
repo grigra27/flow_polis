@@ -2,7 +2,7 @@
 from django.utils import timezone
 
 from .route_continuity import matches_target
-from .services import _history_request
+from .services import _history_request, backup_manager_scope
 
 
 def saved_revision(history):
@@ -54,7 +54,15 @@ def checked_saved(rule, pool):
                 return False
             used.add(address)
         roles.add(target["role"])
-    return "to" in roles and (rule.purpose != "forward" or "cc" in roles)
+    return "to" in roles and (
+        rule.purpose != "forward"
+        or "cc" in roles
+        or (
+            len(rule.targets) == 1
+            and rule.targets[0]["key"] == "manager"
+            and backup_manager_scope(rule.scope, rule.branch_id, pool)
+        )
+    )
 
 
 def visible_history(history, pool):

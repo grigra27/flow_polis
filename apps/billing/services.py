@@ -124,7 +124,7 @@ def visible_period_months(today=None):
 def preload_periods(today=None):
     """
     Материализует только сами месячные периоды для навигации.
-    Задачи создаются отдельно и только для выбранного периода.
+    Задачи создаются отдельно.
     """
     months = visible_period_months(today)
     period_keys = [(month.year, month.month) for month in months]
@@ -169,6 +169,71 @@ def resolve_selected_period(periods, code=None):
     return period
 
 
+def _eligible_payments(start, end):
+    return (
+        PaymentSchedule.objects.filter(
+            due_date__gte=start,
+            due_date__lte=end,
+            paid_date__isnull=True,
+            policy__policy_active=True,
+            policy__broker_participation=True,
+        )
+        .exclude(FIRST_YEAR_FIRST_INSTALLMENT_FILTER)
+        .exclude(dfa_deactivated_payments_q())
+    )
+
+
+def _created_event(task):
+    return BillingTaskEvent(
+        task=task,
+        event_type=BillingTaskEvent.EVENT_CREATED,
+        new_status=task.status,
+        comment="Задача создана автоматически из графика платежей.",
+    )
+
+
+def create_missing_billing_tasks(today=None):
+    """Дополнить видимые месяцы без исправления или удаления имеющихся задач."""
+    months = visible_period_months(today)
+    end = add_months(months[-1], 1) - timedelta(days=1)
+    eligible = _eligible_payments(months[0], end)
+    missing_ids = (
+        eligible.filter(billing_task__isnull=True)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    created_count = 0
+    for payment_id in missing_ids:
+        with transaction.atomic():
+            # Повторная проверка под блокировкой платежа и полиса. В этом
+            # запросе нет внешнего JOIN к задаче, недопустимого для FOR UPDATE.
+            due_date = (
+                eligible.select_for_update(no_key=True)
+                .filter(pk=payment_id)
+                .order_by("pk")
+                .values_list("due_date", flat=True)
+                .first()
+            )
+            if due_date is None:
+                continue
+            periods = BillingPeriod.objects.select_for_update(no_key=True)
+            period, _ = periods.get_or_create(year=due_date.year, month=due_date.month)
+            if period.status != BillingPeriod.STATUS_ACTIVE:
+                continue
+            # OneToOne по платежу защищает и от гонки со штатной синхронизацией.
+            task, created = BillingTask.objects.get_or_create(
+                payment_schedule_id=payment_id,
+                defaults={
+                    "period": period,
+                    "invoice_request_deadline": invoice_deadline_for_due_date(due_date),
+                },
+            )
+            if created:
+                _created_event(task).save()
+                created_count += 1
+    return created_count
+
+
 @transaction.atomic
 def sync_period(year, month):
     period, _ = BillingPeriod.objects.get_or_create(year=year, month=month)
@@ -177,16 +242,7 @@ def sync_period(year, month):
         return period
 
     payments = list(
-        PaymentSchedule.objects.filter(
-            due_date__gte=period.starts_on,
-            due_date__lte=period.ends_on,
-            paid_date__isnull=True,
-            policy__policy_active=True,
-            policy__broker_participation=True,
-        )
-        .exclude(FIRST_YEAR_FIRST_INSTALLMENT_FILTER)
-        .exclude(dfa_deactivated_payments_q())
-        .values("id", "due_date")
+        _eligible_payments(period.starts_on, period.ends_on).values("id", "due_date")
     )
     payment_ids = [payment["id"] for payment in payments]
 
@@ -260,12 +316,7 @@ def sync_period(year, month):
         )
         BillingTaskEvent.objects.bulk_create(
             [
-                BillingTaskEvent(
-                    task=task,
-                    event_type=BillingTaskEvent.EVENT_CREATED,
-                    new_status=task.status,
-                    comment="Задача создана автоматически из графика платежей.",
-                )
+                _created_event(task)
                 for task in created_tasks
                 if task.id not in existing_event_task_ids
             ],
@@ -303,16 +354,8 @@ def build_period_options(periods, selected_period):
         min_start = min(period.starts_on for period in periods)
         max_end = max(period.ends_on for period in periods)
         unsynced_counts = (
-            PaymentSchedule.objects.filter(
-                due_date__gte=min_start,
-                due_date__lte=max_end,
-                paid_date__isnull=True,
-                policy__policy_active=True,
-                policy__broker_participation=True,
-                billing_task__isnull=True,
-            )
-            .exclude(FIRST_YEAR_FIRST_INSTALLMENT_FILTER)
-            .exclude(dfa_deactivated_payments_q())
+            _eligible_payments(min_start, max_end)
+            .filter(billing_task__isnull=True)
             .annotate(
                 period_year=ExtractYear("due_date"),
                 period_month=ExtractMonth("due_date"),

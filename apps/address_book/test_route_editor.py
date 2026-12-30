@@ -238,8 +238,9 @@ def test_manager_scopes_and_payment_priority(sample, client, settings, stop):
     assert resolve(other)["to"] == [other.email]
     p.policy.leasing_manager = backup
     p.policy.save()
-    manual = resolve(backup, p.pk)
-    assert not manual["ready"] and "вручную" in manual["reason"]
+    inherited = resolve(backup, p.pk)
+    assert inherited["ready"] and inherited["to"] == ["branch@example.org"]
+    assert inherited["cc"] == [backup.email]
     p.policy.leasing_manager = m
     p.policy.save()
     assert resolve(m, p.pk)["to"] == [m.email]

@@ -68,6 +68,8 @@
             }
             if (!choice.defaultChecked) edited = true;
         }
+        const managerOnly = form.dataset.managerIsBackup && addresses.to.length === 1 &&
+            form.querySelector('input[name="role:manager"][value="to"]:checked');
         for (const role of ["to", "cc"]) {
             const target = preview.querySelector('[data-summary="' + role + '"]');
             target.replaceChildren();
@@ -78,10 +80,10 @@
             }
             if (!addresses[role].length) {
                 target.textContent = role === "to" ? "Не выбран получатель" :
-                    forward ? "Нужна копия куратору" : "Без копии";
+                    managerOnly ? "Куратор уже в «Кому»" : forward ? "Нужна копия куратору" : "Без копии";
             }
         }
-        save.disabled = !addresses.to.length || (forward && !addresses.cc.length);
+        save.disabled = !addresses.to.length || (forward && !addresses.cc.length && !managerOnly);
         if (enable) {
             enable.hidden = edited;
             enable.disabled = edited;

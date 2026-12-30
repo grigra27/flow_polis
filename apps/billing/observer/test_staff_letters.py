@@ -3,6 +3,8 @@ from html import unescape
 import re
 
 import pytest
+
+from .test_confirmation import approve
 from django.utils.html import escape
 
 from ..mail_builders import (
@@ -66,6 +68,7 @@ def test_request_card_and_de35_retain_html_without_recipients(queue, client):
     q = queue
     client.force_login(q.owner)
     q.save()
+    q.approve()
     first = q.run("draft_list")["ready"][0]
     payment = next(p for p in (q.a, q.b) if p.pk == first["payment"])
     actual = q.run("draft_reserve", first)
@@ -83,6 +86,7 @@ def test_request_card_and_de35_retain_html_without_recipients(queue, client):
 def test_forward_card_and_commit_match_employee_template(transfer, client):
     c = transfer
     c.run()
+    approve(client, c.p, "forward")
     ticket, text, *_ = c.snap()
     standard = build_alliance_forward_email_payload(c.p.billing_task, [])
     assert text == dict(
@@ -109,6 +113,7 @@ def test_forward_card_and_commit_match_employee_template(transfer, client):
 def test_old_claim_remains_readable_and_blocks_new_profile(queue):
     q = queue
     q.save()
+    q.approve()
     pending = q.run("draft_list")["ready"]
     old = pending[0]
     book = scheduled_drafts._book(old["payment"])

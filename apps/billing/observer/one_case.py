@@ -17,6 +17,7 @@ from apps.communications.services import (
     build_headers,
     build_technical_code,
 )
+from ..contact_book import request_evidence
 from ..mail_builders import build_insurer_request_email_payload
 from ..models import BillingPeriod, BillingTask
 from .one_contract import Closed, HEX, approved, fingerprint, need, sha
@@ -84,20 +85,127 @@ def recipient_digest(addresses):
     return fingerprint(["insurer-request-to-v1", *addresses])
 
 
-def _to_rows(message):
-    # observe_month prefetches To and CC by pk. Never include historical BCC.
+def valid_book_route(rule):
+    """Only a single, unambiguous primary mailbox authorizes a routed response."""
+    if not isinstance(rule, dict) or not all(
+        type(rule.get(k)) is int and rule[k] > 0 for k in ("rule_id", "version")
+    ):
+        return False
+    to, cc = rule.get("to"), rule.get("cc")
+    if not (isinstance(to, list) and len(to) == 1 and isinstance(cc, list)):
+        return False
+    addresses = [*to, *cc]
+    try:
+        for address in addresses:
+            recipient_digest([address])
+            validate_email(address)
+    except (Closed, ValidationError):
+        return False
+    return to[0].isascii() and len({a.casefold() for a in addresses}) == len(addresses)
+
+
+def _visible_rows(message):
+    # A prefetch for staff or history may include blind copies. Never use those.
     if "recipients" in getattr(message, "_prefetched_objects_cache", {}):
-        rows = list(message.recipients.all())
-    else:
-        rows = list(
-            message.recipients.filter(recipient_type__in=("to", "cc")).order_by("pk")
-        )
-    need(all(r.recipient_type == "to" for r in rows))
-    return rows
+        return [r for r in message.recipients.all() if r.recipient_type in ("to", "cc")]
+    return list(
+        message.recipients.filter(recipient_type__in=("to", "cc")).order_by("pk")
+    )
+
+
+def _recipients(message):
+    rows = _visible_rows(message)
+    to = [r.address for r in rows if r.recipient_type == "to"]
+    cc = [r.address for r in rows if r.recipient_type == "cc"]
+    digest = recipient_digest(to)
+    metadata = message.metadata
+    need(isinstance(metadata, dict))
+    saved = metadata.get("address_book")
+    if "address_book" in metadata:
+        need(isinstance(saved, dict) and saved.get("mode") in ("book", "manual"))
+        need(saved.get("to") == to and saved.get("cc") == cc)
+    if cc:
+        need(valid_book_route(saved) and saved.get("mode") == "book")
+        digest = fingerprint(["insurer-request-roles-v1", to, cc])
+    return digest, rows, to, cc
 
 
 def recipient_binding(message):
-    return recipient_digest([r.address for r in _to_rows(message)])
+    return _recipients(message)[0]
+
+
+def _address_proof(message, task, expected):
+    digest, rows, to, cc = _recipients(message)
+    need(digest == expected)
+    metadata = message.metadata
+    saved = metadata.get("address_book")
+    p = task.payment_schedule
+    policy = p.policy
+    addresses = metadata.get("insurer_emails_snapshot")
+    need(isinstance(addresses, list) and len(addresses) <= 2)
+    need(all(isinstance(a, str) and a for a in addresses))
+    signed = "billing_request_v1" in metadata
+    book = saved and saved["mode"] == "book"
+    need(not saved or ("evidence" in saved) == signed)
+    if book or signed:
+        need(book and valid_book_route(saved))
+        scope = dict(
+            purpose="request",
+            task=task.pk,
+            payment_id=p.pk,
+            branch_id=policy.branch_id,
+            insurer_id=policy.insurer_id,
+            manager_id=policy.leasing_manager_id,
+        )
+        if saved.get("direction"):
+            scope.update(
+                policy_id=p.policy_id, insurance_type_id=policy.insurance_type_id
+            )
+        need(
+            all(
+                k in saved and type(saved[k]) is type(v) and saved[k] == v
+                for k, v in scope.items()
+            )
+        )
+        if signed:
+            need(saved["evidence"] == 1)
+            need(
+                metadata["billing_request_v1"]
+                == request_evidence(task, message.subject, saved)
+            )
+        if signed or cc or to[0] not in addresses:
+            # A route version may have been replaced or removed since dispatch.
+            # Authorize the original To only, never a copy or a current directory value.
+            proof = [
+                "request-book-v1",
+                saved,
+                metadata.get("billing_request_v1"),
+                addresses,
+                [(r.pk, r.recipient_type, r.address) for r in rows],
+            ]
+            return to, proof, sha(to[0].lower())
+
+    # Preserve the pre-existing receipt format. One old address may have moved
+    # or disappeared since the original send. Two-To cases keep their own guard.
+    need(
+        len(set(v.casefold() for v in addresses)) == len(addresses)
+        and all(addresses.count(address) == 1 for address in to)
+    )
+    if len(to) == 2:
+        need(len(addresses) == 2 and addresses == list(policy.insurer.emails))
+    primary, secondary = (addresses + ["", ""])[:2]
+    if not policy.insurer.email_primary and addresses == list(policy.insurer.emails):
+        primary, secondary = "", policy.insurer.email_secondary
+    return (
+        to,
+        [
+            primary,
+            secondary,
+            addresses,
+            rows[0].pk if len(to) == 1 else [r.pk for r in rows],
+        ],
+        None,
+    )
 
 
 def eligible(row, period, cfg):
@@ -151,7 +259,7 @@ def eligible(row, period, cfg):
     )
 
 
-def snapshot(cfg, *, details=False):
+def snapshot(cfg, *, details=False, with_sender=False):
     """For a trusted operator in Flow. Returns a digest and the internal parent, never log either."""
     period, rows = observe_month(
         date.fromisoformat(cfg["period"] + "-01"),
@@ -160,10 +268,10 @@ def snapshot(cfg, *, details=False):
     )
     need(len(rows) == 1)
     (row,) = rows
-    return row_snapshot(cfg, row, period, details=details)
+    return row_snapshot(cfg, row, period, details=details, with_sender=with_sender)
 
 
-def row_snapshot(cfg, row, period, *, details=False):
+def row_snapshot(cfg, row, period, *, details=False, with_sender=False):
     eligible(row, period, cfg)
     p, task = row.payment, row.task
     policy = p.policy
@@ -203,21 +311,8 @@ def row_snapshot(cfg, row, period, *, details=False):
     code = build_technical_code(m.content_type, task.pk)
     need(parent.split("@")[0].endswith("." + code.lower()))
     need(m.headers == build_headers(m.content_type, task.pk, REQUEST, parent))
-    recipients = _to_rows(m)
-    sent = [r.address for r in recipients]
-    need(recipient_digest(sent) == cfg["recipient"])
-    addresses = list(policy.insurer.emails)
-    need(
-        len(set(v.casefold() for v in addresses)) == len(addresses)
-        and all(addresses.count(address) == 1 for address in sent)
-    )
-    if len(sent) == 2:
-        need(len(addresses) == 2)
+    sent, proof, sender = _address_proof(m, task, cfg["recipient"])
     expected = build_insurer_request_email_payload(task, sent)
-    need(
-        m.metadata.get("insurer_emails_snapshot")
-        == expected["metadata"]["insurer_emails_snapshot"]
-    )
     need(
         m.subject == expected["subject"]
         and m.body_text == append_technical_code_to_text(expected["body_text"], code)
@@ -246,10 +341,7 @@ def row_snapshot(cfg, row, period, *, details=False):
         policy.leasing_manager_id,
         policy.dfa_active,
         str(policy.dfa_deactivation_date),
-        policy.insurer.email_primary,
-        policy.insurer.email_secondary,
-        addresses,
-        recipients[0].pk if len(sent) == 1 else [r.pk for r in recipients],
+        *proof,
         m.account_id,
         m.from_email,
         m.reply_to,
@@ -269,16 +361,20 @@ def row_snapshot(cfg, row, period, *, details=False):
             for e in row.events
         ],
     ]
+    revision = fingerprint(data)
+    result = (revision, parent)
     if details:
-        need(fingerprint(data) == cfg["rule"]["revision"])
-        return fingerprint(data), parent, p.amount, policy.policy_number
-    return fingerprint(data), parent
+        need(revision == cfg["rule"]["revision"])
+        result += (p.amount, policy.policy_number)
+    return result + (sender,) if with_sender else result
 
 
 def checked(request, cfg):
     need(config() == cfg)
     identity(request, cfg)
-    version, parent = snapshot(cfg)
+    version, parent, sender = snapshot(cfg, with_sender=True)
+    # The old personal OAuth probe cannot verify a routed reply author.
+    need(sender is None)
     need(hmac.compare_digest(version, cfg["rule"]["revision"]))
     need(config() == cfg)
     return parent

@@ -182,6 +182,7 @@ def test_changed_request_is_never_reused(case):
 def test_open_question_halts_owner_request_reservation(queue):
     q = queue
     q.save()
+    q.approve()
     first, second = q.run("draft_list")["ready"]
     BillyQuestionEvent.objects.create(
         payment_id=first["payment"],

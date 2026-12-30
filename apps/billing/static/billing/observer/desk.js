@@ -6,8 +6,9 @@
     const selected = track.querySelector("[aria-current]");
     const menu = document.querySelector(".app-navbar-sticky");
 
+    const submenu = document.getElementById("ecosystemStrip");
     function measure() {
-        const top = menu ? Math.ceil(menu.getBoundingClientRect().height) : 0;
+        const top = Math.ceil((menu?.getBoundingClientRect().height || 0) + (submenu?.getBoundingClientRect().height || 0));
         desk.style.setProperty("--bd-nav", top + "px");
         desk.style.setProperty("--bd-strip", bar.offsetHeight + "px");
         // Move only the horizontal strip. Do not disturb a restored scroll position.
@@ -34,6 +35,7 @@
     if (window.ResizeObserver) {
         const observer = new ResizeObserver(measure);
         if (menu) observer.observe(menu);
+        if (submenu) observer.observe(submenu);
         observer.observe(bar);
     } else {
         window.addEventListener("resize", measure);

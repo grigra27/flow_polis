@@ -165,7 +165,7 @@ def test_pdf_is_only_confirmed_for_completed_private_draft(state):
     ) == (state == "draft")
 
 
-def test_manual_reply_notice_is_not_a_request_blocker(admin, monkeypatch):
+def test_exact_book_route_needs_no_manual_warning(admin, monkeypatch):
     p = make_payment()
     pair(p)
     other = make_payment("Внутренний")
@@ -178,16 +178,15 @@ def test_manual_reply_notice_is_not_a_request_blocker(admin, monkeypatch):
     response = screen(admin, monkeypatch)
     assert response.context["totals"]["missing"] == 0
     cases = {item["pk"]: item for item in response.context["pairs"][0]["cases"]}
-    assert cases[p.pk]["manual"] and not cases[other.pk]["manual"]
-    assert "вручную" in response.content.decode()
+    assert not cases[p.pk]["manual"] and not cases[other.pk]["manual"]
+    assert "Проверьте ответ вручную" not in response.content.decode()
     with read_only(monkeypatch):
         desk = admin.get(index(), {"period": "2027-01", "scope": "all"})
         card = admin.get(detail(p), {"period": "2027-01"})
         clean = admin.get(detail(other), {"period": "2027-01"})
     assert card.context["row"].destinations["request"] is True
-    assert "проверьте ответ вручную" in card.content.decode()
-    assert "Не повторяйте запрос" in card.content.decode()
-    assert "Ответ проверьте вручную" in desk.content.decode()
+    assert "проверьте ответ вручную" not in card.content.decode()
+    assert "Ответ проверьте вручную" not in desk.content.decode()
     assert "проверьте ответ вручную" not in clean.content.decode()
     for page in (response, card, desk, clean):
         assert "outside@example.org" not in page.content.decode()

@@ -558,3 +558,24 @@ class BillyQuestionEvent(models.Model):
                 fields=["payment_id", "version"], name="billy_question_version"
             )
         ]
+
+
+class BillyLetterApproval(models.Model):
+    """A decision on one exact pilot letter. No body, recipient or PDF copies."""
+
+    payment_id = models.PositiveBigIntegerField()
+    task_id = models.PositiveBigIntegerField()
+    kind = models.CharField(max_length=10)
+    version = models.PositiveIntegerField()
+    author_id = models.PositiveBigIntegerField()
+    digest = models.CharField(max_length=64)
+    decision = models.CharField(max_length=10)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payment_id", "kind", "version"],
+                name="billy_approval_revision",
+            )
+        ]

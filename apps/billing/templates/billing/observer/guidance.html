@@ -1,5 +1,17 @@
 {% with guide=row.guidance %}
 <section class="decision-guide" aria-labelledby="ob-question">
+    {% if installments and confirmation and not confirmation.token %}
+    <div class="dc-title">
+        <h2 id="ob-question">{% if confirmation.kind == "forward" %}Передача счёта{% else %}Запрос счёта{% endif %} · {{ confirmation.label }}</h2>
+    </div>
+    {% if confirmation.status == "manual" %}
+    <p>В Flow сохранена отметка о ручной отправке. Не отправляйте письмо повторно.</p>
+    {% elif confirmation.status == "approved" %}
+    <p>{% if confirmation.kind == "forward" %}Сверьте оригинал PDF с графиком. Согласование письма не подтверждает передачу счёта.{% else %}Дождитесь повторной проверки Билли. Согласование письма не подтверждает отправку.{% endif %}</p>
+    {% else %}
+    <p>Сверьте результат в Assistant. Не отправляйте письмо повторно.</p>
+    {% endif %}
+    {% else %}
     <div class="dc-title">
         <h2 id="ob-question">{% if row.attention_label %}<span class="visually-hidden">{{ row.attention_label }} · </span>{% endif %}{{ guide.question }}</h2>
         {% include "billing/observer/status.html" with item=row card=True only %}
@@ -16,5 +28,6 @@
     {% if row.response_note %}<small>{{ row.response_note }}</small>{% endif %}
     {% if row.state == "forwarded" and row.visible_forward_copy and not row.issues or row.visible_forward_copy and row.address_info_only %}<small>Подтверждать получение копии не требуется.</small>{% endif %}
     {% if row.question.mode == "duplicate" or row.question.mode == "amount" or row.question.state != "free" and not row.question.mode %}{% include "billing/observer/decision_link.html" %}{% endif %}
+    {% endif %}
 </section>
 {% endwith %}

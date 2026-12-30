@@ -86,10 +86,43 @@ def _work_sort(row):
     return (row.attention_priority, state != "mine", due or date.max, row.payment.pk)
 
 
-def _selection(request, month, rows, period, today, *, desk=False):
+def _installment_groups(request, context, selected, requested):
+    """Та же классификация Билли, но фильтры применяются ко всем вкладкам."""
+    from . import confirmation
+
+    if context["archived"]:
+        return {"month_all": ("Все взносы", selected)}, "month_all", None
+    groups = month_summary.groups(sorted(selected, key=_work_sort))
+    ordered = []
+    for key in ("month_decision", "month_billy", "month_sent"):
+        for row in groups[key][1]:
+            row.installment_group = key
+            row.held_by_other = row._open_question and (
+                not row.question or row.question.state == "other"
+            )
+            ordered.append(row)
+    groups["month_all"] = (month_summary.LABELS["month_all"], ordered)
+    # Проекты могут попасть на любую страницу. Фильтруем их один раз до
+    # пагинации, сохраняя три исходные группы сверки Билли без пересечений.
+    context["page"] = ordered
+    confirmation.annotate_page(request, context)
+    eligible = None
+    if context.get("can_confirm_installments"):
+        eligible = [row for row in ordered if getattr(row, "confirmation_ready", False)]
+    if requested == "confirmation" and eligible is not None:
+        return groups, requested, eligible
+    return groups, requested if requested in groups else "month_all", eligible
+
+
+def _selection(
+    request, month, rows, period, today, *, desk=False, installment_context=None
+):
+    installments = installment_context is not None
     archived = bool(period and period.status == BillingPeriod.STATUS_ARCHIVED)
     requested = request.GET.get("scope")
-    month_scope = not archived and requested in month_summary.LABELS
+    month_scope = (
+        not installments and not archived and requested in month_summary.LABELS
+    )
     params = {} if month_scope else request.GET
     directions = {}
     branches = {}
@@ -119,15 +152,21 @@ def _selection(request, month, rows, period, today, *, desk=False):
             continue
         if params.get("state") and row.state != params["state"]:
             continue
-        if search and not any(
-            search.casefold() in field.casefold()
-            for field in (
+        if search:
+            fields = (
                 policy.policy_number,
                 policy.insurer.insurer_name,
                 policy.branch.branch_name,
             )
-        ):
-            continue
+            if installments:
+                fields += (
+                    policy.dfa_number,
+                    policy.client.client_name if policy.client else "",
+                )
+            if not any(
+                search.casefold() in (field or "").casefold() for field in fields
+            ):
+                continue
         selected.append(row)
 
     # При переходе на другой месяц не теряем активный фильтр, даже если
@@ -150,6 +189,23 @@ def _selection(request, month, rows, period, today, *, desk=False):
     if params.get("handler") in {"mine", "free"}:
         visible_ids = {r.payment.pk for r in handled}
         selected = [r for r in selected if r.payment.pk in visible_ids]
+    if installments:
+        groups, scope, eligible = _installment_groups(
+            request, installment_context, selected, requested
+        )
+        visible = eligible if scope == "confirmation" else groups[scope][1]
+        return visible, {
+            "confirmation_count": len(eligible) if eligible is not None else None,
+            "desk": True,
+            "scope": scope,
+            "month_summary": [
+                (key, label, len(items)) for key, (label, items) in groups.items()
+            ],
+            "search": search,
+            "states": STATES.items(),
+            "branches": sorted(branches.items(), key=lambda item: item[1]),
+            "insurers": sorted(insurers.items(), key=lambda item: item[1]),
+        }
     summary = (
         month_summary.groups(rows) if not archived and (desk or month_scope) else {}
     )
@@ -211,22 +267,28 @@ def _selection(request, month, rows, period, today, *, desk=False):
     }
 
 
-def actionable_rows(request, month, today):
+def actionable_rows(request, month, today, *, installments=False):
     """Rebuild the same visible queue after a return, without reserving anything."""
     from .addresses import attach
 
-    period, rows = observe_month(month)
+    period, rows = observe_month(month, for_display=installments)
     annotate_waiting(rows, today)
-    attach(
-        request,
-        dict(
-            month=month,
-            period=period,
-            archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
-        ),
-        rows,
+    context = dict(
+        month=month,
+        code=month.strftime("%Y-%m"),
+        today=today,
+        period=period,
+        archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
     )
-    selected, _ = _selection(request, month, rows, period, today)
+    attach(request, context, rows)
+    selected, _ = _selection(
+        request,
+        month,
+        rows,
+        period,
+        today,
+        installment_context=context if installments else None,
+    )
     return [r for r in selected if r.question and r.question.state in {"mine", "free"}]
 
 
@@ -239,10 +301,28 @@ def _month_strip(month, today):
     return [add_months(first, step) for step in range(6)]
 
 
-def _list_context(request, month, rows, period, today):
-    selected, details = _selection(request, month, rows, period, today, desk=True)
-    size = max(1, len(selected)) if details["month_scope"] else PAGE_SIZE
+def _list_context(request, month, rows, period, today, *, installment_context=None):
+    installments = installment_context is not None
+    selected, details = _selection(
+        request,
+        month,
+        rows,
+        period,
+        today,
+        desk=not installments,
+        installment_context=installment_context,
+    )
+    size = max(1, len(selected)) if details.get("month_scope") else PAGE_SIZE
     page = Paginator(selected, size).get_page(request.GET.get("page"))
+    details.update(
+        page=page,
+        month_strip=_month_strip(month, today),
+        empty_month=not rows,
+        previous=add_months(month, -1) if month > date(2, 1, 1) else None,
+        following=add_months(month, 1) if month < date(9998, 12, 1) else None,
+    )
+    if installments:
+        return details
     archives = list(
         BillingPeriod.objects.filter(status=BillingPeriod.STATUS_ARCHIVED).order_by(
             "-year", "-month"
@@ -253,16 +333,7 @@ def _list_context(request, month, rows, period, today):
         for m in visible_period_months(month)
         if 2 <= m.year <= 9998
     }
-    return {
-        "months": months.items(),
-        "month_strip": _month_strip(month, today),
-        "page": page,
-        **details,
-        "empty_month": not rows,
-        "previous": add_months(month, -1) if month > date(2, 1, 1) else None,
-        "following": add_months(month, 1) if month < date(9998, 12, 1) else None,
-        "archives": archives,
-    }
+    return dict(details, months=months.items(), archives=archives)
 
 
 def read_card(request, context, payment_id, *, recheck=False):
@@ -319,7 +390,7 @@ def read_card(request, context, payment_id, *, recheck=False):
 @never_cache
 @vary_on_cookie
 @require_GET
-def observer(request, payment_id=None, *, readiness_page=False):
+def observer(request, payment_id=None, *, readiness_page=False, installments=False):
     if not settings.DIGITAL_EMPLOYEES_ENABLED:
         return HttpResponseNotFound()
     if not request.user.is_authenticated:
@@ -335,7 +406,10 @@ def observer(request, payment_id=None, *, readiness_page=False):
             ):
                 dest = (
                     reverse(
-                        "digital_employees:payment", kwargs={"payment_id": payment_id}
+                        "policies:installment"
+                        if installments
+                        else "digital_employees:payment",
+                        kwargs={"payment_id": payment_id},
                     )
                     + "?period="
                     + period
@@ -354,6 +428,7 @@ def observer(request, payment_id=None, *, readiness_page=False):
         "month": month,
         "code": month.strftime("%Y-%m"),
         "employee": settings.DIGITAL_EMPLOYEES["billy"],
+        "installments": installments,
     }
     from .addresses import allowed, attach
 
@@ -364,12 +439,12 @@ def observer(request, payment_id=None, *, readiness_page=False):
         response = render(request, "billing/observer/readiness.html", context)
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
-    if payment_id is None and request.GET.get("recipients") == "1":
+    if not installments and payment_id is None and request.GET.get("recipients") == "1":
         if not allowed(request):
             return HttpResponseForbidden()
         from .recipient_review import review
 
-        context.update(review(month, today, request.user))
+        context.update(review(month, today, request.user), recipient_review_page=True)
         response = render(request, "billing/observer/recipient_review.html", context)
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
@@ -381,6 +456,10 @@ def observer(request, payment_id=None, *, readiness_page=False):
             return questions.departed_card(request, context, payment_id)
         show_cc = context["show_cc"]
         questions.card(request, context, row)
+        if installments:
+            from . import confirmation
+
+            confirmation.attach(request, context, row)
         template = "billing/observer/payment.html"
     else:
         context["can_review_recipients"] = allowed(request)
@@ -391,9 +470,19 @@ def observer(request, payment_id=None, *, readiness_page=False):
             archived=bool(period and period.status == BillingPeriod.STATUS_ARCHIVED),
         )
         attach(request, context, rows)
-        context.update(_list_context(request, month, rows, period, today))
+        context.update(
+            _list_context(
+                request,
+                month,
+                rows,
+                period,
+                today,
+                installment_context=context if installments else None,
+            )
+        )
         if (
-            context["scope"] == "inbox"
+            not installments
+            and context["scope"] == "inbox"
             and not context["filtered"]
             and not request.GET.get("handler")
             and not context["archived"]
@@ -411,7 +500,11 @@ def observer(request, payment_id=None, *, readiness_page=False):
         for item in context["page"]:
             if not hasattr(item, "next_action"):
                 advise(item, None, month)
-        template = "billing/observer/index.html"
+        template = (
+            "billing/observer/installments.html"
+            if installments
+            else "billing/observer/index.html"
+        )
         from .handover import routes
 
         routes(context)
@@ -454,8 +547,10 @@ def observer(request, payment_id=None, *, readiness_page=False):
         "strict-origin"
         if (
             payment_id is not None
-            and row.question
-            and (row.question.token or row.question.direct)
+            and (
+                installments
+                or (row.question and (row.question.token or row.question.direct))
+            )
         )
         or context.get("address_groups")
         or (context.get("one_reply") or {}).get("ticket")

@@ -1,4 +1,4 @@
-{% url 'digital_employees:question' payment_id=payment_id as question_url %}
+{% if installments %}{% url 'policies:installment_question' payment_id=payment_id as question_url %}{% else %}{% url 'digital_employees:question' payment_id=payment_id as question_url %}{% endif %}
 {% with last=question.history.0 %}
 <section class="decision-claim ob-q-{{ question.state }}" aria-labelledby="ob-q-title">
     <div class="ob-q-bar">
@@ -31,7 +31,7 @@
         {% elif question.state == "done" and next_question_url %}
         <a href="{{ next_question_url }}" class="decision-button">Следующий вопрос <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
         {% elif question.state == "done" %}
-        <a class="decision-button" href="{% url 'digital_employees:index' %}{% querystring period=code %}">К списку вопросов</a>
+        <a class="decision-button" href="{{ index_url }}{{ filters }}">{% if installments %}К списку взносов{% else %}К списку вопросов{% endif %}</a>
         {% endif %}
     </div>
     {% if question.mode and question.direct %}{% include "billing/observer/actions.html" %}{% endif %}

@@ -13,7 +13,7 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def queue(monkeypatch, tmp_path, settings):
+def queue(monkeypatch, tmp_path, settings, client):
     tmp_path.chmod(0o700)
     monkeypatch.setattr(one_invoice, "LEDGER", str(tmp_path))
     owner = User.objects.create_superuser("demo-owner")
@@ -34,6 +34,15 @@ def queue(monkeypatch, tmp_path, settings):
     monkeypatch.setattr(timezone, "now", lambda: q.now)
     q.run = lambda mode, target=None: drafts.run(mode, owner, cfg, target)
     q.save = lambda: daily.projects(timezone.localdate(), owner, save=True)
+
+    def approve_requests(*payments):
+        from .test_confirmation import approve
+
+        client.force_login(owner)
+        for p in payments or (a, b):
+            approve(client, p)
+
+    q.approve = approve_requests
     return q
 
 
@@ -50,6 +59,7 @@ def test_two_months_one_claim_each_even_after_timeout(queue, tmp_path, client):
     q.now = datetime(2027, 1, 18, 9, tzinfo=UTC)
     assert q.run("draft_list") == dict(ready=[], held=0)
     assert q.save()["created"] == 2
+    q.approve()
     first, second = q.run("draft_list")["ready"]
     assert {first["payment"], second["payment"]} == {q.a.pk, q.b.pk}
     result = q.run("draft_reserve", first)
@@ -78,6 +88,7 @@ def test_two_months_one_claim_each_even_after_timeout(queue, tmp_path, client):
 def test_change_blocks_old_candidate_and_any_repeat(queue):
     q = queue
     q.save()
+    q.approve()
     first, second = q.run("draft_list")["ready"]
     q.run("draft_reserve", first)
     q.rule.status = "revoked"
@@ -85,6 +96,7 @@ def test_change_blocks_old_candidate_and_any_repeat(queue):
     route(q.a, "email_secondary", version=2)
     assert q.run("draft_reserve", second) == {}
     q.save()
+    q.approve(q.b)
     result = q.run("draft_list")
     assert result["held"] == 1 and len(result["ready"]) == 1
     assert result["ready"][0]["payment"] == second["payment"]
@@ -98,6 +110,7 @@ def test_change_blocks_old_candidate_and_any_repeat(queue):
 def test_recipient_pin_and_prior_pilot(queue, tmp_path):
     q = queue
     q.save()
+    q.approve()
     q.cfg["exclude"] = [q.a.pk]
     assert [x["payment"] for x in q.run("draft_list")["ready"]] == [q.b.pk]
     q.cfg["gmail_sha256"] = "0" * 64
@@ -110,6 +123,7 @@ def test_request_with_copy_binds_rule_but_does_not_export_addresses(queue):
     q = queue
     route(q.a, "email_primary", "email_secondary", version=2)
     assert q.save()["created"] == 2
+    q.approve()
     first, second = q.run("draft_list")["ready"]
     data = q.run("draft_reserve", first)
     assert set(data) == {"case", "subject", "body", "body_html"}
@@ -118,6 +132,7 @@ def test_request_with_copy_binds_rule_but_does_not_export_addresses(queue):
     route(q.a, "email_primary", version=3)
     assert q.run("draft_reserve", second) == {}
     q.save()
+    q.approve(q.b)
     ready = q.run("draft_list")
     assert ready["held"] == 1
     assert [r["payment"] for r in ready["ready"]] == [second["payment"]]

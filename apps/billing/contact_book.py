@@ -190,3 +190,57 @@ def snapshot(request, task, payload):
             ) from None
         data.update(mode="book", rule_id=current["rule_id"], version=current["version"])
     payload["metadata"]["address_book"] = data
+    if purpose == "request" and ticket:
+        freeze_request(task, payload, data)
+    else:
+        payload["metadata"].pop("billing_request_v1", None)
+
+
+def request_evidence(task, subject, saved):
+    """Bind the approved roles and rule to this exact payment, independent of later edits."""
+    from django.utils.crypto import salted_hmac
+
+    p = task.payment_schedule
+    details = dict(
+        policy_id=p.policy_id,
+        insurance_type_id=p.policy.insurance_type_id,
+        amount=format(p.amount, ".2f"),
+        due_date=p.due_date.isoformat(),
+        year=p.year_number,
+        installment=p.installment_number,
+        subject=subject,
+    )
+    details["signature"] = salted_hmac(
+        "billing.request.snapshot.v1",
+        fingerprint([saved, details]),
+        algorithm="sha256",
+    ).hexdigest()
+    return details
+
+
+def freeze_request(task, payload, book):
+    """Only after checking the exact rule (ticket or approved request). No dispatch."""
+    saved = {
+        **scope(task, "request"),
+        "mode": "book",
+        "evidence": 1,
+        "task": task.pk,
+        "to": list(payload["to"]),
+        "cc": list(payload.get("cc") or []),
+        "rule_id": book["rule_id"],
+        "version": book["version"],
+    }
+    saved.update(binding(task, saved))
+    if (
+        KINDS.get(payload["kind"]) != "request"
+        or saved["to"] != book["to"]
+        or saved["cc"] != book["cc"]
+        or not all(
+            type(saved[k]) is int and saved[k] > 0 for k in ("rule_id", "version")
+        )
+    ):
+        raise ValidationError("Перепроверьте правило и получателей запроса.")
+    payload["metadata"].update(
+        address_book=saved,
+        billing_request_v1=request_evidence(task, payload["subject"], saved),
+    )

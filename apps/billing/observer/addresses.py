@@ -21,6 +21,7 @@ from ..mail_builders import build_insurer_request_email_payload
 from ..models import BillyAddressDecision as Decision, BillingPeriod, BillingTask
 from .book_rules import MULTIPLE, forward_ready, hold, request_rule, request_rules
 from .one_contract import fingerprint
+from .one_case import valid_book_route
 from .service import observe_month
 
 SALT = "billing.billy.address.v1"
@@ -71,6 +72,11 @@ def _groups(month, user, payment_id, *, pending_only=False):
                 for pk in record.members:
                     if pk not in previous or previous[pk].pk < record.pk:
                         previous[pk] = record
+    from . import daily, approval
+    from django.utils import timezone
+
+    duplicates = daily._duplicates(rows)
+    today = timezone.localdate()
     choices_by_group = {}
     payments = {}
     result = {}
@@ -170,6 +176,13 @@ def _groups(month, user, payment_id, *, pending_only=False):
                 branch_id=policy.branch_id,
                 manager_id=policy.leasing_manager_id,
                 direction=row.direction,
+                eligible=bool(
+                    not preview
+                    and purpose == "new"
+                    and duplicates[p.policy_id, p.due_date] == 1
+                    and daily.request_plan(row, today, preview=True)
+                    in ("ready", "later")
+                ),
                 policy_id=policy.pk,
                 insurance_type_id=policy.insurance_type_id,
                 number=policy.policy_number,
@@ -241,15 +254,11 @@ def _groups(month, user, payment_id, *, pending_only=False):
                 # builds a separate envelope and never uses these addresses.
                 item["project"]["to"] = list(rule["to"])
                 item["project"]["cc"] = list(rule["cc"])
-                # Automatic matching of a real reply still requires one To
-                # in the insurer profile and no copies (one_case._to_rows).
-                item["manual_reply"] = bool(
-                    rule["ready"]
-                    and (
-                        rule["cc"]
-                        or rule["to"][0] not in payments[pk].policy.insurer.emails
+                if not preview:
+                    item["approval_digest"] = approval.request_digest(
+                        payments[pk], item
                     )
-                )
+                item["manual_reply"] = rule["ready"] and not valid_book_route(rule)
         if preview:
             # Never issue review credentials, drafts or addresses to a reader.
             output.append(

@@ -27,7 +27,7 @@
 <body>
     <!-- Navbar -->
     {% with current_namespace=request.resolver_match.namespace current_view=request.resolver_match.view_name %}
-    {% with check_view="|"|add:current_view|add:"|" payments_views="|policies:payments|policies:scheduled_payments|policies:scheduled_payment_task|policies:scheduled_payment_task_update|policies:scheduled_payment_bulk_update|policies:prolongation|" ecosystem_views="|insurers:ecosystem|insurers:list|insurers:detail|insurers:branches_list|insurers:branch_detail|insurers:managers_list|insurers:manager_detail|" %}
+    {% with check_view="|"|add:current_view|add:"|" payments_views="|policies:payments|policies:installments|policies:installment|policies:scheduled_payments|policies:scheduled_payment_task|policies:scheduled_payment_task_update|policies:scheduled_payment_bulk_update|policies:prolongation|" ecosystem_views="|insurers:ecosystem|insurers:list|insurers:detail|insurers:branches_list|insurers:branch_detail|insurers:managers_list|insurers:manager_detail|" %}
     <nav class="navbar navbar-expand-lg app-navbar-sticky">
         <div class="container-fluid">
             <div class="app-brand">
@@ -144,9 +144,15 @@
                    href="{% url 'policies:payments' %}">
                     <i class="bi bi-calendar2-week"></i> График платежей
                 </a>
-                <a class="ecosystem-strip-link{% if current_view == 'policies:scheduled_payments' or current_view == 'policies:scheduled_payment_task' or current_view == 'policies:scheduled_payment_task_update' or current_view == 'policies:scheduled_payment_bulk_update' %} active{% endif %}"
-                   href="{% url 'policies:scheduled_payments' %}">
+                {% if can_view_digital_employees %}
+                <a class="ecosystem-strip-link{% if installments %} active{% endif %}"
+                   href="{% url 'policies:installments' %}{% if installments %}{% querystring period=code %}{% elif current_view == 'policies:scheduled_payments' %}?period={{ selected_period.code }}{% elif current_view == 'policies:scheduled_payment_task' %}?period={{ task.period.code }}{% endif %}"{% if installments %} aria-current="page"{% endif %}>
                     <i class="bi bi-receipt-cutoff"></i> Очередные взносы
+                </a>
+                {% endif %}
+                <a class="ecosystem-strip-link{% if current_view == 'policies:scheduled_payments' or current_view == 'policies:scheduled_payment_task' or current_view == 'policies:scheduled_payment_task_update' or current_view == 'policies:scheduled_payment_bulk_update' %} active{% endif %}"
+                   href="{% url 'policies:scheduled_payments' %}{% if installments %}?period={{ code }}{% endif %}">
+                    <i class="bi bi-receipt-cutoff"></i> Очередные взносы (легаси)
                 </a>
                 <a class="ecosystem-strip-link{% if current_view == 'policies:prolongation' %} active{% endif %}"
                    href="{% url 'policies:prolongation' %}">

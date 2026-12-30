@@ -180,7 +180,8 @@ def _next_question_url(request, context, current, question):
         from .views import actionable_rows
 
         month = context["month"]
-        for row in actionable_rows(request, month, context["today"]):
+        options = {"installments": True} if context.get("installments") else {}
+        for row in actionable_rows(request, month, context["today"], **options):
             # The list has already resolved visibility and ownership for this viewer.
             if not row.question or row.question.state not in {"mine", "free"}:
                 continue
@@ -190,7 +191,9 @@ def _next_question_url(request, context, current, question):
             query = request.GET.copy()
             query["period"] = context["code"]
             return reverse(
-                "digital_employees:payment",
+                "policies:installment"
+                if context.get("installments")
+                else "digital_employees:payment",
                 args=[payment.pk],
                 query=query,
                 fragment="question",
@@ -326,11 +329,16 @@ def _verdict(old, row, payment):
     )
 
 
-def _closed(request, code):
+def _closed(request, code, installments):
     messages.success(request, "Данные уже обновлены. Вопрос закрыт автоматически.")
     query = request.GET.copy()
     query["period"] = code
-    return redirect(reverse("digital_employees:index", query=query))
+    return redirect(
+        reverse(
+            "policies:installments" if installments else "digital_employees:index",
+            query=query,
+        )
+    )
 
 
 def _stale():
@@ -341,7 +349,7 @@ def _stale():
 @require_POST
 @csrf_protect
 @sensitive_post_parameters("token", "result")
-def respond(request, payment_id):
+def respond(request, payment_id, *, installments=False):
     from .views import read_card
 
     if not settings.DIGITAL_EMPLOYEES_ENABLED:
@@ -378,7 +386,7 @@ def respond(request, payment_id):
                     and decisions.action(old) in {"auto_paid", "auto_rule"}
                     and visible(old, request.user)
                 ):
-                    return _closed(request, code)
+                    return _closed(request, code, installments)
                 return _stale()
             if (
                 action == "decide"
@@ -401,7 +409,7 @@ def respond(request, payment_id):
             )
             if payment and payment.paid_date:
                 paid_questions.close_if_paid(pk)
-                return _closed(request, code)
+                return _closed(request, code, installments)
             if payment and action == "return":
                 month = payment.due_date.replace(day=1)
             context = dict(today=timezone.localdate(), month=month)
@@ -546,7 +554,10 @@ def respond(request, payment_id):
     query = request.GET.copy()
     query["period"] = code
     return redirect(
-        reverse("digital_employees:payment", args=[pk])
+        reverse(
+            "policies:installment" if installments else "digital_employees:payment",
+            args=[pk],
+        )
         + "?"
         + query.urlencode()
         + "#question"

@@ -9,6 +9,7 @@ from . import forward_original as private, pilot_letters as letters, pilot_origi
 from .one_contract import Closed, fingerprint, sha
 from .test_forward_projects import case, binding, local, OutboundEmail, forward_rule
 from ..models import BillyQuestionEvent
+from .test_confirmation import approve
 
 pytestmark = pytest.mark.django_db
 active_policy = pilot_original.active_policy
@@ -67,11 +68,22 @@ def transfer(case, binding, monkeypatch, tmp_path):
     )
 
 
-def test_requires_prepared_unchanged_project_and_approved_target(transfer):
+def test_requires_prepared_unchanged_project_and_approved_target(transfer, client):
     c = transfer
     with pytest.raises(Closed):
         c.snap()
     assert c.run()["created"] == 1
+    with pytest.raises(Closed):
+        c.snap()
+    from django.urls import reverse
+
+    url = reverse(
+        "policies:installments",
+        query={"period": c.p.due_date.strftime("%Y-%m"), "scope": "confirmation"},
+    )
+    assert client.get(url, secure=True).context["confirmation_count"] == 1
+    approve(client, c.p, "forward")
+    assert client.get(url, secure=True).context["confirmation_count"] == 0
     ticket, _, _, _ = c.snap()
     assert c.card()["handover"]["original_state"] == "missing"
     with pytest.raises(Closed):
@@ -108,9 +120,10 @@ def test_requires_prepared_unchanged_project_and_approved_target(transfer):
         c.snap()
 
 
-def test_lost_response_wrong_pdf_no_second_attempt(transfer):
+def test_lost_response_wrong_pdf_no_second_attempt(transfer, client):
     c = transfer
     c.run()
+    approve(client, c.p, "forward")
     snapshot = c.snap()
     ticket, text, book, legacy = snapshot
     info = c.info(ticket)
@@ -137,9 +150,10 @@ def test_lost_response_wrong_pdf_no_second_attempt(transfer):
     assert not c.run()["created"] and OutboundEmail.objects.count() == 1
 
 
-def test_legacy_slot_and_changed_amount_stop_before_import(transfer):
+def test_legacy_slot_and_changed_amount_stop_before_import(transfer, client):
     c = transfer
     c.run()
+    approve(client, c.p, "forward")
     *_, legacy = c.snap()
     legacy.save("start", {"plan": "b" * 64})
     with pytest.raises(Closed):
@@ -151,9 +165,10 @@ def test_legacy_slot_and_changed_amount_stop_before_import(transfer):
     assert private.status(c.p.pk) == "missing"
 
 
-def test_confirmed_result_and_stale_marker(transfer, monkeypatch):
+def test_confirmed_result_and_stale_marker(transfer, monkeypatch, client):
     c = transfer
     c.run()
+    approve(client, c.p, "forward")
     snapshot = c.snap()
     ticket, text, book, legacy = snapshot
     info = c.info(ticket)

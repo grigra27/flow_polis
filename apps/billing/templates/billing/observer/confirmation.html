@@ -1,0 +1,56 @@
+{% if confirmation %}
+{% with c=confirmation %}
+<section class="decision-card bc-letter" id="billy-confirmation" aria-labelledby="bc-heading">
+    <header>
+        <h2 id="bc-heading"><i class="bi bi-envelope-paper" aria-hidden="true"></i> {% if c.kind == 'request' %}Запрос счёта в СК{% else %}Передача счёта в Альянс{% endif %}</h2>
+        <span>{{ c.label }}</span>
+    </header>
+    {% if c.status == 'manual' %}
+        <p>Сотрудник уже отправил письмо. Билли не будет его повторять.</p>
+    {% elif c.status == 'started' or c.status == 'unknown' %}
+        <p>Повторная отправка остановлена. Проверьте результат в Assistant.</p>
+    {% else %}
+        {% if c.status == 'changed' %}<p>Прежнее согласование больше не действует. Сверьте обновлённое письмо.</p>{% endif %}
+        <div class="bc-sheet">
+            <dl>
+                <dt>Кому по правилу</dt><dd>{{ c.rule.to|join:", " }}</dd>
+                {% if c.rule.cc %}<dt>Копия</dt><dd>{{ c.rule.cc|join:", " }}</dd>{% endif %}
+                <dt>Тема</dt><dd>{{ c.subject }}</dd>
+            </dl>
+            <details><summary>Текст письма</summary><div class="bc-body">{{ c.body }}</div></details>
+        </div>
+        <div class="bc-foot">
+            <div>
+                <strong>В пилоте письмо получит только директор на Gmail, без копий.</strong>
+                {% if c.kind == 'request' %}
+                    <p>{% if c.status == 'approved' %}Билли проверит данные ещё раз перед отправкой.{% else %}Проверьте адресатов и письмо.{% endif %} Отправка по расписанию{% if c.due > today %} не раньше {{ c.due|date:"d.m.Y" }}{% endif %}.</p>
+                {% else %}
+                    <p>Согласование касается письма. Передача возможна только после отдельной проверки оригинала PDF.</p>
+                {% endif %}
+            </div>
+            {% if c.token %}
+            <form method="post" action="{% url 'policies:installment_confirm' payment.pk %}{% querystring period=code %}">
+                {% csrf_token %}
+                <input type="hidden" name="token" value="{{ c.token }}">
+                <button type="submit" class="btn btn-primary" name="decision" value="approve">{% if c.kind == 'request' %}Подтвердить запрос{% else %}Подтвердить передачу{% endif %}</button>
+            </form>
+            {% endif %}
+        </div>
+        <div class="bc-other">
+            {% include "billing/observer/rule_link.html" with purpose=c.kind %}
+            {% if c.token %}
+            <details>
+                <summary>Уже отправлено вне Flow</summary>
+                <form method="post" action="{% url 'policies:installment_confirm' payment.pk %}{% querystring period=code %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="token" value="{{ c.token }}">
+                    <p>Отметьте, только если сами отправили это письмо. Билли пропустит этот шаг по взносу.</p>
+                    <button type="submit" class="btn btn-outline-primary btn-sm" name="decision" value="manual">Отметить как отправленное вручную</button>
+                </form>
+            </details>
+            {% endif %}
+        </div>
+    {% endif %}
+</section>
+{% endwith %}
+{% endif %}

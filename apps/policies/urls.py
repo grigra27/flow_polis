@@ -1,6 +1,7 @@
 from django.urls import path
 from . import card_edits, flow_unlink_views, flow_views, reverse_flow_views, views
 from apps.billing import views as billing_views
+from apps.billing.observer import confirmation, questions, views as observer_views
 
 app_name = "policies"
 
@@ -35,6 +36,29 @@ urlpatterns = [
         name="update_policy_field",
     ),
     path("payments/", views.PaymentScheduleListView.as_view(), name="payments"),
+    path(
+        "payments/installments/",
+        observer_views.observer,
+        {"installments": True},
+        name="installments",
+    ),
+    path(
+        "payments/installments/<int:payment_id>/",
+        observer_views.observer,
+        {"installments": True},
+        name="installment",
+    ),
+    path(
+        "payments/installments/<int:payment_id>/question/",
+        questions.respond,
+        {"installments": True},
+        name="installment_question",
+    ),
+    path(
+        "payments/installments/<int:payment_id>/confirm/",
+        confirmation.confirm,
+        name="installment_confirm",
+    ),
     path(
         "payments/scheduled/",
         billing_views.BillingPeriodListView.as_view(),

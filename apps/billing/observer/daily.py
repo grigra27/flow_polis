@@ -57,7 +57,7 @@ def reply_open(row, cfg, today):
     )
 
 
-def request_plan(row, today):
+def request_plan(row, today, *, preview=False):
     p, t = row.payment, row.task
     if (
         row.state != "pending"
@@ -85,7 +85,7 @@ def request_plan(row, today):
         and not p.paid_date
         and not p.alliance_paid
         and p.due_date >= today
-        and in_scope(p.due_date.replace(day=1), today)
+        and (preview or in_scope(p.due_date.replace(day=1), today))
         and not any(x != MULTIPLE for x in row.issues)
         and not any(e.event_type == BillingTaskEvent.EVENT_SYNCED for e in row.events)
     ):
@@ -265,6 +265,12 @@ def projects(
                 need(today == timezone.localdate())
             prepared = _receipt(row, item, user, today, save=save, collect=collect)
             if prepared is not None:
+                if collect is not None:
+                    from .approval import request_digest
+
+                    digest = request_digest(p, item)
+                    need(digest == item["approval_digest"])
+                    collect[p.pk] = (*collect[p.pk], digest)
                 counts["ready"] += 1
                 counts["created"] += int(prepared)
     counts["exceptions"] = counts["due"] - counts["ready"]

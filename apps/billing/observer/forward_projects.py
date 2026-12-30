@@ -245,6 +245,7 @@ def annotate(user, row, draft):
     draft.update(
         original_state=state,
         original_notice=forward_original.NOTICES[state],
+        approval_digest=book.parent,
         prepared=True,
         pilot_to=True,
         subject=letter["subject"],

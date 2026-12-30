@@ -3,6 +3,8 @@ from datetime import datetime, UTC
 
 import pytest
 
+from .test_confirmation import approve
+
 from .test_forward_projects import case, binding
 from .test_forward_original import transfer
 from .one_contract import Closed
@@ -38,6 +40,7 @@ def test_request_visible_then_prepared_without_forward(queue, client, monkeypatc
         assert "Альянс" not in str(row.guidance)
     q.now = datetime(2027, 1, 18, 8, tzinfo=UTC)
     assert q.save()["created"] == 2
+    q.approve()
     targets = q.run("draft_list")["ready"]
     target = next(t for t in targets if t["payment"] == q.b.pk)
     forward_rule(q.b)
@@ -58,6 +61,7 @@ def test_waiting_has_no_transfer_issue_and_a_claim_still_blocks(
     client.force_login(q.owner)
     held = opened(q.b, reason="forward_rule", private=True)
     assert q.save()["created"] == 1
+    q.approve(q.a)
     assert [t["payment"] for t in q.run("draft_list")["ready"]] == [q.a.pk]
     assert held.open
     p = make_payment("WAIT", due=q.a.due_date, status="requested")
@@ -89,8 +93,9 @@ def test_received_invoice_requires_current_rule_on_each_check(case):
     assert len(c.files()) == 1
 
 
-def test_original_cannot_be_selected_after_rule_revocation(transfer):
+def test_original_cannot_be_selected_after_rule_revocation(transfer, client):
     assert transfer.run()["created"] == 1
+    approve(client, transfer.p, "forward")
     assert transfer.snap()
     transfer.rule.status = "revoked"
     transfer.rule.save(update_fields=["status"])

@@ -1,0 +1,21 @@
+.bc-letter { padding: var(--pad); display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.bc-letter :is(header, .bc-foot, .bc-other) { display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; }
+.bc-letter :is(header, .bc-foot) { justify-content: space-between; }
+.bc-letter h2 { font-size: 18px; font-weight: 650; color: var(--heading); margin: 0; }
+.bc-letter h2 i { color: var(--link); margin-right: 5px; }
+.bc-letter header span { color: #174998; background: #e8f1ff; padding: 4px 10px; border-radius: 16px; font-weight: 600; font-size: 13px; }
+.bc-sheet { padding: 14px 16px; background: #f5f8fd; border-radius: 10px; }
+.bc-sheet dl { display: grid; grid-template-columns: 134px minmax(0, 1fr); gap: 4px 12px; margin-bottom: 10px; }
+.bc-sheet dt { color: var(--muted); font-weight: 500; }
+.bc-sheet dd { margin: 0; color: var(--heading); font-weight: 550; }
+.bc-letter summary { cursor: pointer; width: fit-content; }
+.bc-body { margin-top: 12px; padding: 16px; border-radius: 8px; background: white; white-space: pre-line; }
+.bc-letter p { margin: 2px 0; color: var(--muted); }
+.bc-foot strong { color: var(--heading); }
+.bc-other { border-top: 1px solid var(--edge); padding-top: 10px; font-size: 13px; }
+.bc-other form p { padding: 6px 0; }
+@media (max-width: 600px) {
+    .bc-sheet dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .bc-sheet dd { margin-bottom: 6px; }
+    .bc-foot form, .bc-foot button { width: 100%; }
+}

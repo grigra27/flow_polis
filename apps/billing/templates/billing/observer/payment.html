@@ -12,7 +12,11 @@
                     {% for issue in row.issues %}{% if issue != row.guidance.why and "Риск дубля" not in issue %}<li>{{ issue }}</li>{% endif %}{% endfor %}
                 </ul>
                 {% endif %}
-                {% if row.question %}{% include "billing/observer/question.html" with question=row.question payment_id=payment.pk %}{% endif %}
+                {% if row.question %}
+                    {% if not confirmation or confirmation.token or row.question.state != "free" %}
+                        {% include "billing/observer/question.html" with question=row.question payment_id=payment.pk %}
+                    {% endif %}
+                {% endif %}
             </div>
             <aside id="ob-schedule" class="decision-amount" aria-label="Взнос по графику">
                 <div class="dc-sum">
@@ -28,6 +32,7 @@
             </aside>
         </div>
     </article>
+    {% if installments %}{% include "billing/observer/confirmation.html" %}{% endif %}
     {% include "billing/observer/card_reference.html" with policy=policy payment=payment question=row.question only %}
     <div class="decision-details">
         <div>

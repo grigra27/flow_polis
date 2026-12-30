@@ -109,6 +109,9 @@ def snapshot(identity, cfg, policy, release, *, final=False):
     draft = dict(rule=rule, **letters.forward_letter(row.task))
     project = projects.annotate(user, row, draft)
     need(draft["prepared"] and project and draft["pilot_to"])
+    from .approval import accepted
+
+    need(accepted(payment_id, "forward", project))
     # The same structured letter is committed by Flow and re-derived from the task.
     _, text, _ = letters.project(cfg, "forward", preflight=True)
     need(text == {key: draft[key] for key in ("subject", "body", "body_html")})

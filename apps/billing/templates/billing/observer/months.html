@@ -1,0 +1,25 @@
+{% with now_code=today|date:"Y-m" %}
+<nav class="bd-months" aria-label="Месяц платежа">
+    {% if previous %}
+    <a class="bd-arrow" aria-label="Предыдущий месяц" title="{{ previous|date:'F Y'|capfirst }}" href="{% querystring period=previous|date:'Y-m' page=None %}"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+    {% else %}<span aria-hidden="true"></span>{% endif %}
+    <div class="bd-track">
+        {% for value in month_strip %}
+        {% with key=value|date:"Y-m" %}
+        <a class="bd-month{% if key == now_code %} bd-now{% endif %}" href="{% querystring period=key page=None %}"
+           {% if value == month %}aria-current="page"{% endif %}{% if key == now_code %} title="Текущий месяц"{% endif %}>
+            <span>{{ value|date:"F"|capfirst }}</span> <span class="bd-year">{{ value|date:"Y" }}</span>{% if key == now_code %}<span class="visually-hidden"> · текущий месяц</span>{% endif %}
+        </a>
+        {% endwith %}
+        {% endfor %}
+    </div>
+    {% if following %}
+    <a class="bd-arrow" aria-label="Следующий месяц" title="{{ following|date:'F Y'|capfirst }}" href="{% querystring period=following|date:'Y-m' page=None %}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+    {% else %}<span aria-hidden="true"></span>{% endif %}
+    {% if code == now_code %}
+    <span class="bd-today"><i class="bi bi-calendar2-check" aria-hidden="true"></i><span>Текущий месяц</span></span>
+    {% else %}
+    <a class="bd-today" aria-label="Текущий месяц" title="{{ today|date:'F Y'|capfirst }}" href="{% querystring period=now_code page=None %}"><i class="bi bi-calendar2-week" aria-hidden="true"></i><span>Текущий месяц</span></a>
+    {% endif %}
+</nav>
+{% endwith %}

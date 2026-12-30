@@ -233,6 +233,7 @@ def test_closed_regular_question_does_not_take_a_first_request_slot(queue):
         decision_data={"action": "check"},
     )
     assert queue.save()["created"] == 2
+    queue.approve()
     batch = queue.run("draft_list")
     assert batch["held"] == 0
     assert {item["payment"] for item in batch["ready"]} == {queue.a.pk, queue.b.pk}

@@ -78,8 +78,18 @@ def run(mode, user, policy, target=None):
         )
         _save(book, "result", target["revision"], receipt=target["receipt"])
         return {"confirmed": True}
-    pending = {}
-    daily.projects(today, user, collect=pending)
+    # Both list and reserve rebuild the exact request. Follow-ups have their
+    # own signed decision. Keep unknown / changed claims visible even when the
+    # old approval no longer applies, but never offer them for a second send.
+    from .approval import accepted
+
+    requests = {}
+    daily.projects(today, user, collect=requests)
+    pending = {pk: (rev, body) for pk, (rev, body, _) in requests.items()}
+
+    def approved(pk):
+        return pk not in requests or accepted(pk, "request", requests[pk][2])
+
     held = followup_drafts.collect(today, user, policy["exclude"], pending)
     if mode == "draft_list":
         ready = []
@@ -95,7 +105,8 @@ def run(mode, user, policy, target=None):
                 held += 1
                 continue
             if status == "new":
-                ready.append(dict(payment=payment, revision=revision))
+                if approved(payment):
+                    ready.append(dict(payment=payment, revision=revision))
             else:
                 held += 1
         return dict(ready=ready, held=held)
@@ -105,7 +116,11 @@ def run(mode, user, policy, target=None):
         return {}
     revision, draft = pending[payment]
     book = _book(payment)
-    if target["revision"] != revision or state(book, revision) != "new":
+    if (
+        target["revision"] != revision
+        or state(book, revision) != "new"
+        or not approved(payment)
+    ):
         return {}
     data = dict(case=book.parent, **pilot_letters.staff_letter(draft, "request"))
     need(timezone.localdate() == today and book.unused())

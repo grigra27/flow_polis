@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}{{ employee.name }} · {% if readiness_page %}Ближайшие запросы{% elif question %}Вопрос по взносу{% elif row %}{{ row.payment.policy.policy_number|default:"Взнос" }}{% elif request.GET.recipients == "1" %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %} · Флоу{% endblock %}
+{% block title %}{{ employee.name }} · {% if readiness_page %}Ближайшие запросы{% elif question %}Вопрос по взносу{% elif row %}{{ row.payment.policy.policy_number|default:"Взнос" }}{% elif recipient_review_page %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %} · Флоу{% endblock %}
 {% block extra_css %}
 {{ block.super }}
 {% if row or question %}
@@ -15,12 +15,25 @@
 <link rel="stylesheet" href="{% static 'billing/observer/decision.css' %}?v=20261230-70">
 {% if row %}<link rel="stylesheet" href="{% static 'billing/observer/mail.css' %}?v=20261227-56">{% endif %}
 {% endif %}
+{% if installments %}<link rel="stylesheet" href="{% static 'billing/observer/installments.css' %}?v=20261230-71">{% endif %}
+{% if installments and row %}<link rel="stylesheet" href="{% static 'billing/observer/confirmation.css' %}?v=20261230-73">{% endif %}
 {% endblock %}
 {% block content %}
 <div class="observer {% if desk %}bd-desk {% elif row or question %}bd-card {% endif %}mgr-root billing-workspace {% if row or question %}billing-task{% else %}billing-list billing-period-list{% endif %}">
-    {% url 'digital_employees:index' as index_url %}
+    {% if installments %}{% url 'policies:installments' as index_url %}{% else %}{% url 'digital_employees:index' as index_url %}{% endif %}
     {% querystring period=code as filters %}
-    {% if desk %}
+    {% if installments and desk %}
+    <header class="bd-top">
+        <div class="bd-title">
+            {% include "billing/observer/avatar.html" %}
+            <div><h1>Очередные взносы</h1><span>{{ employee.name }} · По дате платежа</span></div>
+        </div>
+        <nav class="bd-tools" aria-label="Другие разделы">
+            <a class="bd-control" href="{% url 'digital_employees:index' %}?period={{ code }}">Рабочий стол Билли <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+            <a class="bd-control" href="{% url 'policies:scheduled_payments' %}?period={{ code }}">Открыть легаси <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        </nav>
+    </header>
+    {% elif desk %}
     <header class="bd-top">
         <div class="bd-title">
             {% include "billing/observer/avatar.html" %}
@@ -52,7 +65,7 @@
         <div class="dc-profile" title="{{ employee.description }}">
             {% include "billing/observer/avatar.html" %}
             <div><strong>{{ employee.name }}</strong> <span class="visually-hidden">{{ employee.position }}</span>
-                <small>Без отправки писем контрагентам</small>
+                <small>{% if installments %}Очередные взносы{% else %}Без отправки писем контрагентам{% endif %}</small>
             </div>
         </div>
     </header>
@@ -60,7 +73,7 @@
     <header class="mgr-page-header">
         <div class="ob-heading">
             <div class="mgr-page-kicker">Рабочий стол · {{ today|date:"d.m.Y" }}</div>
-            <h1 class="mgr-page-title">{% if readiness_page %}Ближайшие запросы{% elif request.GET.recipients == "1" %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %}</h1>
+            <h1 class="mgr-page-title">{% if readiness_page %}Ближайшие запросы{% elif recipient_review_page %}Адресаты по сроку запроса{% else %}Очередные взносы{% endif %}</h1>
         </div>
         <div class="ob-person" title="{{ employee.description }}">
             {% include "billing/observer/avatar.html" %}
@@ -79,7 +92,7 @@
     {% endif %}
     {% if archived and not question %}
     <p class="ob-notice">Архив · {{ period.label }}. Сверяйте прежние отметки с текущим графиком.</p>
-    {% elif not readiness_page and not question and not period and request.GET.recipients != "1" %}
+    {% elif not readiness_page and not question and not period and not recipient_review_page %}
     <p class="ob-notice">Нет периода за {{ month|date:"F Y"|lower }} в «Очередных взносах». Взносы показаны по графику платежей.</p>
     {% endif %}
     {% block observation %}{% endblock %}
